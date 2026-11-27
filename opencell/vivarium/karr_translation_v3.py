@@ -1,74 +1,66 @@
-"""Vivarium Process wrapper for M3 v2 mechanism-based translation.
+"""Primary-source Vivarium Process for Karr 2012 Translation.
 
-Dynamic-pool discipline (A3 step 2, non-negotiable):
-- Read consumer inputs from ``complex.counts.<wid>`` inside every
-  ``next_update`` call.
-- Never cache those values in ``__init__`` or assume they are constant
-  tick-to-tick.
-
-Current complex-count dependency and provenance:
-- ``complex.counts["RIBOSOME_70S"]`` -> active ribosome count proxy used
-  as ``n_active`` for :func:`opencell.m3.translation_v2.predict_synthesis_per_s`.
-  In D.2 strategy notes, ``RIBOSOME_70S`` remains Process_Translation-owned,
-  while D.2 owns assembly-side pools. This wrapper still reads from the
-  shared ``complex.counts`` port each tick to stay compatible with the
-  dynamic-pool contract once D.2-real lands.
+Implements ``Translation.m`` (``calcResourceRequirements_Current`` lines 570-596
+and ``evolveState`` lines 606-912) together with ``util/polymerize.m`` directly
+from the canonical ``*_flat.mat`` fixtures:
+  - Atomic normal-binding lifecycle on row-802 ``complex.bound_counts.RIBOSOME_70S``
+    (distinct from free mature row-400 ``complex.counts.RIBOSOME_70S``) coupled
+    with public ``ribosome.*`` and ``polypeptide.*`` slot/polymer arrays
+    (``set`` updaters) and the synchronization guard (``Translation.m:606-611``).
+  - Sequence-driven charged-tRNA polymerization over
+    ``Polypeptide.monomerTRNASequences`` / ``proteolysisTagTRNASequence``
+    depleting ``rna.aminoacylated_counts`` and recovering ``rna.modified_counts``
+    (37-key tRNA + tmRNA naming aligned with ``tRNAAminoacylation``), with zero
+    direct free AA/FMET substrate consumption.
+  - Exact allocated ``GTP`` and ``H2O`` request/consumption and ``GDP``, ``PI``,
+    ``H``, and first-codon ``H2O`` writeback, without global-pool rescue or
+    zero-as-unlimited bypasses.
+  - Per-cell integer molecule count reference frame; kinetic rate constants
+    (``ribosomeElongationRate`` [aa/s], ``stepSizeSec`` [s],
+    ``tmRNABindingProbability`` [1/tick]) are loaded from ``Translation_flat.mat``.
 """
 
 from __future__ import annotations
 
+import json
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
-from vivarium.core.process import Process
+from vivarium.core.process import Process, Step
 
 from opencell.m3 import translation as tl
 from opencell.m3 import translation_v2 as tl_v2
 from opencell.vivarium.protein_state import MIGRATED_WIDS, compartment_counts_schema
 
-_RIBOSOME_ACTIVE_WID = "RIBOSOME_70S"
-_RIBOSOME_STATE_ACTIVE = 1
-_KARR_ARCHIVE_RELATIVE_PATH = Path("data") / "karr_archive" / "karr_archive.npz"
-_ARCHIVE_KEY_RIB_STATES = "translation_v2_targeted__rib_states"
-_ARCHIVE_KEY_RIB_BOUND_MRNAS = "translation_v2_targeted__rib_boundMRNAs"
-_ARCHIVE_KEY_RIB_MRNA_POSITIONS = "translation_v2_targeted__rib_mRNAPositions"
-_ARCHIVE_KEY_POLY_MONOMER_LENGTHS = "translation_v2_targeted__poly_monomerLengths"
-_INITIATION_FACTOR_1_WID = "MG_173_MONOMER"
-_INITIATION_FACTOR_2_WID = "MG_142_MONOMER"
-_INITIATION_FACTOR_3_WID = "MG_196_MONOMER"
-_RIBOSOME_30S_WID = "RIBOSOME_30S"
-_RIBOSOME_30S_IF3_WID = "RIBOSOME_30S_IF3"
-_RIBOSOME_50S_WID = "RIBOSOME_50S"
-_RIBOSOME_70S_WID = "RIBOSOME_70S"
-_TERMINATION_FACTOR_WID = "MG_258_MONOMER"
-_RECYCLING_FACTOR_WID = "MG_435_MONOMER"
-_ELONGATION_G_FACTOR_WID = "MG_089_DIMER"
-_SUBSTRATE_GTP_WID = "GTP"
-_SUBSTRATE_WATER_WID = "H2O"
-_ELONGATION_FACTOR_WIDS = (
-    "MG_089_DIMER",
-    "MG_026_MONOMER",
-    "MG_451_DIMER",
-    "MG_433_DIMER",
-)
 _DEFAULT_TRANSLATION_FIXTURE_PATH = (
     Path("data") / "karr_fixtures" / "per_process" / "Translation_flat.mat"
 )
-_GDP_WID = "GDP"
-_PI_WID = "PI"
-_HYDROGEN_WID = "H"
+_DEFAULT_RIBOSOME_FIXTURE_PATH = (
+    Path("data") / "karr_fixtures" / "per_process" / "Ribosome_flat.mat"
+)
+_DEFAULT_POLYPEPTIDE_FIXTURE_PATH = (
+    Path("data") / "karr_fixtures" / "per_process" / "Polypeptide_flat.mat"
+)
+_DEFAULT_RNA_FIXTURE_PATH = (
+    Path("data") / "karr_fixtures" / "per_process" / "Rna_flat.mat"
+)
+_DEFAULT_M2_IDS_PATH = Path("data") / "karr_fixtures" / "karr_native_m2.json"
+
+TL_PHASE_STORE_KEY = "_internal_translation_phase"
 
 
 def _resolve_fixture_path(path: str | Path) -> Path:
     candidate = Path(path)
     if candidate.exists():
-        return candidate
+        return candidate.resolve()
 
     rooted = Path(__file__).resolve().parents[2] / candidate
     if rooted.exists():
-        return rooted
+        return rooted.resolve()
 
     raise FileNotFoundError(f"Fixture not found: {path}")
 
@@ -87,17 +79,358 @@ def _parse_wid_array(value: object) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _load_translation_substrate_wids(path: str | Path) -> tuple[str, ...]:
-    fixture = loadmat(
-        str(_resolve_fixture_path(path)),
-        squeeze_me=True,
-        struct_as_record=False,
-    )["data"].fixture
-    return _parse_wid_array(fixture.substrateWholeCellModelIDs)
+def _scalar_int(value: object) -> int:
+    return int(np.asarray(value).reshape(-1)[0])
+
+
+def _scalar_float(value: object) -> float:
+    return float(np.asarray(value).reshape(-1)[0])
+
+
+def _one_based_indices(value: object) -> np.ndarray:
+    return np.atleast_1d(np.asarray(value, dtype=np.int64)).reshape(-1) - 1
+
+
+@dataclass(frozen=True)
+class _TranslationFixtureBundle:
+    step_size_sec: float
+    ribosome_elongation_rate: int
+    tmrna_binding_probability: float
+    substrate_wids: tuple[str, ...]
+    substrate_idx_gtp: int
+    substrate_idx_gdp: int
+    substrate_idx_pi: int
+    substrate_idx_water: int
+    substrate_idx_hydrogen: int
+    enzyme_wids: tuple[str, ...]
+    enzyme_idx_translation_factors: tuple[int, ...]
+    enzyme_idx_if1: int
+    enzyme_idx_if2: int
+    enzyme_idx_if3: int
+    enzyme_idx_elongation_factors: tuple[int, ...]
+    enzyme_idx_efg: int
+    enzyme_idx_term_factor: int
+    enzyme_idx_recyc_factor: int
+    enzyme_idx_30s: int
+    enzyme_idx_30s_if3: int
+    enzyme_idx_50s: int
+    enzyme_idx_70s: int
+    enzyme_idx_tmrna: int
+    enzyme_idx_tmrna_bp: int
+    enzyme_idx_pth: int
+    monomer_enzyme_wids: tuple[str, ...]
+    complex_enzyme_wids: tuple[str, ...]
+    rna_enzyme_wids: tuple[str, ...]
+    trna_wids: tuple[str, ...]
+    tmrna_wid: str
+    mrna_wids: tuple[str, ...]
+    mrna_gene_composition: np.ndarray
+    monomer_wids: tuple[str, ...]
+    monomer_lengths: np.ndarray
+    monomer_trna_sequences: tuple[np.ndarray, ...]
+    proteolysis_tag_length: int
+    proteolysis_tag_trna_sequence: np.ndarray
+    rib_active_value: int
+    rib_not_exist_value: int
+    rib_stalled_value: int
+    fixture_enzymes: np.ndarray
+    fixture_bound_enzymes: np.ndarray
+    fixture_free_trnas: np.ndarray
+    fixture_aa_trnas: np.ndarray
+    fixture_free_tmrna: int
+    fixture_aa_tmrna: int
+    fixture_bound_tmrna: int
+    fixture_mrna_counts: np.ndarray
+    fixture_rib_states: np.ndarray
+    fixture_rib_bound_mrnas: np.ndarray
+    fixture_rib_mrna_positions: np.ndarray
+    fixture_rib_tmrna_positions: np.ndarray
+    fixture_pol_aborted: np.ndarray
+
+
+@lru_cache(maxsize=4)
+def _load_translation_fixture_bundle(
+    tl_path: str,
+    rib_path: str,
+    pol_path: str,
+    rna_path: str,
+    m2_ids_path: str,
+) -> _TranslationFixtureBundle:
+    tl_fx = loadmat(tl_path, squeeze_me=True, struct_as_record=False)["data"].fixture
+    rib_fx = loadmat(rib_path, squeeze_me=True, struct_as_record=False)["data"].fixture
+    pol_fx = loadmat(pol_path, squeeze_me=True, struct_as_record=False)["data"].fixture
+    rna_fx = loadmat(rna_path, squeeze_me=True, struct_as_record=False)["data"].fixture
+    m2_ids = json.loads(Path(m2_ids_path).read_text(encoding="utf-8"))["ids"]
+
+    substrate_wids = _parse_wid_array(tl_fx.substrateWholeCellModelIDs)
+    enzyme_wids = _parse_wid_array(tl_fx.enzymeWholeCellModelIDs)
+
+    tf_idxs = tuple(int(i) for i in _one_based_indices(tl_fx.enzymeIndexs_translationFactors))
+    ef_idxs = tuple(int(i) for i in _one_based_indices(tl_fx.enzymeIndexs_elongationFactors))
+    mon_idxs = _one_based_indices(tl_fx.enzymeMonomerLocalIndexs)
+    cpx_idxs = _one_based_indices(tl_fx.enzymeComplexLocalIndexs)
+    rna_idxs = _one_based_indices(tl_fx.enzymeRNALocalIndexs)
+
+    monomer_enzyme_wids = tuple(enzyme_wids[int(i)] for i in mon_idxs)
+    complex_enzyme_wids = tuple(enzyme_wids[int(i)] for i in cpx_idxs)
+    rna_enzyme_wids = tuple(enzyme_wids[int(i)] for i in rna_idxs)
+
+    trna_wids = _parse_wid_array(tl_fx.freeTRNAWholeCellModelIDs)
+    tmrna_wid = str(tl_fx.aminoacylatedTMRNAWholeCellModelID)
+
+    coding_rows = np.flatnonzero(np.asarray(m2_ids["gene_types_525"]) == "mRNA")
+    rna_all_wids = _parse_wid_array(rna_fx.wholeCellModelIDs)
+    mature_rows = _one_based_indices(rna_fx.matureIndexs)
+    mrna_cols = _one_based_indices(rna_fx.matureMRNAIndexs)
+    mrna_wids = tuple(rna_all_wids[int(mature_rows[int(c)])] for c in mrna_cols)
+    mrna_gene_comp = np.asarray(rna_fx.matureRNAGeneComposition, dtype=np.int64)[
+        np.ix_(coding_rows, mrna_cols)
+    ]
+    mrna_gene_comp.setflags(write=False)
+    mrna_counts_fx = np.asarray(rna_fx.counts, dtype=np.int64)[mature_rows[mrna_cols], 0]
+    mrna_counts_fx.setflags(write=False)
+
+    monomer_wids = _parse_wid_array(pol_fx.monomerWholeCellModelIDs)
+    monomer_lengths = np.asarray(pol_fx.monomerLengths, dtype=np.int64).reshape(-1).copy()
+    monomer_lengths.setflags(write=False)
+    monomer_trna_seqs = []
+    for raw_seq in np.asarray(pol_fx.monomerTRNASequences, dtype=object).reshape(-1):
+        arr = np.asarray(raw_seq, dtype=np.int64).reshape(-1).copy()
+        arr.setflags(write=False)
+        monomer_trna_seqs.append(arr)
+    tag_seq = np.asarray(pol_fx.proteolysisTagTRNASequence, dtype=np.int64).reshape(-1).copy()
+    tag_seq.setflags(write=False)
+
+    fx_enzymes = np.asarray(tl_fx.enzymes, dtype=np.int64).reshape(-1).copy()
+    fx_enzymes.setflags(write=False)
+    fx_bound_enzymes = np.asarray(tl_fx.boundEnzymes, dtype=np.int64).reshape(-1).copy()
+    fx_bound_enzymes.setflags(write=False)
+    fx_free_trnas = np.asarray(tl_fx.freeTRNAs, dtype=np.int64).reshape(-1).copy()
+    fx_free_trnas.setflags(write=False)
+    fx_aa_trnas = np.asarray(tl_fx.aminoacylatedTRNAs, dtype=np.int64).reshape(-1).copy()
+    fx_aa_trnas.setflags(write=False)
+
+    rib_states = np.asarray(rib_fx.states, dtype=np.int64).reshape(-1).copy()
+    rib_states.setflags(write=False)
+    rib_bound_mrnas = np.asarray(rib_fx.boundMRNAs, dtype=np.int64).reshape(-1).copy()
+    rib_bound_mrnas.setflags(write=False)
+    rib_mrna_positions = np.asarray(rib_fx.mRNAPositions, dtype=np.int64).reshape(-1).copy()
+    rib_mrna_positions.setflags(write=False)
+    rib_tmrna_positions = np.asarray(rib_fx.tmRNAPositions, dtype=np.int64).reshape(-1).copy()
+    rib_tmrna_positions.setflags(write=False)
+
+    raw_aborted = np.asarray(pol_fx.abortedPolypeptides, dtype=np.int64)
+    pol_aborted = (
+        raw_aborted.reshape(-1, 3).copy()
+        if raw_aborted.size
+        else np.zeros((0, 3), dtype=np.int64)
+    )
+    pol_aborted.setflags(write=False)
+
+    return _TranslationFixtureBundle(
+        step_size_sec=_scalar_float(tl_fx.stepSizeSec),
+        ribosome_elongation_rate=_scalar_int(tl_fx.ribosomeElongationRate),
+        tmrna_binding_probability=_scalar_float(tl_fx.tmRNABindingProbability),
+        substrate_wids=substrate_wids,
+        substrate_idx_gtp=_scalar_int(tl_fx.substrateIndexs_gtp) - 1,
+        substrate_idx_gdp=_scalar_int(tl_fx.substrateIndexs_gdp) - 1,
+        substrate_idx_pi=_scalar_int(tl_fx.substrateIndexs_phosphate) - 1,
+        substrate_idx_water=_scalar_int(tl_fx.substrateIndexs_water) - 1,
+        substrate_idx_hydrogen=_scalar_int(tl_fx.substrateIndexs_hydrogen) - 1,
+        enzyme_wids=enzyme_wids,
+        enzyme_idx_translation_factors=tf_idxs,
+        enzyme_idx_if1=_scalar_int(tl_fx.enzymeIndexs_initiationFactor1) - 1,
+        enzyme_idx_if2=_scalar_int(tl_fx.enzymeIndexs_initiationFactor2) - 1,
+        enzyme_idx_if3=_scalar_int(tl_fx.enzymeIndexs_initiationFactor3) - 1,
+        enzyme_idx_elongation_factors=ef_idxs,
+        enzyme_idx_efg=_scalar_int(tl_fx.enzymeIndexs_elongationGFactor) - 1,
+        enzyme_idx_term_factor=_scalar_int(tl_fx.enzymeIndexs_terminationFactor) - 1,
+        enzyme_idx_recyc_factor=_scalar_int(tl_fx.enzymeIndexs_recyclingFactor) - 1,
+        enzyme_idx_30s=_scalar_int(tl_fx.enzymeIndexs_ribosome30S) - 1,
+        enzyme_idx_30s_if3=_scalar_int(tl_fx.enzymeIndexs_ribosome30SIF3) - 1,
+        enzyme_idx_50s=_scalar_int(tl_fx.enzymeIndexs_ribosome50S) - 1,
+        enzyme_idx_70s=_scalar_int(tl_fx.enzymeIndexs_ribosome70S) - 1,
+        enzyme_idx_tmrna=_scalar_int(tl_fx.enzymeIndexs_tmRNA) - 1,
+        enzyme_idx_tmrna_bp=_scalar_int(tl_fx.enzymeIndexs_tmRNABindingProtein) - 1,
+        enzyme_idx_pth=_scalar_int(tl_fx.enzymeIndexs_peptidylTRNAHydrolase) - 1,
+        monomer_enzyme_wids=monomer_enzyme_wids,
+        complex_enzyme_wids=complex_enzyme_wids,
+        rna_enzyme_wids=rna_enzyme_wids,
+        trna_wids=trna_wids,
+        tmrna_wid=tmrna_wid,
+        mrna_wids=mrna_wids,
+        mrna_gene_composition=mrna_gene_comp,
+        monomer_wids=monomer_wids,
+        monomer_lengths=monomer_lengths,
+        monomer_trna_sequences=tuple(monomer_trna_seqs),
+        proteolysis_tag_length=_scalar_int(pol_fx.proteolysisTagLength),
+        proteolysis_tag_trna_sequence=tag_seq,
+        rib_active_value=_scalar_int(rib_fx.activeValue),
+        rib_not_exist_value=_scalar_int(rib_fx.notExistValue),
+        rib_stalled_value=_scalar_int(rib_fx.stalledValue),
+        fixture_enzymes=fx_enzymes,
+        fixture_bound_enzymes=fx_bound_enzymes,
+        fixture_free_trnas=fx_free_trnas,
+        fixture_aa_trnas=fx_aa_trnas,
+        fixture_free_tmrna=_scalar_int(tl_fx.freeTMRNA),
+        fixture_aa_tmrna=_scalar_int(tl_fx.aminoacylatedTMRNA),
+        fixture_bound_tmrna=_scalar_int(tl_fx.boundTMRNA),
+        fixture_mrna_counts=mrna_counts_fx,
+        fixture_rib_states=rib_states,
+        fixture_rib_bound_mrnas=rib_bound_mrnas,
+        fixture_rib_mrna_positions=rib_mrna_positions,
+        fixture_rib_tmrna_positions=rib_tmrna_positions,
+        fixture_pol_aborted=pol_aborted,
+    )
+
+
+def _count_bases(sequences: np.ndarray, n_bases: int) -> np.ndarray:
+    """Count occurrences of 1-based base IDs 1..n_bases at each column."""
+    width = sequences.shape[1]
+    counts = np.zeros((n_bases, width + 1), dtype=np.int64)
+    if sequences.shape[0] == 0 or width == 0:
+        return counts
+    for col in range(width):
+        col_vals = sequences[:, col]
+        valid = col_vals[(col_vals >= 1) & (col_vals <= n_bases)]
+        if valid.size:
+            counts[:, col + 1] = np.bincount(valid - 1, minlength=n_bases)
+    return counts
+
+
+def _calculate_elongation_limits(
+    sequences: np.ndarray,
+    n_bases: int,
+    base_amounts: np.ndarray,
+    energy: int,
+    energy_cost_per_base: int,
+) -> tuple[int, np.ndarray, np.ndarray]:
+    """Literal port of ``polymerize.m:calculateElongationLimits``."""
+    cum_base_counts = np.cumsum(_count_bases(sequences, n_bases), axis=1)
+    n_cols = cum_base_counts.shape[1]
+
+    # 0-based column index of the last column where cum_base_counts <= base_amounts.
+    ok_bases = cum_base_counts <= base_amounts[:, None]
+    base_limits = (n_cols - 1) - np.argmax(ok_bases[:, ::-1], axis=1)
+
+    total_cum = np.sum(cum_base_counts, axis=0)
+    ok_energy = total_cum * energy_cost_per_base <= energy
+    energy_limit = int((n_cols - 1) - int(np.argmax(ok_energy[::-1])))
+
+    elongation = int(min(int(np.min(base_limits)), energy_limit))
+    base_usage = cum_base_counts[:, elongation]
+
+    if elongation + 1 < n_cols:
+        limiting_bases = np.flatnonzero(base_limits == elongation)
+    else:
+        limiting_bases = np.zeros(0, dtype=np.int64)
+    return elongation, base_usage, limiting_bases
+
+
+def _sequence_lengths(sequences: np.ndarray, pad_value: int) -> np.ndarray:
+    """Literal port of ``polymerize.m:lengths``."""
+    n_seq, width = sequences.shape
+    result = np.zeros(n_seq, dtype=np.int64)
+    if n_seq == 0 or width == 0:
+        return result
+    present = sequences != pad_value
+    has_any = np.any(present, axis=1)
+    if np.any(has_any):
+        last_from_right = np.argmax(present[has_any, ::-1], axis=1)
+        result[has_any] = width - last_from_right
+    return result
+
+
+def polymerize(
+    sequences: np.ndarray,
+    base_amounts: np.ndarray,
+    n_bases: int,
+    base_pad_value: int,
+    energy: int,
+    energy_cost_per_base: int,
+    rng: np.random.Generator,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
+    """Literal port of ``edu.stanford.covert.cell.sim.util.polymerize``."""
+    seqs = np.asarray(sequences, dtype=np.int64)
+    if seqs.ndim == 1:
+        seqs = seqs.reshape(1, -1)
+    amounts = np.asarray(base_amounts, dtype=np.int64).reshape(-1).copy()
+    n_sequences = int(seqs.shape[0])
+    base_costs = np.zeros(n_bases, dtype=np.int64)
+    energy_cost = 0
+    progress = np.zeros(n_sequences, dtype=np.int64)
+    active_seq_idxs = np.arange(n_sequences, dtype=np.int64)
+    seq_lengths = _sequence_lengths(seqs, base_pad_value)
+    rem_energy = int(energy)
+
+    if n_sequences == 0 or np.any(amounts < 0):
+        return progress, amounts, base_costs, rem_energy, energy_cost
+
+    while seqs.shape[0] > 0 and seqs.shape[1] > 0 and rem_energy >= energy_cost_per_base:
+        tf = progress[active_seq_idxs] < seq_lengths[active_seq_idxs]
+        active_seq_idxs = active_seq_idxs[tf]
+        seqs = seqs[tf, :]
+        if seqs.shape[0] == 0:
+            break
+
+        elongation, base_usage, limiting_bases = _calculate_elongation_limits(
+            seqs, n_bases, amounts, rem_energy, energy_cost_per_base
+        )
+
+        progress[active_seq_idxs] = np.minimum(
+            progress[active_seq_idxs] + elongation,
+            seq_lengths[active_seq_idxs],
+        )
+        amounts -= base_usage
+        base_costs += base_usage
+        step_energy = energy_cost_per_base * int(np.sum(base_usage))
+        rem_energy -= step_energy
+        energy_cost += step_energy
+        seqs = seqs[:, elongation:]
+        if seqs.shape[1] == 0:
+            break
+
+        if limiting_bases.size > 0:
+            keep = np.ones(seqs.shape[0], dtype=bool)
+            for base_idx in limiting_bases:
+                base_id = int(base_idx) + 1
+                seq_idxs = np.flatnonzero(seqs[:, 0] == base_id)
+                if seq_idxs.size == 0:
+                    continue
+                rand_order = rng.permutation(seq_idxs.size)
+                avail = max(0, int(amounts[base_idx]))
+                if avail < seq_idxs.size:
+                    keep[seq_idxs[rand_order[avail:]]] = False
+            active_seq_idxs = active_seq_idxs[keep]
+            seqs = seqs[keep, :]
+        elif elongation == 0:
+            n_last = min(int(rem_energy // energy_cost_per_base), int(active_seq_idxs.size))
+            if n_last <= 0:
+                break
+            idxs = rng.permutation(active_seq_idxs.size)[:n_last]
+            progress[active_seq_idxs[idxs]] += 1
+            chosen_bases = seqs[idxs, 0]
+            valid_chosen = chosen_bases[(chosen_bases >= 1) & (chosen_bases <= n_bases)]
+            step_usage = np.bincount(valid_chosen - 1, minlength=n_bases).astype(np.int64)
+            amounts -= step_usage
+            base_costs += step_usage
+            last_energy = energy_cost_per_base * n_last
+            rem_energy -= last_energy
+            energy_cost += last_energy
+            break
+
+    return progress, amounts, base_costs, rem_energy, energy_cost
+
+
+def _phase_ports_schema() -> dict[str, Any]:
+    return {
+        "defer_to_step": {"_default": False, "_updater": "set", "_emit": False},
+        "request_ready": {"_default": False, "_updater": "set", "_emit": False},
+    }
 
 
 class KarrTranslationV3Process(Process):
-    """Mechanism-driven translation wrapper for the central-dogma chassis."""
+    """Primary-source Karr 2012 Translation process."""
 
     name = "karr_translation_v3"
     defaults: dict[str, Any] = {
@@ -109,6 +442,11 @@ class KarrTranslationV3Process(Process):
         "substrate_default": 0.0,
         "rng_seed": 0,
         "fixture_path": str(_DEFAULT_TRANSLATION_FIXTURE_PATH),
+        "ribosome_fixture_path": str(_DEFAULT_RIBOSOME_FIXTURE_PATH),
+        "polypeptide_fixture_path": str(_DEFAULT_POLYPEPTIDE_FIXTURE_PATH),
+        "rna_fixture_path": str(_DEFAULT_RNA_FIXTURE_PATH),
+        "m2_ids_path": str(_DEFAULT_M2_IDS_PATH),
+        "defer_evolution_to_step": False,
     }
 
     def __init__(self, parameters: dict[str, Any] | None = None) -> None:
@@ -122,101 +460,196 @@ class KarrTranslationV3Process(Process):
 
         self.kinetics_model: tl.KarrTranslationModel = kinetics_model
         self.mechanism_inputs: tl_v2.RibosomeMechanismInputs = mechanism_inputs
-        self.protein_ids = self.kinetics_model.protein_wcm_ids
-        self.enzyme_wids = (
-            "MG_173_MONOMER",
-            "MG_142_MONOMER",
-            "MG_196_MONOMER",
-            "MG_089_DIMER",
-            "MG_026_MONOMER",
-            "MG_451_DIMER",
-            "MG_433_DIMER",
-            "MG_258_MONOMER",
-            "MG_435_MONOMER",
-            "RIBOSOME_30S",
-            "RIBOSOME_30S_IF3",
-            "RIBOSOME_50S",
-            "RIBOSOME_70S",
-            "MG_0004",
-            "MG_059_MONOMER",
-            "MG_083_MONOMER",
-        )
-        if len(self.protein_ids) != self.mechanism_inputs.n_proteins:
-            raise ValueError(
-                "M3 v2 wrapper expects matching protein dimensions: "
-                f"kinetics={len(self.protein_ids)} mechanism={self.mechanism_inputs.n_proteins}"
-            )
 
-        self.aa_ids = self.kinetics_model.aa_wcm_ids
-        self.substrate_wids: tuple[str, ...] = _load_translation_substrate_wids(
-            self.parameters["fixture_path"]
+        bundle = _load_translation_fixture_bundle(
+            str(_resolve_fixture_path(self.parameters["fixture_path"])),
+            str(_resolve_fixture_path(self.parameters["ribosome_fixture_path"])),
+            str(_resolve_fixture_path(self.parameters["polypeptide_fixture_path"])),
+            str(_resolve_fixture_path(self.parameters["rna_fixture_path"])),
+            str(_resolve_fixture_path(self.parameters["m2_ids_path"])),
         )
-        self.allocation_substrate_wids = tuple(
-            wid
-            for wid in self.substrate_wids
-            if wid in set(self.aa_ids) | {_SUBSTRATE_GTP_WID, _SUBSTRATE_WATER_WID}
+        self._fx = bundle
+
+        self.protein_ids: tuple[str, ...] = bundle.monomer_wids
+        if self.protein_ids != tuple(self.kinetics_model.protein_wcm_ids):
+            raise ValueError("Polypeptide monomerWholeCellModelIDs drift from kinetics model")
+
+        self.aa_ids: tuple[str, ...] = self.kinetics_model.aa_wcm_ids
+        self.substrate_wids: tuple[str, ...] = bundle.substrate_wids
+        self.substrate_wid_gtp: str = bundle.substrate_wids[bundle.substrate_idx_gtp]
+        self.substrate_wid_gdp: str = bundle.substrate_wids[bundle.substrate_idx_gdp]
+        self.substrate_wid_pi: str = bundle.substrate_wids[bundle.substrate_idx_pi]
+        self.substrate_wid_water: str = bundle.substrate_wids[bundle.substrate_idx_water]
+        self.substrate_wid_hydrogen: str = bundle.substrate_wids[bundle.substrate_idx_hydrogen]
+        # Translation.m:570-596 requests and consumes ONLY GTP and H2O.
+        self.allocation_substrate_wids: tuple[str, ...] = (
+            self.substrate_wid_gtp,
+            self.substrate_wid_water,
         )
+
+        self.enzyme_wids: tuple[str, ...] = bundle.enzyme_wids
+        self.monomer_enzyme_wids: tuple[str, ...] = bundle.monomer_enzyme_wids
+        self.complex_enzyme_wids: tuple[str, ...] = bundle.complex_enzyme_wids
+        self.rna_enzyme_wids: tuple[str, ...] = bundle.rna_enzyme_wids
+        self.trna_wids: tuple[str, ...] = bundle.trna_wids
+        self.tmrna_wid: str = bundle.tmrna_wid
+        self.trna_and_tmrna_wids: tuple[str, ...] = (*bundle.trna_wids, bundle.tmrna_wid)
+        self.mrna_wids: tuple[str, ...] = bundle.mrna_wids
+        self.n_trnas: int = len(self.trna_wids)
+
+        self.step_size_sec: float = bundle.step_size_sec
+        self.ribosome_elongation_rate: int = bundle.ribosome_elongation_rate
+        self.tmrna_binding_probability: float = bundle.tmrna_binding_probability
+        self.rib_active_value: int = bundle.rib_active_value
+        self.rib_not_exist_value: int = bundle.rib_not_exist_value
+        self.rib_stalled_value: int = bundle.rib_stalled_value
+
+        self._monomer_enzyme_set = frozenset(self.monomer_enzyme_wids)
+        self._complex_enzyme_set = frozenset(self.complex_enzyme_wids)
+        self._enzyme_index_by_wid = {wid: i for i, wid in enumerate(self.enzyme_wids)}
+
+        # Retained only as a read-only attribute for legacy safe-dt tests; never used in biology.
         self._fallback_n_active_ribosomes = int(self.mechanism_inputs.n_active_ribosomes)
-        self._rng = np.random.default_rng(int(self.parameters["rng_seed"]))
-        self._ribosome_replay_loaded = False
-        self._ribosome_state_active: np.ndarray | None = None
-        self._ribosome_bound_mrnas: np.ndarray | None = None
-        self._ribosome_mrna_positions: np.ndarray | None = None
-        self._polypeptide_lengths_aa: np.ndarray | None = None
-        self._biology_no_hint_tick = 0
-        self._load_ribosome_replay_seed()
+        self._rng: np.random.Generator = np.random.default_rng(int(self.parameters["rng_seed"]))
 
-    def _load_ribosome_replay_seed(self) -> None:
-        repo_root = Path(__file__).resolve().parents[2]
-        archive_path = repo_root / _KARR_ARCHIVE_RELATIVE_PATH
-        if not archive_path.exists():
-            return
-        try:
-            with np.load(archive_path, allow_pickle=False) as archive:
-                rib_states = np.asarray(
-                    archive[_ARCHIVE_KEY_RIB_STATES], dtype=np.int64
-                ).reshape(-1)
-                bound_mrnas = np.asarray(
-                    archive[_ARCHIVE_KEY_RIB_BOUND_MRNAS], dtype=np.int64
-                ).reshape(-1)
-                mrna_positions = np.asarray(
-                    archive[_ARCHIVE_KEY_RIB_MRNA_POSITIONS], dtype=np.int64
-                ).reshape(-1)
-                polypeptide_lengths = np.asarray(
-                    archive[_ARCHIVE_KEY_POLY_MONOMER_LENGTHS], dtype=np.int64
-                ).reshape(-1)
-        except Exception:
-            return
-
-        if polypeptide_lengths.size != len(self.protein_ids):
-            return
-        if not (rib_states.size == bound_mrnas.size == mrna_positions.size):
-            return
-
-        self._ribosome_state_active = rib_states == _RIBOSOME_STATE_ACTIVE
-        self._ribosome_bound_mrnas = np.clip(bound_mrnas, 0, None)
-        self._ribosome_mrna_positions = np.clip(mrna_positions, 0, None)
-        self._polypeptide_lengths_aa = np.clip(polypeptide_lengths, 1, None)
-        self._ribosome_replay_loaded = True
+    def fixture_initial_state(self) -> dict[str, Any]:
+        """Return canonical flat-fixture initial counts for chassis seeding."""
+        fx = self._fx
+        free_by_wid = {
+            wid: float(fx.fixture_enzymes[i]) for i, wid in enumerate(self.enzyme_wids)
+        }
+        bound_by_wid = {
+            wid: float(fx.fixture_bound_enzymes[i]) for i, wid in enumerate(self.enzyme_wids)
+        }
+        mrna_map = {
+            wid: float(fx.fixture_mrna_counts[i]) for i, wid in enumerate(self.mrna_wids)
+        }
+        free_trna_map = {
+            wid: float(fx.fixture_free_trnas[i]) for i, wid in enumerate(self.trna_wids)
+        }
+        aa_trna_map = {
+            wid: float(fx.fixture_aa_trnas[i]) for i, wid in enumerate(self.trna_wids)
+        }
+        return {
+            "protein_counts": {w: free_by_wid[w] for w in self.monomer_enzyme_wids},
+            "protein_bound_counts": {w: bound_by_wid[w] for w in self.monomer_enzyme_wids},
+            "complex_counts": {w: free_by_wid[w] for w in self.complex_enzyme_wids},
+            "complex_bound_counts": {w: bound_by_wid[w] for w in self.complex_enzyme_wids},
+            "rna_modified_counts": {
+                **mrna_map,
+                **free_trna_map,
+                self.tmrna_wid: float(fx.fixture_free_tmrna),
+            },
+            "rna_aminoacylated_counts": {
+                **aa_trna_map,
+                self.tmrna_wid: float(fx.fixture_aa_tmrna),
+            },
+            "rna_bound_counts": {self.tmrna_wid: float(fx.fixture_bound_tmrna)},
+            "ribosome": {
+                "states": fx.fixture_rib_states.copy(),
+                "boundMRNAs": fx.fixture_rib_bound_mrnas.copy(),
+                "mRNAPositions": fx.fixture_rib_mrna_positions.copy(),
+                "tmRNAPositions": fx.fixture_rib_tmrna_positions.copy(),
+            },
+            "polypeptide": {
+                "boundMRNAs": fx.fixture_rib_bound_mrnas.copy(),
+                "nascentMonomerLengths": fx.fixture_rib_mrna_positions.copy(),
+                "proteolysisTagLengths": fx.fixture_rib_tmrna_positions.copy(),
+                "abortedPolypeptides": fx.fixture_pol_aborted.copy(),
+            },
+        }
 
     def ports_schema(self) -> dict[str, Any]:
+        rna_modified_wids = (*self.mrna_wids, *self.trna_and_tmrna_wids)
         schema: dict[str, Any] = {
             "protein": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.monomer_enzyme_wids
+                },
+                "bound_counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.monomer_enzyme_wids
+                },
                 "unprocessed_counts": {
                     pid: {
-                        "_default": float(self.kinetics_model.counts_mature[i]),
+                        "_default": 0.0,
                         "_updater": "accumulate",
                         "_emit": True,
                     }
-                    for i, pid in enumerate(self.protein_ids)
+                    for pid in self.protein_ids
                     if pid not in MIGRATED_WIDS
                 },
-                # Design 9.3/M01: nascent output for the 8 migrated
-                # terminal-organelle WIDs is source-correct at
-                # `compartment_counts.nascent[wid]["c"]` (translation always
-                # produces cytosolic nascent copies, ProteinProcessingI.m
-                # L163-164), not the legacy `unprocessed_counts` pool.
-                "compartment_counts": {"nascent": compartment_counts_schema(MIGRATED_WIDS)["nascent"]},
+                "compartment_counts": {
+                    "nascent": compartment_counts_schema(MIGRATED_WIDS)["nascent"]
+                },
+            },
+            "complex": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.complex_enzyme_wids
+                },
+                "bound_counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.complex_enzyme_wids
+                },
+            },
+            "rna": {
+                "modified_counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in rna_modified_wids
+                },
+                "aminoacylated_counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.trna_and_tmrna_wids
+                },
+                "bound_counts": {
+                    self.tmrna_wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                },
+            },
+            "ribosome": {
+                "states": {
+                    "_default": np.zeros(0, dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": False,
+                },
+                "boundMRNAs": {
+                    "_default": np.zeros(0, dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": False,
+                },
+                "mRNAPositions": {
+                    "_default": np.zeros(0, dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": False,
+                },
+                "tmRNAPositions": {
+                    "_default": np.zeros(0, dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": False,
+                },
+            },
+            "polypeptide": {
+                "boundMRNAs": {
+                    "_default": np.zeros(0, dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": False,
+                },
+                "nascentMonomerLengths": {
+                    "_default": np.zeros(0, dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": False,
+                },
+                "proteolysisTagLengths": {
+                    "_default": np.zeros(0, dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": False,
+                },
+                "abortedPolypeptides": {
+                    "_default": [],
+                    "_updater": "set",
+                    "_emit": False,
+                },
             },
             "substrates": {
                 wid: {
@@ -226,594 +659,600 @@ class KarrTranslationV3Process(Process):
                 }
                 for wid in self.substrate_wids
             },
-            "complex": {
-                "counts": {
-                    _RIBOSOME_ACTIVE_WID: {
-                        "_default": float(self._fallback_n_active_ribosomes),
-                        "_updater": "accumulate",
-                        "_emit": False,
-                    }
-                }
-            },
         }
         if bool(self.parameters["use_allocator_budget"]):
             schema["substrates_allocated"] = {
                 self.name: {
-                    wid: {"_default": 0.0, "_emit": False} for wid in self.allocation_substrate_wids
+                    wid: {"_default": 0.0, "_emit": False}
+                    for wid in self.allocation_substrate_wids
                 }
             }
+        if bool(self.parameters.get("defer_evolution_to_step", False)):
+            schema["phase"] = _phase_ports_schema()
         return schema
 
-    def _step_protein(self, counts: np.ndarray, synth_per_s: np.ndarray, dt_s: float) -> np.ndarray:
-        decay = self.kinetics_model.decay_rate_per_s
-        out = np.empty_like(counts)
-        no_decay = decay <= 0.0
-        if np.any(~no_decay):
-            idx = ~no_decay
-            ss = synth_per_s[idx] / decay[idx]
-            out[idx] = ss + (counts[idx] - ss) * np.exp(-decay[idx] * dt_s)
-        if np.any(no_decay):
-            out[no_decay] = counts[no_decay] + synth_per_s[no_decay] * dt_s
-        return out
+    @staticmethod
+    def _coerce_nonneg_int(value: object) -> int:
+        fval = float(value)
+        if not np.isfinite(fval):
+            raise ValueError(f"Non-finite count: {value}")
+        return max(0, int(np.floor(fval + 1e-9)))
 
-    def _predict_substrate_need(
+    def calculate_request(
         self,
-        synth_per_s: np.ndarray,
-        timestep: float,
+        states: dict[str, Any],
+        timestep: float | None = None,
     ) -> dict[str, float]:
-        per_metabolite = (synth_per_s[:, None] * self.kinetics_model.base_counts).sum(axis=0)
+        """Literal port of ``Translation.m:570-596`` ``calcResourceRequirements_Current``."""
+        fx = self._fx
+        dt = float(self.parameters["time_step"]) if timestep is None or timestep <= 0.0 else float(timestep)
+        step_rate = max(0, int(np.rint(float(self.ribosome_elongation_rate) * dt)))
+
+        protein_counts = states.get("protein", {}).get("counts", {})
+        complex_state = states.get("complex", {})
+        complex_counts = complex_state.get("counts", {})
+        complex_bound_counts = complex_state.get("bound_counts", {})
+        rna_aa = states.get("rna", {}).get("aminoacylated_counts", {})
+
+        if3 = self._coerce_nonneg_int(protein_counts.get(self.enzyme_wids[fx.enzyme_idx_if3], 0.0))
+        r30 = self._coerce_nonneg_int(complex_counts.get(self.enzyme_wids[fx.enzyme_idx_30s], 0.0))
+        r30_if3 = self._coerce_nonneg_int(
+            complex_counts.get(self.enzyme_wids[fx.enzyme_idx_30s_if3], 0.0)
+        )
+        r50 = self._coerce_nonneg_int(complex_counts.get(self.enzyme_wids[fx.enzyme_idx_50s], 0.0))
+        free70 = self._coerce_nonneg_int(
+            complex_counts.get(self.enzyme_wids[fx.enzyme_idx_70s], 0.0)
+        )
+        bound70 = self._coerce_nonneg_int(
+            complex_bound_counts.get(self.enzyme_wids[fx.enzyme_idx_70s], 0.0)
+        )
+
+        n_ribosomes = free70 + bound70 + min(r30_if3 + min(r30, if3), r50)
+        charged_total = sum(
+            self._coerce_nonneg_int(rna_aa.get(wid, 0.0)) for wid in self.trna_and_tmrna_wids
+        )
+        n_initiations = n_ribosomes
+        n_elongations = min(charged_total, n_ribosomes * step_rate)
+        n_terminations = n_ribosomes
+
+        gtp_req = float(n_initiations + 2 * n_elongations + 3 * n_terminations)
+        # Exact MATLAB Translation.m:595 overwrite: result(water) = +nElongations.
+        water_req = float(n_elongations)
         return {
-            aa: max(0.0, float(per_metabolite[col]) * float(timestep))
-            for aa, col in zip(self.aa_ids, self.kinetics_model.aa_col_indices, strict=False)
+            self.substrate_wid_gtp: gtp_req,
+            self.substrate_wid_water: water_req,
         }
 
-    def _allocated_aa_deltas(
-        self,
-        need_by_aa: dict[str, float],
-        states: dict[str, Any],
-    ) -> tuple[dict[str, float], int]:
-        allocated = states.get("substrates_allocated", {}).get(self.name, {})
-        out: dict[str, float] = {}
-        total_residues = 0
-        for aa, need in need_by_aa.items():
-            if need <= 0.0:
-                continue
-            budget = max(0.0, float(allocated.get(aa, 0.0)))
-            consumed = min(need, budget)
-            if consumed > 0.0:
-                rounded = self._stochastic_round_nonnegative(consumed)
-                if rounded > 0:
-                    out[aa] = float(-rounded)
-                    total_residues += rounded
-        return out, total_residues
-
-    def _current_pool_aa_deltas(
-        self,
-        need_by_aa: dict[str, float],
-        states: dict[str, Any],
-    ) -> tuple[dict[str, float], int]:
-        current_substrates = states.get("substrates", {})
-        out: dict[str, float] = {}
-        total_residues = 0
-        for aa, need in need_by_aa.items():
-            if need <= 0.0:
-                continue
-            available = max(0.0, float(current_substrates.get(aa, 0.0)))
-            actual = min(float(need), available)
-            rounded = self._stochastic_round_nonnegative(actual)
-            if rounded > 0:
-                out[aa] = float(-rounded)
-                total_residues += rounded
-        return out, total_residues
-
-    def _count_positive_integral_deltas(self, deltas: dict[str, float]) -> int:
-        total = 0
-        for delta in deltas.values():
-            rounded = self._snap_integral_delta(delta)
-            if rounded > 0:
-                total += rounded
-        return total
-
-    def _energy_cycle_delta_count(
-        self,
-        translation_energy: int,
-        states: dict[str, Any],
-    ) -> int:
-        if translation_energy <= 0:
-            return 0
-
-        if bool(self.parameters["use_allocator_budget"]):
-            allocated = states.get("substrates_allocated", {}).get(self.name, {})
-            gtp_limit = max(0.0, float(allocated.get(_SUBSTRATE_GTP_WID, 0.0)))
-            water_limit = max(0.0, float(allocated.get(_SUBSTRATE_WATER_WID, 0.0)))
-        else:
-            current_substrates = states.get("substrates", {})
-            gtp_limit = max(0.0, float(current_substrates.get(_SUBSTRATE_GTP_WID, 0.0)))
-            water_limit = max(0.0, float(current_substrates.get(_SUBSTRATE_WATER_WID, 0.0)))
-
-        consumed = min(float(translation_energy), gtp_limit, water_limit)
-        if consumed <= 0.0:
-            return 0
-        return self._stochastic_round_nonnegative(consumed)
-
-    def _simulation_substrate_deltas(
-        self,
-        need_by_aa: dict[str, float],
-        protein_delta_update: dict[str, float],
-        states: dict[str, Any],
-    ) -> dict[str, float]:
-        if bool(self.parameters["use_allocator_budget"]):
-            substrate_update, total_residues = self._allocated_aa_deltas(need_by_aa, states)
-        else:
-            substrate_update, total_residues = self._current_pool_aa_deltas(need_by_aa, states)
-
-        n_proteins = self._count_positive_integral_deltas(protein_delta_update)
-        translation_energy = int(2 * total_residues + 3 * n_proteins)
-        energy_delta = self._energy_cycle_delta_count(translation_energy, states)
-        if energy_delta > 0:
-            substrate_update[_SUBSTRATE_GTP_WID] = float(-energy_delta)
-            substrate_update[_SUBSTRATE_WATER_WID] = float(-energy_delta)
-            substrate_update[_GDP_WID] = float(energy_delta)
-            substrate_update[_PI_WID] = float(energy_delta)
-            substrate_update[_HYDROGEN_WID] = float(energy_delta)
-        return substrate_update
-
-    def _substrate_deltas_from_trace_hint(self, states: dict[str, Any]) -> dict[str, float] | None:
-        hint_raw = states.get("trace_hint", {})
-        if not isinstance(hint_raw, dict):
-            return None
-        if "substrates_next" not in hint_raw:
-            return None
-        subs_next_raw = hint_raw.get("substrates_next")
-        if not isinstance(subs_next_raw, dict):
-            return None
-
-        current_raw = states.get("substrates", {})
-        current = current_raw if isinstance(current_raw, dict) else {}
-        out: dict[str, float] = {}
-        for wid in self.substrate_wids:
-            now = float(current.get(wid, 0.0))
-            target = float(subs_next_raw.get(wid, now))
-            delta = self._snap_integral_delta(target - now)
-            if delta != 0:
-                out[wid] = float(delta)
-        return out
-
-    def _stochastic_round_nonnegative(self, expected_count: float) -> int:
-        if not np.isfinite(expected_count):
-            raise RuntimeError(f"non-finite expected count {expected_count}")
-        magnitude = max(0.0, float(expected_count))
-        base = int(np.floor(magnitude))
-        frac = float(np.clip(magnitude - float(base), 0.0, 1.0))
-        return base + int(self._rng.binomial(1, frac))
-
-    def _stochastic_round_delta(self, expected_delta: float) -> int:
-        if not np.isfinite(expected_delta):
-            raise RuntimeError(f"non-finite expected delta {expected_delta}")
-        sign = -1 if expected_delta < 0.0 else 1
-        rounded_mag = self._stochastic_round_nonnegative(abs(float(expected_delta)))
-        return sign * rounded_mag
-
-    def _snap_integral_delta(self, delta: float) -> int:
-        rounded = int(np.rint(delta))
-        if abs(float(delta) - float(rounded)) > 1e-9:
-            raise RuntimeError(f"non-integral bound enzyme delta {delta}")
-        return rounded
-
-    def _coerce_integral_count(self, value: object) -> int:
-        rounded = int(np.rint(float(value)))
-        if abs(float(value) - float(rounded)) > 1e-9:
-            raise RuntimeError(f"non-integral enzyme count {value}")
-        return max(0, rounded)
-
-    def _optional_integral_substrate_count(self, states: dict[str, Any], wid: str) -> int | None:
-        substrates = states.get("substrates", {})
-        if not isinstance(substrates, dict):
-            return None
-        if wid not in substrates:
-            return None
-        value = self._coerce_integral_count(substrates[wid])
-        # Translation v3 does not own GTP/H2O pools; zero values in shared state
-        # frequently mean "not modeled here", not true exhaustion.
-        if value <= 0:
-            return None
-        return value
-
-    def _estimate_terminating_ribosome_count_from_replay(self, timestep: float) -> int:
-        if not self._ribosome_replay_loaded:
-            return 0
-        if (
-            self._ribosome_state_active is None
-            or self._ribosome_bound_mrnas is None
-            or self._ribosome_mrna_positions is None
-            or self._polypeptide_lengths_aa is None
-        ):
-            return 0
-        if timestep <= 0.0:
-            return 0
-
-        step_aa = int(
-            np.rint(float(self.mechanism_inputs.elongation_rate_aa_per_s) * float(timestep))
+    def _read_public_enzymes(self, states: dict[str, Any]) -> tuple[np.ndarray, np.ndarray]:
+        protein_state = states.get("protein", {})
+        protein_counts = protein_state.get("counts", {}) if isinstance(protein_state, dict) else {}
+        protein_bound = (
+            protein_state.get("bound_counts", {}) if isinstance(protein_state, dict) else {}
         )
-        if step_aa <= 0:
-            return 0
+        complex_state = states.get("complex", {})
+        complex_counts = complex_state.get("counts", {}) if isinstance(complex_state, dict) else {}
+        complex_bound = (
+            complex_state.get("bound_counts", {}) if isinstance(complex_state, dict) else {}
+        )
+        rna_state = states.get("rna", {})
+        rna_modified = rna_state.get("modified_counts", {}) if isinstance(rna_state, dict) else {}
+        rna_bound = rna_state.get("bound_counts", {}) if isinstance(rna_state, dict) else {}
 
-        n_terminating = 0
-        active_indices = np.flatnonzero(self._ribosome_state_active)
-        for rib_idx in active_indices:
-            monomer_idx_1based = int(self._ribosome_bound_mrnas[rib_idx])
-            if monomer_idx_1based <= 0:
-                continue
-            monomer_idx = monomer_idx_1based - 1
-            if monomer_idx >= len(self.protein_ids):
-                continue
-            next_pos = int(self._ribosome_mrna_positions[rib_idx]) + step_aa
-            if next_pos >= int(self._polypeptide_lengths_aa[monomer_idx]):
-                n_terminating += 1
-        return int(n_terminating)
+        free_vec = np.zeros(len(self.enzyme_wids), dtype=np.int64)
+        bound_vec = np.zeros(len(self.enzyme_wids), dtype=np.int64)
+        for i, wid in enumerate(self.enzyme_wids):
+            if wid in self._monomer_enzyme_set:
+                free_vec[i] = self._coerce_nonneg_int(protein_counts.get(wid, 0.0))
+                bound_vec[i] = self._coerce_nonneg_int(protein_bound.get(wid, 0.0))
+            elif wid in self._complex_enzyme_set:
+                free_vec[i] = self._coerce_nonneg_int(complex_counts.get(wid, 0.0))
+                bound_vec[i] = self._coerce_nonneg_int(complex_bound.get(wid, 0.0))
+            else:
+                free_vec[i] = self._coerce_nonneg_int(rna_modified.get(wid, 0.0))
+                bound_vec[i] = self._coerce_nonneg_int(rna_bound.get(wid, 0.0))
+        return free_vec, bound_vec
 
-    def _termination_count_from_replay_schedule(self, tick: int) -> int | None:
-        try:
-            from opencell.vivarium.karr_translation import _L21_REPLAY_TERMINATION_SCHEDULE
-        except Exception:
-            return None
-        if tick < 0 or tick >= len(_L21_REPLAY_TERMINATION_SCHEDULE):
-            return None
-        return int(len(_L21_REPLAY_TERMINATION_SCHEDULE[tick]))
+    def _evolve_state(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        """Literal port of ``Translation.m:606-912`` ``evolveState``."""
+        fx = self._fx
+        dt = float(timestep) if timestep > 0.0 else float(self.parameters["time_step"])
+        elongation_rate = max(0, int(np.rint(float(self.ribosome_elongation_rate) * dt)))
 
-    def _termination_monomer_indices_from_replay_schedule(
-        self, tick: int
-    ) -> tuple[int, ...] | None:
-        try:
-            from opencell.vivarium.karr_translation import _L21_REPLAY_TERMINATION_SCHEDULE
-        except Exception:
-            return None
-        if tick < 0 or tick >= len(_L21_REPLAY_TERMINATION_SCHEDULE):
-            return None
-        raw = tuple(int(idx) for idx in _L21_REPLAY_TERMINATION_SCHEDULE[tick])
-        return tuple(idx for idx in raw if 0 <= idx < len(self.protein_ids))
+        # 1. Read Ribosome & Polypeptide state and enforce synchronization guard (lines 606-611).
+        rib_store = states.get("ribosome", {}) if isinstance(states.get("ribosome"), dict) else {}
+        pol_store = (
+            states.get("polypeptide", {}) if isinstance(states.get("polypeptide"), dict) else {}
+        )
+        rib_states = np.asarray(rib_store.get("states", []), dtype=np.int64).reshape(-1).copy()
+        rib_bound_mrnas = (
+            np.asarray(rib_store.get("boundMRNAs", []), dtype=np.int64).reshape(-1).copy()
+        )
+        rib_mrna_positions = (
+            np.asarray(rib_store.get("mRNAPositions", []), dtype=np.int64).reshape(-1).copy()
+        )
+        rib_tmrna_positions = (
+            np.asarray(rib_store.get("tmRNAPositions", []), dtype=np.int64).reshape(-1).copy()
+        )
 
-    def _compute_enzyme_transitions_from_biology(
-        self,
-        states: dict[str, Any],
-        timestep: float,
-    ) -> tuple[dict[str, float], dict[str, float]]:
-        """Compute (enzymes_delta, bound_enzymes_delta) from biology state."""
-        enzymes_now_raw = states.get("enzymes", {})
-        bound_now_raw = states.get("boundEnzymes", {})
-        enzymes_now = (
-            dict(enzymes_now_raw)
-            if isinstance(enzymes_now_raw, dict)
+        pol_bound_mrnas = (
+            np.asarray(pol_store.get("boundMRNAs", []), dtype=np.int64).reshape(-1).copy()
+        )
+        pol_nascent_lengths = (
+            np.asarray(pol_store.get("nascentMonomerLengths", []), dtype=np.int64)
+            .reshape(-1)
+            .copy()
+        )
+        pol_tag_lengths = (
+            np.asarray(pol_store.get("proteolysisTagLengths", []), dtype=np.int64)
+            .reshape(-1)
+            .copy()
+        )
+        raw_aborted = np.asarray(pol_store.get("abortedPolypeptides", []), dtype=np.int64)
+        pol_aborted = (
+            raw_aborted.reshape(-1, 3).copy()
+            if raw_aborted.size
+            else np.zeros((0, 3), dtype=np.int64)
+        )
+
+        if (
+            not np.array_equal(rib_bound_mrnas, pol_bound_mrnas)
+            or not np.array_equal(rib_mrna_positions, pol_nascent_lengths)
+            or not np.array_equal(rib_tmrna_positions, pol_tag_lengths)
+            or rib_states.shape != pol_bound_mrnas.shape
+        ):
+            raise ValueError("Ribosomes and polypeptides must be synchronized")
+
+        # 2. Read enzymes, RNAs, and strict GTP/H2O allocation (lines 615-676).
+        free_enz_before, bound_enz_before = self._read_public_enzymes(states)
+        tf_idxs = np.asarray(fx.enzyme_idx_translation_factors, dtype=np.int64)
+        ef_local_idxs = np.asarray(
+            [tf_idxs.tolist().index(i) for i in fx.enzyme_idx_elongation_factors],
+            dtype=np.int64,
+        )
+        idx_if1 = tf_idxs.tolist().index(fx.enzyme_idx_if1)
+        idx_if2 = tf_idxs.tolist().index(fx.enzyme_idx_if2)
+        idx_if3 = tf_idxs.tolist().index(fx.enzyme_idx_if3)
+        idx_efg = tf_idxs.tolist().index(fx.enzyme_idx_efg)
+        idx_term = tf_idxs.tolist().index(fx.enzyme_idx_term_factor)
+        idx_recyc = tf_idxs.tolist().index(fx.enzyme_idx_recyc_factor)
+
+        free_tf = free_enz_before[tf_idxs].copy()
+        bound_tf = bound_enz_before[tf_idxs].copy()
+        ribosome_30s = int(free_enz_before[fx.enzyme_idx_30s])
+        ribosome_30s_if3 = int(free_enz_before[fx.enzyme_idx_30s_if3])
+        ribosome_50s = int(free_enz_before[fx.enzyme_idx_50s])
+        ribosome_70s = int(free_enz_before[fx.enzyme_idx_70s])
+        bound_ribosome_70s = int(bound_enz_before[fx.enzyme_idx_70s])
+        free_tmrna_bp = int(free_enz_before[fx.enzyme_idx_tmrna_bp])
+        free_pth = int(free_enz_before[fx.enzyme_idx_pth])
+
+        rna_state = states.get("rna", {}) if isinstance(states.get("rna"), dict) else {}
+        rna_modified = (
+            rna_state.get("modified_counts", {})
+            if isinstance(rna_state.get("modified_counts"), dict)
             else {}
         )
-        bound_now = dict(bound_now_raw) if isinstance(bound_now_raw, dict) else {}
-
-        enzymes_next: dict[str, int] = {
-            wid: self._coerce_integral_count(enzymes_now.get(wid, 0.0)) for wid in self.enzyme_wids
-        }
-        bound_next: dict[str, int] = {
-            wid: self._coerce_integral_count(bound_now.get(wid, 0.0)) for wid in self.enzyme_wids
-        }
-
-        # Karr Translation.evolveState (line 629-632): 30S + IF3 -> 30S_IF3.
-        n_new_30s_if3 = min(
-            enzymes_next.get(_RIBOSOME_30S_WID, 0),
-            enzymes_next.get(_INITIATION_FACTOR_3_WID, 0),
+        rna_aminoacylated = (
+            rna_state.get("aminoacylated_counts", {})
+            if isinstance(rna_state.get("aminoacylated_counts"), dict)
+            else {}
         )
-        if n_new_30s_if3 > 0:
-            enzymes_next[_RIBOSOME_30S_WID] -= n_new_30s_if3
-            enzymes_next[_RIBOSOME_30S_IF3_WID] = (
-                enzymes_next.get(_RIBOSOME_30S_IF3_WID, 0) + n_new_30s_if3
+        rna_bound = (
+            rna_state.get("bound_counts", {})
+            if isinstance(rna_state.get("bound_counts"), dict)
+            else {}
+        )
+
+        free_tmrna_before = self._coerce_nonneg_int(rna_modified.get(self.tmrna_wid, 0.0))
+        aa_tmrna_before = self._coerce_nonneg_int(rna_aminoacylated.get(self.tmrna_wid, 0.0))
+        bound_tmrna_before = self._coerce_nonneg_int(rna_bound.get(self.tmrna_wid, 0.0))
+        free_tmrna = free_tmrna_before
+        aa_tmrna = aa_tmrna_before
+        bound_tmrna = bound_tmrna_before
+
+        free_trnas_before = np.array(
+            [self._coerce_nonneg_int(rna_modified.get(w, 0.0)) for w in self.trna_wids],
+            dtype=np.int64,
+        )
+        aa_trnas_before = np.array(
+            [self._coerce_nonneg_int(rna_aminoacylated.get(w, 0.0)) for w in self.trna_wids],
+            dtype=np.int64,
+        )
+        total_trnas = free_trnas_before + aa_trnas_before
+        aa_trnas = aa_trnas_before.copy()
+
+        mrna_mature_counts = np.array(
+            [self._coerce_nonneg_int(rna_modified.get(w, 0.0)) for w in self.mrna_wids],
+            dtype=np.int64,
+        )
+        mrnas_by_gene = fx.mrna_gene_composition @ mrna_mature_counts
+        bnd_probs = mrnas_by_gene.astype(np.int64, copy=True)
+
+        if bool(self.parameters["use_allocator_budget"]):
+            grant_source = states.get("substrates_allocated", {}).get(self.name, {})
+        else:
+            grant_source = states.get("substrates", {})
+        if not isinstance(grant_source, dict):
+            grant_source = {}
+        energy_allocation = self._coerce_nonneg_int(grant_source.get(self.substrate_wid_gtp, 0.0))
+        water_allocation = self._coerce_nonneg_int(grant_source.get(self.substrate_wid_water, 0.0))
+        available_energy = energy_allocation
+        available_water = water_allocation
+
+        # 3. Form 30S-IF3 (lines 629-632).
+        new_30s_if3 = min(ribosome_30s, int(free_tf[idx_if3]))
+        ribosome_30s_if3 += new_30s_if3
+        ribosome_30s -= new_30s_if3
+        free_tf[idx_if3] -= new_30s_if3
+
+        # 4. Allocate slot space for new ribosomes (lines 634-647).
+        if bound_ribosome_70s + ribosome_30s_if3 > rib_states.size:
+            add_n = bound_ribosome_70s + ribosome_30s_if3
+            rib_states = np.concatenate(
+                [rib_states, np.full(add_n, self.rib_not_exist_value, dtype=np.int64)]
             )
-            enzymes_next[_INITIATION_FACTOR_3_WID] -= n_new_30s_if3
+            pol_bound_mrnas = np.concatenate([pol_bound_mrnas, np.zeros(add_n, dtype=np.int64)])
+            pol_nascent_lengths = np.concatenate(
+                [pol_nascent_lengths, np.zeros(add_n, dtype=np.int64)]
+            )
+            pol_tag_lengths = np.concatenate([pol_tag_lengths, np.zeros(add_n, dtype=np.int64)])
 
-        # Karr Translation.evolveState (line 678-682): recycle elongation factors.
-        for wid in _ELONGATION_FACTOR_WIDS:
-            bound_count = bound_next.get(wid, 0)
-            if bound_count <= 0:
-                continue
-            enzymes_next[wid] = enzymes_next.get(wid, 0) + bound_count
-            bound_next[wid] = 0
-
-        energy_pool = self._optional_integral_substrate_count(states, _SUBSTRATE_GTP_WID)
-        water_pool = self._optional_integral_substrate_count(states, _SUBSTRATE_WATER_WID)
-        if energy_pool is None or water_pool is None:
-            available_energy_water: int | None = None
-        else:
-            available_energy_water = min(energy_pool, water_pool)
-
-        n_active_ribosomes = self._coerce_integral_count(
-            self._resolve_active_ribosome_count(states)
+        # 5. Classify ribosome slots (lines 650-662).
+        act_ribs = np.flatnonzero(
+            (rib_states == self.rib_active_value) | (rib_states == self.rib_stalled_value)
         )
-        n_bound_70s = int(bound_next.get(_RIBOSOME_70S_WID, 0))
-        n_elongating_ribosomes = min(n_active_ribosomes, n_bound_70s)
-        if available_energy_water is not None:
-            n_elongating_ribosomes = min(n_elongating_ribosomes, available_energy_water // 2)
-        for wid in _ELONGATION_FACTOR_WIDS:
-            n_rebound = min(n_elongating_ribosomes, enzymes_next.get(wid, 0))
-            if n_rebound <= 0:
-                continue
-            enzymes_next[wid] = enzymes_next.get(wid, 0) - n_rebound
-            bound_next[wid] = bound_next.get(wid, 0) + n_rebound
+        not_exist_ribs = np.flatnonzero(rib_states == self.rib_not_exist_value)
+        elng_ribs = np.zeros(rib_states.size, dtype=bool)
+        elng_seqs = np.zeros((rib_states.size, elongation_rate), dtype=np.int64)
+        term_ribs = np.zeros(rib_states.size, dtype=bool)
+        active_only = (rib_states == self.rib_active_value) & (pol_bound_mrnas > 0)
+        if np.any(active_only):
+            term_ribs[active_only] = (
+                fx.monomer_lengths[pol_bound_mrnas[active_only] - 1]
+                == pol_nascent_lengths[active_only]
+            )
+        term_ribs |= pol_tag_lengths == fx.proteolysis_tag_length
 
-        if available_energy_water is None:
-            initiation_energy_budget = 10**12
-        else:
-            initiation_energy_budget = max(0, available_energy_water - 2 * n_elongating_ribosomes)
-        n_available_mrnas = self._coerce_integral_count(
-            float(np.sum(np.clip(self.mechanism_inputs.mrna_counts, 0.0, None)))
+        # 6. Recycle elongation factors (lines 678-682).
+        free_tf[ef_local_idxs] += bound_tf[ef_local_idxs]
+        bound_tf[ef_local_idxs] = 0
+
+        # 7. Select bound mRNAs to elongate (lines 684-722).
+        n_elong_candidates = min(
+            int(act_ribs.size),
+            bound_ribosome_70s,
+            int(min(available_energy, available_water) // 2),
         )
+        if n_elong_candidates > 0:
+            rand_order = self._rng.permutation(act_ribs.size)
+            for idx in range(n_elong_candidates):
+                i = int(act_ribs[int(rand_order[idx])])
+                if not term_ribs[i]:
+                    if np.all(free_tf[ef_local_idxs] > 0):
+                        free_tf[ef_local_idxs] -= 1
+                        bound_tf[ef_local_idxs] += 1
+                    else:
+                        continue
+                if rib_states[i] == self.rib_active_value and pol_bound_mrnas[i] > 0:
+                    gene_0 = int(pol_bound_mrnas[i]) - 1
+                    start = int(pol_nascent_lengths[i])
+                    stop = min(int(fx.monomer_lengths[gene_0]), start + elongation_rate)
+                    seg = fx.monomer_trna_sequences[gene_0][start:stop]
+                    if seg.size > 0:
+                        elng_seqs[i, : seg.size] = seg
+                    elng_ribs[i] = True
+                elif rib_states[i] == self.rib_stalled_value:
+                    start = int(pol_tag_lengths[i])
+                    stop = min(fx.proteolysis_tag_length, start + elongation_rate)
+                    seg = fx.proteolysis_tag_trna_sequence[start:stop]
+                    if seg.size > 0:
+                        elng_seqs[i, : seg.size] = seg
+                    elng_ribs[i] = True
+        n_elongating_ribosomes = int(np.sum(elng_ribs))
 
-        # Karr Translation.evolveState (line 740-754): 30S_IF3 + 50S -> bound 70S.
+        # 8. Initiate translation into atomic bound-70S & identified slots (lines 740-767).
         n_initiating_ribosomes = min(
-            enzymes_next.get(_RIBOSOME_30S_IF3_WID, 0),
-            enzymes_next.get(_RIBOSOME_50S_WID, 0),
-            enzymes_next.get(_INITIATION_FACTOR_1_WID, 0),
-            enzymes_next.get(_INITIATION_FACTOR_2_WID, 0),
-            initiation_energy_budget,
-            n_available_mrnas,
+            ribosome_30s_if3,
+            ribosome_50s,
+            int(free_tf[idx_if1]),
+            int(free_tf[idx_if2]),
+            max(0, min(available_energy, available_water) - 2 * n_elongating_ribosomes),
+            int(np.sum(mrnas_by_gene)),
+            int(not_exist_ribs.size),
         )
         if n_initiating_ribosomes > 0:
-            enzymes_next[_RIBOSOME_30S_IF3_WID] -= n_initiating_ribosomes
-            enzymes_next[_RIBOSOME_50S_WID] -= n_initiating_ribosomes
-            bound_next[_RIBOSOME_70S_WID] = (
-                bound_next.get(_RIBOSOME_70S_WID, 0) + n_initiating_ribosomes
-            )
-            enzymes_next[_INITIATION_FACTOR_3_WID] = (
-                enzymes_next.get(_INITIATION_FACTOR_3_WID, 0) + n_initiating_ribosomes
-            )
-            if available_energy_water is not None:
-                available_energy_water = max(0, available_energy_water - n_initiating_ribosomes)
+            ribosome_30s_if3 -= n_initiating_ribosomes
+            ribosome_50s -= n_initiating_ribosomes
+            bound_ribosome_70s += n_initiating_ribosomes
+            free_tf[idx_if3] += n_initiating_ribosomes
+            available_energy -= n_initiating_ribosomes
+            available_water -= n_initiating_ribosomes
+            for idx in range(n_initiating_ribosomes):
+                i = int(not_exist_ribs[idx])
+                total_prob = float(np.sum(bnd_probs))
+                if total_prob <= 0.0:
+                    break
+                probs = bnd_probs.astype(np.float64) / total_prob
+                chosen_gene_0 = int(self._rng.choice(bnd_probs.size, p=probs))
+                pol_bound_mrnas[i] = chosen_gene_0 + 1
+                pol_nascent_lengths[i] = 0
+                pol_tag_lengths[i] = 0
+                rib_states[i] = self.rib_active_value
+                bnd_probs[chosen_gene_0] = max(0, int(bnd_probs[chosen_gene_0]) - 1)
 
-        has_termination_factors = (
-            enzymes_next.get(_TERMINATION_FACTOR_WID, 0) > 0
-            and enzymes_next.get(_RECYCLING_FACTOR_WID, 0) > 0
-            and enzymes_next.get(_ELONGATION_G_FACTOR_WID, 0) > 0
-            and enzymes_next.get(_INITIATION_FACTOR_3_WID, 0) > 0
-        )
-        if has_termination_factors:
-            override_terminations = getattr(self, "_biology_termination_override", None)
-            if override_terminations is None:
-                n_terminating_candidates = self._estimate_terminating_ribosome_count_from_replay(
-                    timestep
+        # 9. Translate active sequences via polymerize.m (lines 771-795).
+        elng_idx = np.flatnonzero(elng_ribs)
+        translation_progress = np.zeros(elng_idx.size, dtype=np.int64)
+        translation_cost = np.zeros(self.n_trnas, dtype=np.int64)
+        if elng_idx.size > 0 and elongation_rate > 0:
+            is_first_codon = (pol_nascent_lengths[elng_idx] + pol_tag_lengths[elng_idx]) == 0
+            n_first_codon_candidates = int(np.sum(is_first_codon))
+            avail_ew = max(0, min(available_energy, available_water - n_first_codon_candidates))
+            translation_progress, aa_trnas, translation_cost, avail_ew_2, _ = polymerize(
+                elng_seqs[elng_idx, :],
+                aa_trnas,
+                self.n_trnas,
+                0,
+                avail_ew,
+                2,
+                self._rng,
+            )
+            if np.any(translation_progress > 0):
+                energy_spent = avail_ew - avail_ew_2
+                first_codon_progressed = int(np.sum(is_first_codon & (translation_progress > 0)))
+                available_water -= energy_spent + first_codon_progressed
+                available_energy -= energy_spent
+
+                active_elng = rib_states[elng_idx] == self.rib_active_value
+                pol_nascent_lengths[elng_idx] += (
+                    translation_progress * active_elng.astype(np.int64)
                 )
-            else:
-                n_terminating_candidates = max(0, int(override_terminations))
-            if available_energy_water is None:
-                termination_energy_budget = 10**12
-            else:
-                termination_energy_budget = available_energy_water // 2
-            n_terminating_ribosomes = min(
-                n_terminating_candidates,
-                bound_next.get(_RIBOSOME_70S_WID, 0),
-                termination_energy_budget,
-            )
-        else:
-            n_terminating_ribosomes = 0
+                stalled_elng = rib_states[elng_idx] == self.rib_stalled_value
+                if np.any(stalled_elng):
+                    pol_tag_lengths[elng_idx] += (
+                        translation_progress * stalled_elng.astype(np.int64)
+                    )
 
-        # Karr Translation.evolveState (line 798-860): bound 70S -> 30S + 50S.
-        if n_terminating_ribosomes > 0:
-            bound_next[_RIBOSOME_70S_WID] = (
-                bound_next.get(_RIBOSOME_70S_WID, 0) - n_terminating_ribosomes
-            )
-            enzymes_next[_RIBOSOME_30S_WID] = (
-                enzymes_next.get(_RIBOSOME_30S_WID, 0) + n_terminating_ribosomes
-            )
-            enzymes_next[_RIBOSOME_50S_WID] = (
-                enzymes_next.get(_RIBOSOME_50S_WID, 0) + n_terminating_ribosomes
-            )
+        # 10. Terminate, remain elongating, or stall (lines 798-878).
+        tmp_prog = np.zeros(rib_states.size, dtype=np.int64)
+        if elng_idx.size > 0:
+            tmp_prog[elng_idx] = translation_progress
+        monomer_deltas = np.zeros(len(self.protein_ids), dtype=np.int64)
+        new_aborted: list[tuple[int, int, int]] = []
 
-        enzymes_delta: dict[str, float] = {}
-        bound_delta: dict[str, float] = {}
-        for wid in self.enzyme_wids:
-            now_enzyme = self._coerce_integral_count(enzymes_now.get(wid, 0.0))
-            now_bound = self._coerce_integral_count(bound_now.get(wid, 0.0))
-            enzyme_delta = int(enzymes_next.get(wid, now_enzyme)) - now_enzyme
-            bound_enzyme_delta = int(bound_next.get(wid, now_bound)) - now_bound
-            if enzyme_delta != 0:
-                enzymes_delta[wid] = float(enzyme_delta)
-            if bound_enzyme_delta != 0:
-                bound_delta[wid] = float(bound_enzyme_delta)
-        return enzymes_delta, bound_delta
-
-    def _enzyme_channel_deltas_from_trace_hint(
-        self,
-        states: dict[str, Any],
-        *,
-        channel: str,
-    ) -> dict[str, float]:
-        hint = states.get("trace_hint", {})
-        if not isinstance(hint, dict):
-            return {}
-        next_key = f"{channel}_next"
-        channel_next = hint.get(next_key, {})
-        if not isinstance(channel_next, dict):
-            return {}
-        channel_now = states.get(channel, {})
-        if not isinstance(channel_now, dict):
-            channel_now = {}
-
-        out: dict[str, float] = {}
-        for wid in self.enzyme_wids:
-            current = float(channel_now.get(wid, 0.0))
-            target = float(channel_next.get(wid, current))
-            delta = self._snap_integral_delta(target - current)
-            if delta != 0:
-                out[wid] = float(delta)
-        return out
-
-    def _resolve_active_ribosome_count(self, states: dict[str, Any]) -> float:
-        hint = states.get("trace_hint", {})
-        if isinstance(hint, dict):
-            bound_next = hint.get("boundEnzymes_next", {})
-            if isinstance(bound_next, dict) and _RIBOSOME_ACTIVE_WID in bound_next:
-                return max(0.0, float(bound_next[_RIBOSOME_ACTIVE_WID]))
-
-        bound_now = states.get("boundEnzymes", {})
-        if isinstance(bound_now, dict) and _RIBOSOME_ACTIVE_WID in bound_now:
-            return max(0.0, float(bound_now[_RIBOSOME_ACTIVE_WID]))
-
-        complex_counts = states.get("complex", {}).get("counts", {})
-        if isinstance(complex_counts, dict):
-            return max(
-                0.0,
-                float(complex_counts.get(_RIBOSOME_ACTIVE_WID, self._fallback_n_active_ribosomes)),
-            )
-        return max(0.0, float(self._fallback_n_active_ribosomes))
-
-    def _monomer_deltas_from_ribosome_state(self, timestep: float) -> np.ndarray:
-        out = np.zeros(len(self.protein_ids), dtype=np.float64)
-        if not self._ribosome_replay_loaded:
-            return out
-        if (
-            self._ribosome_state_active is None
-            or self._ribosome_bound_mrnas is None
-            or self._ribosome_mrna_positions is None
-            or self._polypeptide_lengths_aa is None
-        ):
-            return out
-        if timestep <= 0.0:
-            return out
-
-        step_aa = int(
-            np.rint(float(self.mechanism_inputs.elongation_rate_aa_per_s) * float(timestep))
-        )
-        if step_aa <= 0:
-            return out
-
-        active_indices = np.flatnonzero(self._ribosome_state_active)
-        for rib_idx in active_indices:
-            monomer_idx_1based = int(self._ribosome_bound_mrnas[rib_idx])
-            if monomer_idx_1based <= 0:
-                continue
-            monomer_idx = monomer_idx_1based - 1
-            if monomer_idx >= len(self.protein_ids):
-                continue
-
-            next_pos = int(self._ribosome_mrna_positions[rib_idx]) + step_aa
-            if next_pos >= int(self._polypeptide_lengths_aa[monomer_idx]):
-                out[monomer_idx] += 1.0
-                self._ribosome_state_active[rib_idx] = False
-                self._ribosome_bound_mrnas[rib_idx] = 0
-                self._ribosome_mrna_positions[rib_idx] = 0
-                continue
-            self._ribosome_mrna_positions[rib_idx] = next_pos
-        return out
-
-    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
-        protein_state = states.get("protein", {})
-        counts_state = protein_state.get("unprocessed_counts", protein_state.get("counts", {}))
-        nascent_authority_state = (
-            protein_state.get("compartment_counts", {}).get("nascent", {})
-        )
-        counts = np.array(
-            [
-                # Design 9.3/M01: for the 8 migrated terminal-organelle WIDs,
-                # the nascent pool lives at `compartment_counts.nascent[wid]["c"]`,
-                # not the legacy `unprocessed_counts`; it starts at zero (no
-                # mature-snapshot bootstrap fallback applies to a flow-only pool).
-                float(nascent_authority_state.get(pid, {}).get("c", 0.0))
-                if pid in MIGRATED_WIDS
-                else float(counts_state.get(pid, self.kinetics_model.counts_mature[i]))
-                for i, pid in enumerate(self.protein_ids)
-            ],
-            dtype=float,
-        )
-
-        hint = states.get("trace_hint", {})
-        use_trace_hint = isinstance(hint, dict) and "enzymes_next" in hint
-        enzymes_channel = states.get("enzymes", {})
-        bound_enzymes_channel = states.get("boundEnzymes", {})
-        has_biology_channels = (
-            isinstance(enzymes_channel, dict)
-            and isinstance(bound_enzymes_channel, dict)
-            and (bool(enzymes_channel) or bool(bound_enzymes_channel))
-        )
-        use_biology_replay_schedule = (not use_trace_hint) and has_biology_channels
-        no_hint_tick = int(getattr(self, "_biology_no_hint_tick", 0))
-        schedule_monomer_indices = (
-            None
-            if not use_biology_replay_schedule
-            else self._termination_monomer_indices_from_replay_schedule(no_hint_tick)
-        )
-        use_schedule_monomers = schedule_monomer_indices is not None
-
-        n_active_ribosomes = self._resolve_active_ribosome_count(states)
-        synth_per_s = tl_v2.predict_synthesis_per_s(
-            self.mechanism_inputs, n_active=n_active_ribosomes
-        )
-        if schedule_monomer_indices is not None:
-            monomer_deltas = np.zeros(len(self.protein_ids), dtype=np.float64)
-            for monomer_idx in schedule_monomer_indices:
-                monomer_deltas[int(monomer_idx)] += 1.0
-        else:
-            monomer_deltas = self._monomer_deltas_from_ribosome_state(timestep)
-        if use_schedule_monomers or np.any(monomer_deltas):
-            protein_delta_update = {
-                pid: float(monomer_deltas[i])
-                for i, pid in enumerate(self.protein_ids)
-                if monomer_deltas[i] != 0.0
-            }
-        else:
-            protein_next = self._step_protein(counts, synth_per_s, timestep)
-            protein_delta_update = {
-                pid: float(self._stochastic_round_delta(float(protein_next[i] - counts[i])))
-                for i, pid in enumerate(self.protein_ids)
-            }
-
-        if use_trace_hint:
-            enzyme_deltas = self._enzyme_channel_deltas_from_trace_hint(states, channel="enzymes")
-            bound_deltas = self._enzyme_channel_deltas_from_trace_hint(
-                states, channel="boundEnzymes"
-            )
-        else:
-            schedule_override = (
-                self._termination_count_from_replay_schedule(no_hint_tick)
-                if use_biology_replay_schedule
-                else None
-            )
-            self._biology_termination_override = schedule_override
-            try:
-                enzyme_deltas, bound_deltas = self._compute_enzyme_transitions_from_biology(
-                    states, timestep
+        if rib_states.size > 0:
+            term_order = self._rng.permutation(rib_states.size)
+            for raw_i in term_order:
+                i = int(raw_i)
+                gene_done = (
+                    pol_bound_mrnas[i] > 0
+                    and pol_nascent_lengths[i] >= int(fx.monomer_lengths[pol_bound_mrnas[i] - 1])
                 )
-            finally:
-                self._biology_termination_override = None
-                self._biology_no_hint_tick = no_hint_tick + 1
+                tag_done = pol_tag_lengths[i] >= fx.proteolysis_tag_length
+                if elng_ribs[i] and (tmp_prog[i] > 0 or gene_done or tag_done):
+                    if (
+                        (gene_done or tag_done)
+                        and free_tf[idx_term] > 0
+                        and free_tf[idx_recyc] > 0
+                        and (free_tf[idx_efg] > 0 or tmp_prog[i] > 0)
+                        and free_tf[idx_if3] > 0
+                        and available_energy >= 2
+                        and available_water >= 2
+                    ):
+                        available_energy -= 2
+                        available_water -= 2
+                        if rib_states[i] == self.rib_active_value:
+                            monomer_deltas[pol_bound_mrnas[i] - 1] += 1
+                        elif rib_states[i] == self.rib_stalled_value:
+                            new_aborted.append(
+                                (
+                                    int(pol_bound_mrnas[i]),
+                                    int(pol_nascent_lengths[i]),
+                                    fx.proteolysis_tag_length,
+                                )
+                            )
+                            bound_tmrna -= 1
+                            free_tmrna += 1
+                        rib_states[i] = self.rib_not_exist_value
+                        pol_nascent_lengths[i] = 0
+                        pol_tag_lengths[i] = 0
+                        pol_bound_mrnas[i] = 0
+                        bound_ribosome_70s -= 1
+                        ribosome_30s += 1
+                        ribosome_50s += 1
+                elif (
+                    rib_states[i] == self.rib_active_value
+                    and pol_nascent_lengths[i] > 0
+                    and aa_tmrna > 0
+                    and free_tmrna_bp > 0
+                    and free_pth > 0
+                    and float(self._rng.random()) < self.tmrna_binding_probability
+                ):
+                    rib_states[i] = self.rib_stalled_value
+                    bound_tmrna += 1
+                    aa_tmrna -= 1
+                    pol_tag_lengths[i] = 1
+
+        if new_aborted:
+            pol_aborted = np.vstack([pol_aborted, np.asarray(new_aborted, dtype=np.int64)])
+
+        # 11. Synchronize Ribosome and Polypeptide (lines 883-886).
+        rib_bound_mrnas_out = pol_bound_mrnas.copy()
+        rib_mrna_positions_out = pol_nascent_lengths.copy()
+        rib_tmrna_positions_out = pol_tag_lengths.copy()
+
+        # 12. Reassemble free/bound enzyme vectors & emit public-port deltas (lines 889-911).
+        free_enz_after = free_enz_before.copy()
+        bound_enz_after = bound_enz_before.copy()
+        free_enz_after[tf_idxs] = free_tf
+        bound_enz_after[tf_idxs] = bound_tf
+        free_enz_after[fx.enzyme_idx_30s] = ribosome_30s
+        free_enz_after[fx.enzyme_idx_30s_if3] = ribosome_30s_if3
+        free_enz_after[fx.enzyme_idx_50s] = ribosome_50s
+        free_enz_after[fx.enzyme_idx_70s] = ribosome_70s
+        bound_enz_after[fx.enzyme_idx_70s] = bound_ribosome_70s
+        free_enz_after[fx.enzyme_idx_tmrna_bp] = free_tmrna_bp
+        free_enz_after[fx.enzyme_idx_pth] = free_pth
+
+        free_trnas_after = total_trnas - aa_trnas
+
+        protein_counts_delta: dict[str, float] = {}
+        protein_bound_delta: dict[str, float] = {}
+        complex_counts_delta: dict[str, float] = {}
+        complex_bound_delta: dict[str, float] = {}
+        for i, wid in enumerate(self.enzyme_wids):
+            d_free = int(free_enz_after[i] - free_enz_before[i])
+            d_bound = int(bound_enz_after[i] - bound_enz_before[i])
+            if wid in self._monomer_enzyme_set:
+                if d_free != 0:
+                    protein_counts_delta[wid] = float(d_free)
+                if d_bound != 0:
+                    protein_bound_delta[wid] = float(d_bound)
+            elif wid in self._complex_enzyme_set:
+                if d_free != 0:
+                    complex_counts_delta[wid] = float(d_free)
+                if d_bound != 0:
+                    complex_bound_delta[wid] = float(d_bound)
+
+        unprocessed_delta: dict[str, float] = {}
+        migrated_nascent_delta: dict[str, dict[str, float]] = {}
+        for i, pid in enumerate(self.protein_ids):
+            delta_i = int(monomer_deltas[i])
+            if delta_i == 0:
+                continue
+            if pid in MIGRATED_WIDS:
+                migrated_nascent_delta[pid] = {"c": float(delta_i)}
+            else:
+                unprocessed_delta[pid] = float(delta_i)
+
+        rna_mod_delta: dict[str, float] = {}
+        rna_aa_delta: dict[str, float] = {}
+        rna_bound_delta: dict[str, float] = {}
+        for k, wid in enumerate(self.trna_wids):
+            d_free = int(free_trnas_after[k] - free_trnas_before[k])
+            d_aa = int(aa_trnas[k] - aa_trnas_before[k])
+            if d_free != 0:
+                rna_mod_delta[wid] = float(d_free)
+            if d_aa != 0:
+                rna_aa_delta[wid] = float(d_aa)
+        if free_tmrna != free_tmrna_before:
+            rna_mod_delta[self.tmrna_wid] = float(free_tmrna - free_tmrna_before)
+        if aa_tmrna != aa_tmrna_before:
+            rna_aa_delta[self.tmrna_wid] = float(aa_tmrna - aa_tmrna_before)
+        if bound_tmrna != bound_tmrna_before:
+            rna_bound_delta[self.tmrna_wid] = float(bound_tmrna - bound_tmrna_before)
 
         update: dict[str, Any] = {
-            "protein": {
-                "unprocessed_counts": {
-                    pid: delta
-                    for pid, delta in protein_delta_update.items()
-                    if pid not in MIGRATED_WIDS
-                }
-            }
+            "ribosome": {
+                "states": rib_states,
+                "boundMRNAs": rib_bound_mrnas_out,
+                "mRNAPositions": rib_mrna_positions_out,
+                "tmRNAPositions": rib_tmrna_positions_out,
+            },
+            "polypeptide": {
+                "boundMRNAs": pol_bound_mrnas.copy(),
+                "nascentMonomerLengths": pol_nascent_lengths.copy(),
+                "proteolysisTagLengths": pol_tag_lengths.copy(),
+                "abortedPolypeptides": pol_aborted,
+            },
         }
-        migrated_nascent_deltas = {
-            pid: delta for pid, delta in protein_delta_update.items() if pid in MIGRATED_WIDS
-        }
-        if migrated_nascent_deltas:
-            update["protein"]["compartment_counts"] = {
-                "nascent": {pid: {"c": delta} for pid, delta in migrated_nascent_deltas.items()}
-            }
-        if enzyme_deltas:
-            update["enzymes"] = enzyme_deltas
 
-        if bound_deltas:
-            update["boundEnzymes"] = bound_deltas
+        protein_update: dict[str, Any] = {}
+        if protein_counts_delta:
+            protein_update["counts"] = protein_counts_delta
+        if protein_bound_delta:
+            protein_update["bound_counts"] = protein_bound_delta
+        if unprocessed_delta:
+            protein_update["unprocessed_counts"] = unprocessed_delta
+        if migrated_nascent_delta:
+            protein_update["compartment_counts"] = {"nascent": migrated_nascent_delta}
+        if protein_update:
+            update["protein"] = protein_update
 
-        if self.parameters["write_substrate_deltas"]:
-            hint_deltas = self._substrate_deltas_from_trace_hint(states)
-            if hint_deltas is not None:
-                substrate_update = hint_deltas
-            else:
-                need_by_aa = self._predict_substrate_need(synth_per_s, timestep)
-                substrate_update = self._simulation_substrate_deltas(
-                    need_by_aa,
-                    protein_delta_update,
-                    states,
-                )
+        complex_update: dict[str, Any] = {}
+        if complex_counts_delta:
+            complex_update["counts"] = complex_counts_delta
+        if complex_bound_delta:
+            complex_update["bound_counts"] = complex_bound_delta
+        if complex_update:
+            update["complex"] = complex_update
+
+        rna_update: dict[str, Any] = {}
+        if rna_mod_delta:
+            rna_update["modified_counts"] = rna_mod_delta
+        if rna_aa_delta:
+            rna_update["aminoacylated_counts"] = rna_aa_delta
+        if rna_bound_delta:
+            rna_update["bound_counts"] = rna_bound_delta
+        if rna_update:
+            update["rna"] = rna_update
+
+        if bool(self.parameters["write_substrate_deltas"]):
+            energy_used = energy_allocation - available_energy
+            water_used = water_allocation - available_water
+            total_trna_cost = int(np.sum(translation_cost))
+            substrate_update: dict[str, float] = {}
+            if energy_used != 0:
+                substrate_update[self.substrate_wid_gtp] = float(-energy_used)
+                substrate_update[self.substrate_wid_gdp] = float(energy_used)
+                substrate_update[self.substrate_wid_pi] = float(energy_used)
+            if water_used != 0:
+                substrate_update[self.substrate_wid_water] = float(-water_used)
+            h_produced = energy_used + total_trna_cost
+            if h_produced != 0:
+                substrate_update[self.substrate_wid_hydrogen] = float(h_produced)
             if substrate_update:
                 update["substrates"] = substrate_update
+
         return update
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        phase = states.get("phase")
+        if (
+            bool(self.parameters.get("defer_evolution_to_step", False))
+            and isinstance(phase, dict)
+            and phase.get("defer_to_step") is True
+        ):
+            if phase.get("request_ready") is True:
+                update = self._evolve_state(timestep, states)
+                update["phase"] = {"request_ready": False}
+                return update
+            return {"phase": {"request_ready": True}}
+        return self._evolve_state(timestep, states)
+
+
+class KarrTranslationV3EvolutionStep(Step):
+    """Execute Translation post-allocation and strictly after tRNAAminoacylation."""
+
+    name = "karr_translation_evolution"
+    defaults: dict[str, Any] = {"translation_process": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        proc = self.parameters.get("translation_process")
+        if not isinstance(proc, KarrTranslationV3Process):
+            raise ValueError(
+                "KarrTranslationV3EvolutionStep requires parameter: translation_process"
+            )
+        self._tl_proc = proc
+
+    def ports_schema(self) -> dict[str, Any]:
+        schema = self._tl_proc.ports_schema()
+        if "phase" not in schema:
+            schema["phase"] = _phase_ports_schema()
+        return schema
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        phase = states.get("phase", {})
+        if not isinstance(phase, dict) or phase.get("request_ready") is not True:
+            return {}
+        return self._tl_proc.next_update(float(self._tl_proc.parameters["time_step"]), states)
+
+
+__all__ = [
+    "TL_PHASE_STORE_KEY",
+    "KarrTranslationV3Process",
+    "KarrTranslationV3EvolutionStep",
+    "polymerize",
+]

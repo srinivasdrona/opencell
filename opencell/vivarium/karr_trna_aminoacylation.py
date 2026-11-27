@@ -8,7 +8,16 @@ from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
-from vivarium.core.process import Process
+from vivarium.core.process import Process, Step
+
+TRNA_PHASE_STORE_KEY = "_internal_trna_aminoacylation_phase"
+
+
+def _trna_phase_ports_schema() -> dict[str, Any]:
+    return {
+        "defer_to_step": {"_default": False, "_updater": "set", "_emit": False},
+        "request_ready": {"_default": False, "_updater": "set", "_emit": False},
+    }
 
 _DEFAULT_FIXTURE_PATH = "data/karr_fixtures/per_process/tRNAAminoacylation_flat.mat"
 _D2_COMPLEX_FIXTURE_PATH = "data/karr_fixtures/per_process/MacromolecularComplexation_flat.mat"
@@ -75,6 +84,7 @@ class KarrTRNAAminoacylationProcess(Process):
         "max_stochastic_iterations": _MAX_STOCHASTIC_ITERATIONS,
         "emit_noop_update": False,
         "emit_trace_heartbeat_on_noop": False,
+        "defer_evolution_to_step": False,
     }
 
     def __init__(self, parameters: dict[str, Any] | None = None) -> None:
@@ -198,9 +208,25 @@ class KarrTRNAAminoacylationProcess(Process):
                     for wid in self.complex_enzyme_wids
                 }
             }
+        if bool(self.parameters.get("defer_evolution_to_step", False)):
+            schema["phase"] = _trna_phase_ports_schema()
         return schema
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        phase = states.get("phase")
+        if (
+            bool(self.parameters.get("defer_evolution_to_step", False))
+            and isinstance(phase, dict)
+            and phase.get("defer_to_step") is True
+        ):
+            if phase.get("request_ready") is True:
+                update = self._evolve_state(timestep, states)
+                update["phase"] = {"request_ready": False}
+                return update
+            return {"phase": {"request_ready": True}}
+        return self._evolve_state(timestep, states)
+
+    def _evolve_state(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
         del timestep
         rna_state = states.get("rna", {})
         if not isinstance(rna_state, dict):
@@ -485,4 +511,37 @@ class KarrTRNAAminoacylationProcess(Process):
         return {wid: float(flat[idx]) for idx, wid in enumerate(wids)}
 
 
-__all__ = ["KarrTRNAAminoacylationProcess"]
+class KarrTRNAAminoacylationEvolutionStep(Step):
+    """Execute tRNAAminoacylation post-allocation and strictly before Translation."""
+
+    name = "karr_trna_aminoacylation_evolution"
+    defaults: dict[str, Any] = {"trna_process": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        proc = self.parameters.get("trna_process")
+        if not isinstance(proc, KarrTRNAAminoacylationProcess):
+            raise ValueError(
+                "KarrTRNAAminoacylationEvolutionStep requires parameter: trna_process"
+            )
+        self._trna_proc = proc
+
+    def ports_schema(self) -> dict[str, Any]:
+        schema = self._trna_proc.ports_schema()
+        if "phase" not in schema:
+            schema["phase"] = _trna_phase_ports_schema()
+        return schema
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        phase = states.get("phase", {})
+        if not isinstance(phase, dict) or phase.get("request_ready") is not True:
+            return {}
+        return self._trna_proc.next_update(float(self._trna_proc.parameters["time_step"]), states)
+
+
+__all__ = [
+    "TRNA_PHASE_STORE_KEY",
+    "KarrTRNAAminoacylationProcess",
+    "KarrTRNAAminoacylationEvolutionStep",
+]

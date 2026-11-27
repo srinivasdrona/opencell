@@ -121,8 +121,16 @@ from opencell.vivarium.karr_transcriptional_regulation import (
 )
 from opencell.vivarium.karr_translation import KarrTranslationProcess
 from opencell.vivarium.karr_translation_v2 import KarrTranslationV2Process
-from opencell.vivarium.karr_translation_v3 import KarrTranslationV3Process
-from opencell.vivarium.karr_trna_aminoacylation import KarrTRNAAminoacylationProcess
+from opencell.vivarium.karr_translation_v3 import (
+    TL_PHASE_STORE_KEY,
+    KarrTranslationV3EvolutionStep,
+    KarrTranslationV3Process,
+)
+from opencell.vivarium.karr_trna_aminoacylation import (
+    TRNA_PHASE_STORE_KEY,
+    KarrTRNAAminoacylationEvolutionStep,
+    KarrTRNAAminoacylationProcess,
+)
 from opencell.vivarium.protein_flat_projection_step import ProteinFlatProjectionStep
 from opencell.vivarium.protein_state import (
     MIGRATED_WIDS,
@@ -228,6 +236,42 @@ class _CallableInitialStateDict(dict):
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         return self._bound_method(*args, **kwargs)
+
+
+def _seed_translation_lifecycle_state(
+    m3_proc: KarrTranslationV3Process,
+    *,
+    protein_counts: dict[str, float],
+    complex_counts: dict[str, float],
+    rna_modified: dict[str, float],
+    rna_aminoacylated: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Seed synchronized Translation free/bound enzymes, mature mRNAs/tRNAs, and slots.
+
+    Preserves row-400 mature RIBOSOME_70S (``complex.counts``) distinct from
+    row-802 bound RIBOSOME_70S (``complex.bound_counts``).
+    """
+    tl_seed = m3_proc.fixture_initial_state()
+    for wid, count in tl_seed["protein_counts"].items():
+        protein_counts.setdefault(wid, float(count))
+    for wid, count in tl_seed["complex_counts"].items():
+        if wid == "RIBOSOME_70S":
+            complex_counts[wid] = float(count)
+        else:
+            complex_counts.setdefault(wid, float(count))
+    for wid, count in tl_seed["rna_modified_counts"].items():
+        if float(rna_modified.get(wid, 0.0)) == 0.0:
+            rna_modified[wid] = float(count)
+    if rna_aminoacylated is not None:
+        for wid, count in tl_seed["rna_aminoacylated_counts"].items():
+            rna_aminoacylated.setdefault(wid, float(count))
+    return {
+        "protein_bound_counts": dict(tl_seed["protein_bound_counts"]),
+        "complex_bound_counts": dict(tl_seed["complex_bound_counts"]),
+        "rna_bound_counts": dict(tl_seed["rna_bound_counts"]),
+        "ribosome": tl_seed["ribosome"],
+        "polypeptide": tl_seed["polypeptide"],
+    }
 
 
 def _seed_condensation_enzyme_state(
@@ -980,8 +1024,16 @@ def build_karr_chassis_v3(
 
     complex_counts = {
         "RNA_POLYMERASE": float(m2_mechanism_inputs.n_active_rnap),
-        "RIBOSOME_70S": float(m3_mechanism_inputs.n_active_ribosomes),
     }
+    rna_modified_v3: dict[str, float] = {}
+    rna_aa_v3: dict[str, float] = {}
+    tl_lifecycle_v3 = _seed_translation_lifecycle_state(
+        m3_proc,
+        protein_counts=prot_init,
+        complex_counts=complex_counts,
+        rna_modified=rna_modified_v3,
+        rna_aminoacylated=rna_aa_v3,
+    )
 
     m1_topo = {
         "metabolic_reaction": ("metabolic_reaction",),
@@ -1004,6 +1056,9 @@ def build_karr_chassis_v3(
             "protein": ("protein",),
             "substrates": ("substrates",),
             "complex": ("complex",),
+            "rna": ("rna",),
+            "ribosome": ("ribosome",),
+            "polypeptide": ("polypeptide",),
             "substrates_allocated": ("substrates_allocated",),
         },
         "karr_macromolecular_complexation": {
@@ -1043,7 +1098,9 @@ def build_karr_chassis_v3(
             "requests": ("requests",),
         },
         "request_calculator_translation": {
+            "protein": ("protein",),
             "complex": ("complex",),
+            "rna": ("rna",),
             "requests": ("requests",),
         },
         "request_calculator_protein_translocation": {
@@ -1069,14 +1126,25 @@ def build_karr_chassis_v3(
             "growth_per_h": float(m1_model.stored_runtime["growth_per_h"]),
         },
         "substrates": initial_substrates,
-        "rna": {"counts": rna_init},
+        "rna": {
+            "counts": rna_init,
+            "modified_counts": rna_modified_v3,
+            "aminoacylated_counts": rna_aa_v3,
+            "bound_counts": tl_lifecycle_v3["rna_bound_counts"],
+        },
         "protein": {
             "counts": prot_init,
+            "bound_counts": tl_lifecycle_v3["protein_bound_counts"],
             "compartment_counts": initial_compartment_counts(
                 seed_mature=load_mature_seed_from_canonical_fixture()
             ),
         },
-        "complex": {"counts": complex_counts},
+        "complex": {
+            "counts": complex_counts,
+            "bound_counts": tl_lifecycle_v3["complex_bound_counts"],
+        },
+        "ribosome": tl_lifecycle_v3["ribosome"],
+        "polypeptide": tl_lifecycle_v3["polypeptide"],
     }
     if dynamic_bounds:
         initial_state["m1_dynamic_diagnostics"] = {k: 0.0 for k in m1_proc._diagnostics_schema()}
@@ -1198,6 +1266,7 @@ def build_karr_chassis_v4(
             "time_step": time_step_s,
             "use_allocator_budget": True,
             "substrate_default": _M1_SUBSTRATE_DEFAULT,
+            "defer_evolution_to_step": True,
         }
     )
     d2_proc = MacromolecularComplexationProcess({"time_step": time_step_s})
@@ -1207,8 +1276,11 @@ def build_karr_chassis_v4(
             "time_step": time_step_s,
             "emit_noop_update": True,
             "emit_trace_heartbeat_on_noop": True,
+            "defer_evolution_to_step": True,
         }
     )
+    trna_evolution_step = KarrTRNAAminoacylationEvolutionStep({"trna_process": trna_proc})
+    tl_evolution_step = KarrTranslationV3EvolutionStep({"translation_process": m3_proc})
     ribasm_proc = KarrRibosomeAssemblyProcess({"time_step": time_step_s})
     tx_reg_complex_wids = (
         set(d2_proc.complex_wids)
@@ -1447,9 +1519,12 @@ def build_karr_chassis_v4(
         complex_counts.get("RNA_POLYMERASE", 0.0),
         float(m2_mechanism_inputs.n_active_rnap),
     )
-    complex_counts["RIBOSOME_70S"] = max(
-        complex_counts.get("RIBOSOME_70S", 0.0),
-        float(m3_mechanism_inputs.n_active_ribosomes),
+    tl_lifecycle_v4 = _seed_translation_lifecycle_state(
+        m3_proc,
+        protein_counts=prot_init,
+        complex_counts=complex_counts,
+        rna_modified=rna_modified_init,
+        rna_aminoacylated=aminoacylated_init,
     )
     missing_tx_reg_complex_wids = sorted(
         wid for wid in tx_reg_tf_complex_wids if wid not in mature_complex_counts
@@ -1512,7 +1587,21 @@ def build_karr_chassis_v4(
             "protein": ("protein",),
             "substrates": ("substrates",),
             "complex": ("complex",),
+            "rna": ("rna",),
+            "ribosome": ("ribosome",),
+            "polypeptide": ("polypeptide",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (TL_PHASE_STORE_KEY,),
+        },
+        "karr_translation_evolution": {
+            "protein": ("protein",),
+            "substrates": ("substrates",),
+            "complex": ("complex",),
+            "rna": ("rna",),
+            "ribosome": ("ribosome",),
+            "polypeptide": ("polypeptide",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (TL_PHASE_STORE_KEY,),
         },
         "karr_macromolecular_complexation": {
             "substrates": ("substrates",),
@@ -1535,6 +1624,16 @@ def build_karr_chassis_v4(
             "complex": ("complex",),
             "requests": ("_internal_requests_trna",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (TRNA_PHASE_STORE_KEY,),
+        },
+        "karr_trna_aminoacylation_evolution": {
+            "substrates": ("substrates",),
+            "rna": ("rna",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "requests": ("_internal_requests_trna",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (TRNA_PHASE_STORE_KEY,),
         },
         "karr_ribosome_assembly": {
             "substrates": ("substrates",),
@@ -1669,7 +1768,9 @@ def build_karr_chassis_v4(
             "requests": ("requests",),
         },
         "request_calculator_translation": {
+            "protein": ("protein",),
             "complex": ("complex",),
+            "rna": ("rna",),
             "requests": ("requests",),
         },
         "request_calculator_protein_translocation": {
@@ -1699,9 +1800,11 @@ def build_karr_chassis_v4(
             "counts": rna_init,
             "aminoacylated_counts": aminoacylated_init,
             "modified_counts": rna_modified_init,
+            "bound_counts": tl_lifecycle_v4["rna_bound_counts"],
         },
         "protein": {
             "counts": prot_init,
+            "bound_counts": tl_lifecycle_v4["protein_bound_counts"],
             "unprocessed_counts": protein_unprocessed_init,
             "unfolded_counts": protein_unfolded_init,
             "unmodified_counts": protein_unmodified_init,
@@ -1714,7 +1817,14 @@ def build_karr_chassis_v4(
                 seed_mature=load_mature_seed_from_canonical_fixture()
             ),
         },
-        "complex": {"counts": complex_counts},
+        "complex": {
+            "counts": complex_counts,
+            "bound_counts": tl_lifecycle_v4["complex_bound_counts"],
+        },
+        "ribosome": tl_lifecycle_v4["ribosome"],
+        "polypeptide": tl_lifecycle_v4["polypeptide"],
+        TRNA_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
+        TL_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
         "stimuli": {},
         "tx_rate_fold_change": tx_rate_fold_init,
         "chromosome": {
@@ -1772,6 +1882,8 @@ def build_karr_chassis_v4(
             "request_calculator_translation": req_translation,
             "request_calculator_protein_translocation": req_protein_translocation,
             "karr_allocation_step": allocation_step,
+            "karr_trna_aminoacylation_evolution": trna_evolution_step,
+            "karr_translation_evolution": tl_evolution_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
             "protein_flat_projection_pre": protein_flat_projection_pre,
@@ -1804,12 +1916,18 @@ def build_karr_chassis_v4(
                 ("request_calculator_translation",),
                 ("request_calculator_protein_translocation",),
             ],
+            "karr_trna_aminoacylation_evolution": [("karr_allocation_step",)],
+            "karr_translation_evolution": [
+                ("karr_allocation_step",),
+                ("karr_trna_aminoacylation_evolution",),
+            ],
             "protein_flat_projection_pre": [],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
             "protein_flat_projection_post": [
                 ("karr_protein_processing_ii_evolution",),
                 ("karr_protein_modification_evolution",),
+                ("karr_translation_evolution",),
             ],
         },
         topology=topology,
@@ -1889,6 +2007,7 @@ def build_karr_chassis_v5(
             "time_step": time_step_s,
             "use_allocator_budget": True,
             "substrate_default": _M1_SUBSTRATE_DEFAULT,
+            "defer_evolution_to_step": True,
         }
     )
     d2_proc = MacromolecularComplexationProcess({"time_step": time_step_s})
@@ -1898,8 +2017,11 @@ def build_karr_chassis_v5(
             "time_step": time_step_s,
             "emit_noop_update": True,
             "emit_trace_heartbeat_on_noop": True,
+            "defer_evolution_to_step": True,
         }
     )
+    trna_evolution_step = KarrTRNAAminoacylationEvolutionStep({"trna_process": trna_proc})
+    tl_evolution_step = KarrTranslationV3EvolutionStep({"translation_process": m3_proc})
     ribasm_proc = KarrRibosomeAssemblyProcess({"time_step": time_step_s})
     tx_reg_complex_wids = (
         set(d2_proc.complex_wids)
@@ -2239,9 +2361,12 @@ def build_karr_chassis_v5(
         complex_counts.get("RNA_POLYMERASE", 0.0),
         float(m2_mechanism_inputs.n_active_rnap),
     )
-    complex_counts["RIBOSOME_70S"] = max(
-        complex_counts.get("RIBOSOME_70S", 0.0),
-        float(m3_mechanism_inputs.n_active_ribosomes),
+    tl_lifecycle_v5 = _seed_translation_lifecycle_state(
+        m3_proc,
+        protein_counts=prot_init,
+        complex_counts=complex_counts,
+        rna_modified=rna_modified_init,
+        rna_aminoacylated=aminoacylated_init,
     )
     missing_tx_reg_complex_wids = sorted(
         wid for wid in tx_reg_tf_complex_wids if wid not in mature_complex_counts
@@ -2321,7 +2446,21 @@ def build_karr_chassis_v5(
             "protein": ("protein",),
             "substrates": ("substrates",),
             "complex": ("complex",),
+            "rna": ("rna",),
+            "ribosome": ("ribosome",),
+            "polypeptide": ("polypeptide",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (TL_PHASE_STORE_KEY,),
+        },
+        "karr_translation_evolution": {
+            "protein": ("protein",),
+            "substrates": ("substrates",),
+            "complex": ("complex",),
+            "rna": ("rna",),
+            "ribosome": ("ribosome",),
+            "polypeptide": ("polypeptide",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (TL_PHASE_STORE_KEY,),
         },
         "karr_macromolecular_complexation": {
             "substrates": ("substrates",),
@@ -2344,6 +2483,16 @@ def build_karr_chassis_v5(
             "complex": ("complex",),
             "requests": ("_internal_requests_trna",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (TRNA_PHASE_STORE_KEY,),
+        },
+        "karr_trna_aminoacylation_evolution": {
+            "substrates": ("substrates",),
+            "rna": ("rna",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "requests": ("_internal_requests_trna",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (TRNA_PHASE_STORE_KEY,),
         },
         "karr_ribosome_assembly": {
             "substrates": ("substrates",),
@@ -2560,7 +2709,9 @@ def build_karr_chassis_v5(
             "requests": ("requests",),
         },
         "request_calculator_translation": {
+            "protein": ("protein",),
             "complex": ("complex",),
+            "rna": ("rna",),
             "requests": ("requests",),
         },
         "karr_allocation_step": {
@@ -2588,9 +2739,11 @@ def build_karr_chassis_v5(
             "counts": rna_init,
             "aminoacylated_counts": aminoacylated_init,
             "modified_counts": rna_modified_init,
+            "bound_counts": tl_lifecycle_v5["rna_bound_counts"],
         },
         "protein": {
             "counts": prot_init,
+            "bound_counts": tl_lifecycle_v5["protein_bound_counts"],
             "unprocessed_counts": protein_unprocessed_init,
             "unfolded_counts": protein_unfolded_init,
             "unmodified_counts": protein_unmodified_init,
@@ -2603,7 +2756,14 @@ def build_karr_chassis_v5(
                 seed_mature=load_mature_seed_from_canonical_fixture()
             ),
         },
-        "complex": {"counts": complex_counts},
+        "complex": {
+            "counts": complex_counts,
+            "bound_counts": tl_lifecycle_v5["complex_bound_counts"],
+        },
+        "ribosome": tl_lifecycle_v5["ribosome"],
+        "polypeptide": tl_lifecycle_v5["polypeptide"],
+        TRNA_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
+        TL_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
         "stimuli": {},
         "tx_rate_fold_change": tx_rate_fold_init,
         "boundEnzymes": bound_enzymes_init,
@@ -2698,6 +2858,8 @@ def build_karr_chassis_v5(
             "request_calculator_transcription": req_transcription,
             "request_calculator_translation": req_translation,
             "karr_allocation_step": allocation_step,
+            "karr_trna_aminoacylation_evolution": trna_evolution_step,
+            "karr_translation_evolution": tl_evolution_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
             "karr_chromosome_condensation_evolution": condensation_evolution_step,
@@ -2733,6 +2895,11 @@ def build_karr_chassis_v5(
                 ("request_calculator_transcription",),
                 ("request_calculator_translation",),
             ],
+            "karr_trna_aminoacylation_evolution": [("karr_allocation_step",)],
+            "karr_translation_evolution": [
+                ("karr_allocation_step",),
+                ("karr_trna_aminoacylation_evolution",),
+            ],
             "karr_chromosome_condensation_evolution": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
@@ -2745,6 +2912,7 @@ def build_karr_chassis_v5(
                 ("karr_chromosome_condensation_evolution",),
                 ("karr_chromosome_segregation_evolution",),
                 ("karr_protein_processing_ii_evolution",),
+                ("karr_translation_evolution",),
             ],
         },
         topology=topology,
