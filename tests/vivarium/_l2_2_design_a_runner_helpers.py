@@ -47,6 +47,8 @@ from _rna_replay_inputs import (  # noqa: E402
 )
 
 from opencell.m1 import karr_metabolism as m1_karr_metabolism  # noqa: E402
+from opencell.m2 import transcription as m2_karr_transcription  # noqa: E402
+from opencell.m2 import transcription_v2 as m2_karr_transcription_v2  # noqa: E402
 from opencell.m3 import translation as m3_karr_translation  # noqa: E402
 from opencell.state.chromosome_store import ChromosomeStore, SparseTriplet  # noqa: E402
 from opencell.vivarium.karr_cytokinesis import KarrCytokinesisProcess  # noqa: E402
@@ -74,7 +76,7 @@ from opencell.vivarium.karr_ribosome_assembly import KarrRibosomeAssemblyProcess
 from opencell.vivarium.karr_rna_decay import RnaDecayLightProcess  # noqa: E402
 from opencell.vivarium.karr_rna_modification import KarrRNAModificationProcess  # noqa: E402
 from opencell.vivarium.karr_rna_processing import KarrRNAProcessingProcess  # noqa: E402
-from opencell.vivarium.karr_transcription import KarrTranscriptionProcess  # noqa: E402
+from opencell.vivarium.karr_transcription_v3 import KarrTranscriptionV3Process  # noqa: E402
 from opencell.vivarium.karr_translation import KarrTranslationProcess  # noqa: E402
 from opencell.vivarium.karr_trna_aminoacylation import KarrTRNAAminoacylationProcess  # noqa: E402
 
@@ -1721,9 +1723,30 @@ def _translation_model() -> Any:
     return m3_karr_translation.load_default()
 
 
+@cache
+def _transcription_kinetics_model() -> Any:
+    return m2_karr_transcription.calibrated_chassis_model(m2_karr_transcription.load_default())
+
+
+@cache
+def _transcription_mechanism_inputs() -> Any:
+    return m2_karr_transcription_v2.load_default()
+
+
 @lru_cache(maxsize=_PER_TICK_PROCESS_CACHE_MAXSIZE)
-def _transcription_process(seed: int) -> KarrTranscriptionProcess:
-    return KarrTranscriptionProcess({"rng_seed": int(seed)})
+def _transcription_process(seed: int) -> KarrTranscriptionV3Process:
+    kinetics_model = _transcription_kinetics_model()
+    mechanism_inputs = _transcription_mechanism_inputs()
+    with forbid_sut_oracle_file_io():
+        return KarrTranscriptionV3Process(
+            {
+                "kinetics_model": kinetics_model,
+                "mechanism_inputs": mechanism_inputs,
+                "rng_seed": int(seed),
+                "use_allocator_budget": True,
+                "write_substrate_deltas": True,
+            }
+        )
 
 
 @lru_cache(maxsize=_PER_TICK_PROCESS_CACHE_MAXSIZE)
@@ -2966,11 +2989,14 @@ def _transcription_projection_inputs() -> dict[str, Any]:
         raise ValueError(
             f"Missing nascentRNAGeneComposition in Transcription fixture: {_TRANSCRIPTION_FIXTURE_PATH}"
         )
+    oc_rna_wids = tuple(
+        str(x) for x in getattr(process, "rna_primary_wids", getattr(process, "gene_ids", ()))
+    )
     return {
         "karr_substrate_wids": tuple(load_fixture_channel_wids("Transcription", "substrates")),
         "oc_substrate_wids": tuple(str(x) for x in process.substrate_wids),
         "rna_gene_projection": rna_gene_projection,
-        "oc_rna_wids": tuple(str(x) for x in process.gene_ids),
+        "oc_rna_wids": oc_rna_wids,
     }
 
 
@@ -2990,6 +3016,8 @@ def _project_transcription_substrate_cube(values: np.ndarray) -> np.ndarray:
 def _project_transcription_rna_cube(values: np.ndarray) -> np.ndarray:
     inputs = _transcription_projection_inputs()
     arr = np.asarray(values, dtype=np.float64)
+    if arr.shape[1] == len(inputs["oc_rna_wids"]):
+        return arr
     projection = np.asarray(inputs["rna_gene_projection"], dtype=np.float64)
     if arr.shape[1] != projection.shape[1]:
         raise ValueError(
