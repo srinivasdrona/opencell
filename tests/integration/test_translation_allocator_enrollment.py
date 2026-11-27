@@ -28,7 +28,9 @@ def test_translation_enrolled_in_allocator_and_10_tick_nonnegative() -> None:
 
     assert "karr_translation" in consumers
     assert consumers["karr_translation"] == list(tl_proc.allocation_substrate_wids)
-    assert len(consumers["karr_translation"]) == 20
+    # Primary-source Translation.m:570-596 requests/allocates GTP and H2O only
+    # (amino acid charging is owned by tRNAAminoacylation).
+    assert set(consumers["karr_translation"]) == {"GTP", "H2O"}
 
     tl_topology = composite["topology"]["karr_translation"]
     assert tl_topology.get("substrates_allocated") == ("substrates_allocated",)

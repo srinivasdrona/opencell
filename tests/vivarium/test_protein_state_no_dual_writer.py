@@ -66,6 +66,7 @@ LEGACY_BRANCHES = frozenset({
 PROTEIN_PROCESS_MANIFEST = (
     # Writers: legacy writable branches must not contain migrated WIDs
     ("opencell.vivarium.karr_translation_v3", "KarrTranslationV3Process", ("unprocessed_counts",), "MIGRATABLE-W"),
+    ("opencell.vivarium.karr_translation_v3", "KarrTranslationV3EvolutionStep", ("unprocessed_counts",), "MIGRATABLE-W"),
     ("opencell.vivarium.karr_protein_processing_i", "KarrProteinProcessingIProcess", ("unprocessed_counts", "processed_counts", "counts"), "MIGRATABLE-W/AUTH-W"),
     ("opencell.vivarium.karr_protein_processing_ii", "KarrProteinProcessingIIProcess", ("processed_counts", "unfolded_counts", "signal_sequence_counts"), "MIGRATABLE-W"),
     ("opencell.vivarium.karr_protein_processing_ii", "KarrProteinProcessingIIEvolutionStep", ("processed_counts", "unfolded_counts", "signal_sequence_counts"), "MIGRATABLE-W"),
@@ -92,12 +93,14 @@ PROTEIN_PROCESS_MANIFEST = (
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorProteinPathway", ("unprocessed_counts", "location"), "DERIVED-R"),
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRNAPathway", (), "DERIVED-R"),
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRibAsm", (), "DERIVED-R"),
+    ("opencell.vivarium.karr_request_calculators", "RequestCalculatorTranslation", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_modification", "KarrRNAModificationProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_modification", "KarrRNAModificationEvolutionStep", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_processing", "KarrRNAProcessingProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_processing", "KarrRNAProcessingEvolutionStep", (), "DERIVED-R"),
     ("opencell.vivarium.karr_transcriptional_regulation", "KarrTranscriptionalRegulationProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_trna_aminoacylation", "KarrTRNAAminoacylationProcess", (), "DERIVED-R"),
+    ("opencell.vivarium.karr_trna_aminoacylation", "KarrTRNAAminoacylationEvolutionStep", (), "DERIVED-R"),
     # Legacy non-runtime modules
     ("opencell.vivarium.karr_translation", "KarrTranslationProcess", (), "LEGACY"),
     ("opencell.vivarium.karr_translation_v2", "KarrTranslationV2Process", (), "LEGACY"),
@@ -111,6 +114,18 @@ def _instantiate_process_with_dependencies(cls: type) -> Any:
         from opencell.vivarium.karr_protein_processing_ii import KarrProteinProcessingIIProcess
 
         return cls({"processing_process": KarrProteinProcessingIIProcess({})})
+    if name == "KarrTranslationV3EvolutionStep":
+        from opencell.vivarium.karr_translation_v3 import KarrTranslationV3Process
+
+        return cls({"translation_process": KarrTranslationV3Process({})})
+    if name == "KarrTRNAAminoacylationEvolutionStep":
+        from opencell.vivarium.karr_trna_aminoacylation import KarrTRNAAminoacylationProcess
+
+        return cls({"trna_process": KarrTRNAAminoacylationProcess({})})
+    if name == "RequestCalculatorTranslation":
+        from opencell.vivarium.karr_translation_v3 import KarrTranslationV3Process
+
+        return cls({"translation_proc": KarrTranslationV3Process({})})
     if name == "RequestCalculatorRNAPathway":
         from opencell.vivarium.karr_rna_modification import KarrRNAModificationProcess
         from opencell.vivarium.karr_rna_processing import KarrRNAProcessingProcess
@@ -307,23 +322,73 @@ def _verify_emitted_protein_update(proc: Any, update: dict[str, Any]) -> list[st
     return violations
 
 
-def _activate_translation_v3() -> tuple[Any, dict[str, Any]]:
-    from opencell.vivarium.karr_translation_v3 import KarrTranslationV3Process
+def _activate_translation_v3(*, evolution: bool = False) -> tuple[Any, dict[str, Any]]:
+    from opencell.vivarium.karr_translation_v3 import (
+        KarrTranslationV3EvolutionStep,
+        KarrTranslationV3Process,
+    )
 
-    proc = KarrTranslationV3Process({})
-    state = {
+    owner = KarrTranslationV3Process({"defer_evolution_to_step": evolution, "rng_seed": 7})
+    seed = owner.fixture_initial_state()
+    fx = owner._fx
+    non_mig_idx = next(i for i, wid in enumerate(owner.protein_ids) if wid not in MIGRATED_WIDS)
+    mig_idx = owner.protein_ids.index(sorted(MIGRATED_WIDS)[0])
+    rib_states = np.array([fx.rib_active_value, fx.rib_active_value], dtype=np.int64)
+    bound_mrnas = np.array([non_mig_idx + 1, mig_idx + 1], dtype=np.int64)
+    mrna_pos = np.array(
+        [int(fx.monomer_lengths[non_mig_idx]) - 3, int(fx.monomer_lengths[mig_idx]) - 3],
+        dtype=np.int64,
+    )
+    tmrna_pos = np.zeros(2, dtype=np.int64)
+    state: dict[str, Any] = {
         "protein": {
-            "counts": {
-                pid: float(proc.kinetics_model.counts_mature[i])
-                for i, pid in enumerate(proc.protein_ids)
-            }
+            "counts": dict(seed["protein_counts"]),
+            "bound_counts": dict.fromkeys(owner.monomer_enzyme_wids, 0.0),
+            "unprocessed_counts": {p: 0.0 for p in owner.protein_ids if p not in MIGRATED_WIDS},
+            "compartment_counts": {"nascent": {p: {"c": 0.0} for p in MIGRATED_WIDS}},
         },
-        "complex": {"counts": {"RIBOSOME_70S": 100.0}},
-        "substrates": {wid: 10000.0 for wid in proc.substrate_wids},
-        "substrates_allocated": {proc.name: {wid: 10000.0 for wid in proc.substrate_wids}},
-        "requests": {proc.name: {wid: 0.0 for wid in proc.substrate_wids}},
+        "complex": {
+            "counts": {
+                **dict.fromkeys(owner.complex_enzyme_wids, 0.0),
+                "MG_089_DIMER": 10.0,
+                "MG_451_DIMER": 10.0,
+                "MG_433_DIMER": 10.0,
+            },
+            "bound_counts": {
+                **dict.fromkeys(owner.complex_enzyme_wids, 0.0),
+                "RIBOSOME_70S": 2.0,
+            },
+        },
+        "rna": {
+            "modified_counts": dict(seed["rna_modified_counts"]),
+            "aminoacylated_counts": dict.fromkeys(owner.trna_and_tmrna_wids, 50.0),
+            "bound_counts": {owner.tmrna_wid: 0.0},
+        },
+        "ribosome": {
+            "states": rib_states,
+            "boundMRNAs": bound_mrnas,
+            "mRNAPositions": mrna_pos,
+            "tmRNAPositions": tmrna_pos,
+        },
+        "polypeptide": {
+            "boundMRNAs": bound_mrnas.copy(),
+            "nascentMonomerLengths": mrna_pos.copy(),
+            "proteolysisTagLengths": tmrna_pos.copy(),
+            "abortedPolypeptides": np.zeros((0, 3), dtype=np.int64),
+        },
+        "substrates": {wid: 10000.0 for wid in owner.substrate_wids},
+        "substrates_allocated": {owner.name: {"GTP": 1000.0, "H2O": 1000.0}},
     }
+    proc: Any = owner
+    if evolution:
+        state["phase"] = {"defer_to_step": True, "request_ready": True}
+        proc = KarrTranslationV3EvolutionStep({"translation_process": owner})
+        assert proc.ports_schema()["protein"] == owner.ports_schema()["protein"]
     return proc, proc.next_update(1.0, state)
+
+
+def _activate_translation_v3_evolution() -> tuple[Any, dict[str, Any]]:
+    return _activate_translation_v3(evolution=True)
 
 
 def _activate_protein_processing_i() -> tuple[Any, dict[str, Any]]:
@@ -620,6 +685,7 @@ def test_c5_declared_writes_only() -> None:
     """
     activators = (
         _activate_translation_v3,
+        _activate_translation_v3_evolution,
         _activate_protein_processing_i,
         _activate_protein_processing_ii,
         _activate_protein_processing_ii_evolution,
