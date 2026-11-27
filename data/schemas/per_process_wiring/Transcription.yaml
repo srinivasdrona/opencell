@@ -24,17 +24,21 @@ integration_touchpoints:
       symbol: "RequestCalculatorTranscription.next_update"
       source:
         path: "opencell/vivarium/karr_request_calculators.py"
-        lines: "628-644"
-        note: "Current OC allocator request calculator for mechanism-driven transcription."
+        lines: "628-645"
+        note: "Canonical OC allocator request calculator delegating to KarrTranscriptionV3Process.calc_resource_requirements."
         symbol: "RequestCalculatorTranscription.next_update"
       supporting:
+        - path: "opencell/vivarium/karr_transcription_v3.py"
+          lines: "416-426"
+          note: "Exact Transcription.m:609-615 NMP-composition NTP demand and H2O = nActive."
+          symbol: KarrTranscriptionV3Process.calc_resource_requirements
         - path: "opencell/vivarium/karr_composite.py"
-          lines: "729-1014"
-          note: "Composite wiring that instantiates the transcription request calculator."
-          symbol: build_karr_chassis_v3
-      note: "Current OC requests only ATP/CTP/GTP/UTP; water is not part of the request calculator today."
+          lines: "2862-2883"
+          note: "Canonical chassis v6 allocator enrollment for ATP/CTP/GTP/UTP + H2O."
+          symbol: build_karr_chassis_v6
+      note: "Canonical OC requests NMP-composition-weighted ATP/CTP/GTP/UTP plus H2O = nActive, matching Transcription.m:609-615."
     status: "implemented"
-    note: "Implemented in OC, but the request surface is narrower than MATLAB because water is omitted from the current allocator path."
+    note: "Implemented on canonical KarrTranscriptionV3Process + RequestCalculatorTranscription with full NTP + H2O demand parity."
   evolveState:
     matlab:
       symbol: "evolveState"
@@ -48,21 +52,17 @@ integration_touchpoints:
       symbol: "KarrTranscriptionV3Process.next_update"
       source:
         path: "opencell/vivarium/karr_transcription_v3.py"
-        lines: "189-189"
-        note: "Current OC mechanism-based per-tick transcription update."
+        lines: "586-753"
+        note: "Canonical OC primary-source RNAP state machine, sequence-driven polymerize, water-clipped termination, and exact PPI/H2O/H/nascent-TU writeback."
         symbol: "KarrTranscriptionV3Process.next_update"
       supporting:
         - path: "opencell/vivarium/karr_transcription.py"
           lines: "628-674"
-          note: "Legacy analytical transcription wrapper; direct substrate-delta path."
+          note: "Legacy analytical transcription wrapper retained only for legacy tests; not used by build_karr_chassis_v6 or Design-A runner."
           symbol: KarrTranscriptionProcess.next_update
-        - path: "opencell/m2/transcription_v2.py"
-          lines: "1-95"
-          note: "Mechanism-rate derivation used by the v3 wrapper."
-          symbol: <module>
-      note: "OC preserves the transcription contract qualitatively, but not the MATLAB state-machine details."
+      note: "Canonical OC implements the 335-TU RNAP state machine, greedy sequence polymerization, water-clipped termination, exact integer substrate stoichiometry, and two-column chromosome-copy fold-changes."
     status: "implemented"
-    note: "Implemented via a mechanism-based approximation in OC, not a bit-identical port of the MATLAB RNAP state machine."
+    note: "Implemented via primary-source RNAP state machine on KarrTranscriptionV3Process (Transcription_flat.mat + polymerize.m)."
   calcFluxBounds:
     matlab:
       symbol: "Transcription"
@@ -94,25 +94,29 @@ allocator:
     note: "MATLAB uses allocator requests. OC has an allocation-aware v3 path plus a legacy direct-substrate wrapper, so the current surface is mixed rather than purely one mode."
   request_formula:
     matlab: "result(ATP, CTP, GTP, UTP) = 2 * sum(this.metabolite.nmpComposition, 2) * this.rnaPolymerases.nActive * this.rnaPolymeraseElongationRate; result(H2O) = this.rnaPolymerases.nActive"
-    oc: "if use_allocator_budget: per_ntp_need = total_nt / 4 * dt; requests[self.name][ATP/CTP/GTP/UTP] = per_ntp_need; else zero requests; water is not requested in the current OC calculator"
-    note: "MATLAB requests both NTPs and water; current OC allocator requests only the NTP quartet."
+    oc: "if use_allocator_budget: requests[self.name] = tx_proc.calc_resource_requirements(n_active, dt) -> 2 * nmp_composition * n_active * elongation_rate * dt for ATP/CTP/GTP/UTP and n_active * dt for H2O; else zero requests"
+    note: "Both MATLAB and canonical OC request NMP-composition-weighted NTPs plus H2O = nActive."
   requests:
     - wid: "ATP"
       compartment: "cytosol"
       source: "both"
-      note: "Canonical nucleotide request; requested through the allocator in the current OC path."
+      note: "Canonical nucleotide request; requested through the allocator in canonical OC."
     - wid: "CTP"
       compartment: "cytosol"
       source: "both"
-      note: "Canonical nucleotide request; requested through the allocator in the current OC path."
+      note: "Canonical nucleotide request; requested through the allocator in canonical OC."
     - wid: "GTP"
       compartment: "cytosol"
       source: "both"
-      note: "Canonical nucleotide request; requested through the allocator in the current OC path."
+      note: "Canonical nucleotide request; requested through the allocator in canonical OC."
     - wid: "UTP"
       compartment: "cytosol"
       source: "both"
-      note: "Canonical nucleotide request; requested through the allocator in the current OC path."
+      note: "Canonical nucleotide request; requested through the allocator in canonical OC."
+    - wid: "H2O"
+      compartment: "cytosol"
+      source: "both"
+      note: "Canonical termination water request (= nActive); requested through the allocator in canonical OC."
   bypasses:
     - wid: "ATP"
       compartment: "cytosol"
@@ -138,12 +142,12 @@ consume_stoichiometry:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Transcription.m"
       lines: "895-897"
       note: "polymerize(...) consumes ATP as one of the four NTPs."
-      symbol: calcResourceRequirements_Current
+      symbol: evolveState
     oc_anchor:
-      path: "opencell/vivarium/karr_transcription.py"
-      lines: "659-673"
-      note: "Legacy wrapper emits direct NTP substrate deltas."
-      symbol: KarrTranscriptionProcess.next_update
+      path: "opencell/vivarium/karr_transcription_v3.py"
+      lines: "686-751"
+      note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(ATP) bounded by substrates_allocated."
+      symbol: KarrTranscriptionV3Process.next_update
     kind: expression
   - wid: "CTP"
     compartment: "cytosol"
@@ -152,12 +156,12 @@ consume_stoichiometry:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Transcription.m"
       lines: "895-897"
       note: "polymerize(...) consumes CTP as one of the four NTPs."
-      symbol: calcResourceRequirements_Current
+      symbol: evolveState
     oc_anchor:
-      path: "opencell/vivarium/karr_transcription.py"
-      lines: "659-673"
-      note: "Legacy wrapper emits direct NTP substrate deltas."
-      symbol: KarrTranscriptionProcess.next_update
+      path: "opencell/vivarium/karr_transcription_v3.py"
+      lines: "686-751"
+      note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(CTP) bounded by substrates_allocated."
+      symbol: KarrTranscriptionV3Process.next_update
     kind: expression
   - wid: "GTP"
     compartment: "cytosol"
@@ -166,12 +170,12 @@ consume_stoichiometry:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Transcription.m"
       lines: "895-897"
       note: "polymerize(...) consumes GTP as one of the four NTPs."
-      symbol: calcResourceRequirements_Current
+      symbol: evolveState
     oc_anchor:
-      path: "opencell/vivarium/karr_transcription.py"
-      lines: "659-673"
-      note: "Legacy wrapper emits direct NTP substrate deltas."
-      symbol: KarrTranscriptionProcess.next_update
+      path: "opencell/vivarium/karr_transcription_v3.py"
+      lines: "686-751"
+      note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(GTP) bounded by substrates_allocated."
+      symbol: KarrTranscriptionV3Process.next_update
     kind: expression
   - wid: "UTP"
     compartment: "cytosol"
@@ -180,12 +184,12 @@ consume_stoichiometry:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Transcription.m"
       lines: "895-897"
       note: "polymerize(...) consumes UTP as one of the four NTPs."
-      symbol: calcResourceRequirements_Current
+      symbol: evolveState
     oc_anchor:
-      path: "opencell/vivarium/karr_transcription.py"
-      lines: "659-673"
-      note: "Legacy wrapper emits direct NTP substrate deltas."
-      symbol: KarrTranscriptionProcess.next_update
+      path: "opencell/vivarium/karr_transcription_v3.py"
+      lines: "686-751"
+      note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(UTP) bounded by substrates_allocated."
+      symbol: KarrTranscriptionV3Process.next_update
     kind: expression
   - wid: "H2O"
     compartment: "cytosol"
@@ -194,12 +198,12 @@ consume_stoichiometry:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Transcription.m"
       lines: "922-951"
       note: "Termination consumes water one-for-one with terminated polymerases."
-      symbol: calcResourceRequirements_Current
+      symbol: evolveState
     oc_anchor:
-      path: "opencell/vivarium/karr_request_calculators.py"
-      lines: "616-666"
-      note: "Current OC request calculator does not request water; this is the main request-surface divergence."
-      symbol: RequestCalculatorTranscription
+      path: "opencell/vivarium/karr_transcription_v3.py"
+      lines: "706-751"
+      note: "Canonical KarrTranscriptionV3Process clips termination by allocated H2O and emits -nTrmPols."
+      symbol: KarrTranscriptionV3Process.next_update
     kind: expression
 produce_stoichiometry:
   - wid: "PPI"
@@ -209,13 +213,13 @@ produce_stoichiometry:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Transcription.m"
       lines: "961-965"
       note: "Diphosphate released by polymerization."
-      symbol: calcResourceRequirements_Current
+      symbol: evolveState
     oc_anchor:
-      path: "opencell/vivarium/karr_transcription.py"
-      lines: "658-673"
-      note: "Legacy wrapper emits only NTP substrate deltas and does not emit PPI."
-      symbol: KarrTranscriptionProcess.next_update
-    note: "MATLAB emits PPI from polymerization; current OC transcription wrappers do not emit PPI. See known_deviations."
+      path: "opencell/vivarium/karr_transcription_v3.py"
+      lines: "738-751"
+      note: "Canonical KarrTranscriptionV3Process emits exact integer +sum(usedNTPs) PPI."
+      symbol: KarrTranscriptionV3Process.next_update
+    note: "Both MATLAB and canonical KarrTranscriptionV3Process emit exact +sum(usedNTPs) PPI."
     kind: expression
   - wid: "H"
     compartment: "cytosol"
@@ -224,12 +228,12 @@ produce_stoichiometry:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Transcription.m"
       lines: "922-951"
       note: "Termination produces hydrogen one-for-one with terminated polymerases."
-      symbol: calcResourceRequirements_Current
+      symbol: evolveState
     oc_anchor:
-      path: "opencell/vivarium/karr_transcription.py"
-      lines: "658-673"
-      note: "Legacy wrapper does not model water/hydrogen explicitly; this is a MATLAB-only product in the current port."
-      symbol: KarrTranscriptionProcess.next_update
+      path: "opencell/vivarium/karr_transcription_v3.py"
+      lines: "747-751"
+      note: "Canonical KarrTranscriptionV3Process emits exact integer +nTrmPols H at water-clipped termination."
+      symbol: KarrTranscriptionV3Process.next_update
     kind: expression
 stoichiometry_oracle:
   class: inline
@@ -241,37 +245,37 @@ compartment_routing:
     consume_compartment: "cytosol"
     produce_compartment:
     mismatch: false
-    note: "NTP consumption is cytosolic in both MATLAB and the current OC substrate port."
+    note: "NTP consumption is cytosolic in both MATLAB and canonical OC substrate port."
   - wid: "CTP"
     consume_compartment: "cytosol"
     produce_compartment:
     mismatch: false
-    note: "NTP consumption is cytosolic in both MATLAB and the current OC substrate port."
+    note: "NTP consumption is cytosolic in both MATLAB and canonical OC substrate port."
   - wid: "GTP"
     consume_compartment: "cytosol"
     produce_compartment:
     mismatch: false
-    note: "NTP consumption is cytosolic in both MATLAB and the current OC substrate port."
+    note: "NTP consumption is cytosolic in both MATLAB and canonical OC substrate port."
   - wid: "UTP"
     consume_compartment: "cytosol"
     produce_compartment:
     mismatch: false
-    note: "NTP consumption is cytosolic in both MATLAB and the current OC substrate port."
+    note: "NTP consumption is cytosolic in both MATLAB and canonical OC substrate port."
   - wid: "H2O"
     consume_compartment: "cytosol"
     produce_compartment:
-    mismatch: true
-    note: "MATLAB consumes cytosolic H2O during termination; current OC transcription wrappers do not consume H2O. See known_deviations."
+    mismatch: false
+    note: "Both MATLAB and canonical KarrTranscriptionV3Process consume cytosolic H2O one-for-one with water-clipped termination."
   - wid: "PPI"
     consume_compartment:
     produce_compartment: "cytosol"
-    mismatch: true
-    note: "MATLAB produces cytosolic PPI; current OC transcription wrappers do not emit PPI. See known_deviations."
+    mismatch: false
+    note: "Both MATLAB and canonical KarrTranscriptionV3Process emit cytosolic PPI equal to +sum(usedNTPs)."
   - wid: "H"
     consume_compartment:
     produce_compartment: "cytosol"
-    mismatch: true
-    note: "MATLAB produces cytosolic H during termination; current OC transcription wrappers do not emit H. See known_deviations."
+    mismatch: false
+    note: "Both MATLAB and canonical KarrTranscriptionV3Process emit cytosolic H equal to +nTrmPols at termination."
 unit_conversion_chain:
   source_units: "molecules/tick"
   target_units: "molecules/tick"
@@ -358,23 +362,23 @@ source_anchors:
       symbol: KarrTranscriptionProcess.next_update
     v3_init:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "51-89"
-      note: "Mechanism-based transcription constructor and scaling setup."
+      lines: "360-414"
+      note: "Primary-source Transcription_flat.mat fixture loader and RNAP slot initializer."
       symbol: KarrTranscriptionV3Process.__init__
     v3_ports_schema:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "91-132"
-      note: "RNA / RNAP / optional allocator-budget ports."
+      lines: "428-493"
+      note: "335-TU nascent RNA, 12-substrate, enzyme/RNAP, chromosome, fold-change, and allocator-budget ports."
       symbol: KarrTranscriptionV3Process.ports_schema
     v3_next_update:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "170-223"
-      note: "Current mechanism-based per-tick transcription update."
+      lines: "586-753"
+      note: "Primary-source RNAP state machine, sequence-driven polymerize, water-clipped termination, and exact stoichiometry."
       symbol: KarrTranscriptionV3Process.next_update
     request_calculator:
       path: "opencell/vivarium/karr_request_calculators.py"
-      lines: "616-666"
-      note: "Allocator request emission for mechanism-driven transcription."
+      lines: "594-645"
+      note: "Allocator request emission for canonical transcription (NMP-composition NTP + H2O = nActive)."
       symbol: RequestCalculatorTranscription
     composite_wiring:
       path: "opencell/vivarium/karr_composite.py"
@@ -424,10 +428,9 @@ deviations:
       symbol: RequestCalculatorTranscription
   shared_pool_projection_merges_compartments: false
   known_deviations:
-    - "Current OC allocator requests only ATP/CTP/GTP/UTP; MATLAB calcResourceRequirements_Current also requests water."
-    - "Current OC evolveState is a mechanism-based transcription wrapper, not the MATLAB RNAP state-machine implementation."
-    - "MATLAB Transcription substrate writeback includes H2O consumption and PPI/H production at termination/polymerization, while current OC transcription wrappers update only NTP substrate deltas."
-    - "Legacy KarrTranscriptionProcess bypasses allocator mediation and writes direct substrate deltas when used without the allocator-budget path."
+    - "Canonical KarrTranscriptionV3Process + RequestCalculatorTranscription implement Transcription.m:609-615 (NMP-composition NTP + H2O = nActive requests), sequence-driven RNAP elongation (polymerize.m), water-clipped termination, exact -usedNTPs/+sum(usedNTPs) PPI/-nTrmPols H2O/+nTrmPols H integer stoichiometry, 335-TU nascent RNA output, and two-column (copy1, copy2) fold-change preservation."
+    - "RNAP-RNAP footprint collision and DnaA-box steric chromosome occlusion are not yet coupled into shared ChromosomeStore writeback."
+    - "Legacy KarrTranscriptionProcess (still referenced by legacy unit/replay tests) bypasses allocator mediation and writes direct substrate deltas."
     - "OC bootstrap is split across constructor fixture loads, ports_schema defaults, and composite wiring rather than a single initializeState method."
     - This process does not have Karr's calcFluxBounds method; it does not participate in FBA.
   note: "The deviations list is intentionally explicit so reviewers can grep the current OC surfaces without assuming a 1:1 port."

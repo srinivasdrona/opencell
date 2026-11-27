@@ -660,11 +660,18 @@ processes:
         kind: CODE_DEVIATION
         disposition: OPEN
         summary: >-
-          Four implementation deviations remain open and two row claims are
-          wrong.
+          Tranche-3 R14 primary-source repair implemented on canonical
+          KarrTranscriptionV3Process + RequestCalculatorTranscription + Design-A
+          runner (NMP-composition NTP + H2O requests, sequence-driven elongation,
+          water-clipped termination, exact PPI/H2O/H and 335-TU nascent RNA output,
+          two-column copy fold-change, zero trace_hint, Transcription.yaml
+          TRN-S3-02/TRN-S5-02 reconciled); remains OPEN pending independent review
+          and dedicated N50 L2.2 statistical campaign on isolated traces.
         evidence:
           - path: docs/phase_f/audits/Transcription_semantic_audit.md
             lines: "81-83"
+          - path: tests/vivarium/test_tranche3_transcription_source_contract.py
+            lines: "1-725"
 
   - name: TranscriptionalRegulation
     behavior_gate: L2.2
