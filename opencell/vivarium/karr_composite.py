@@ -1018,7 +1018,7 @@ def build_karr_chassis_v3(
             "protein": ("protein",),
             "rna": ("rna",),
             "requests": ("_internal_requests",),
-            "substrates_allocated": ("_internal_substrates_allocated",),
+            "substrates_allocated": ("substrates_allocated",),
         },
         "karr_protein_translocation": {
             "substrates": ("substrates",),
@@ -1526,7 +1526,7 @@ def build_karr_chassis_v4(
             "protein": ("protein",),
             "rna": ("rna",),
             "requests": ("_internal_requests_pd",),
-            "substrates_allocated": ("_internal_substrates_allocated_pd",),
+            "substrates_allocated": ("substrates_allocated",),
         },
         "karr_trna_aminoacylation": {
             "substrates": ("substrates",),
@@ -2335,7 +2335,7 @@ def build_karr_chassis_v5(
             "protein": ("protein",),
             "rna": ("rna",),
             "requests": ("_internal_requests_pd",),
-            "substrates_allocated": ("_internal_substrates_allocated_pd",),
+            "substrates_allocated": ("substrates_allocated",),
         },
         "karr_trna_aminoacylation": {
             "substrates": ("substrates",),

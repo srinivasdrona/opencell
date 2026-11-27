@@ -55,6 +55,17 @@ _COMPLEX_FORM_ATTRS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _accumulate_vector(current: Any, value: Any) -> list[float]:
+    """Elementwise vector-accumulate updater for compartment count vectors in Vivarium."""
+    cur = np.asarray(current, dtype=np.float64).reshape(-1)
+    delta = np.asarray(value, dtype=np.float64).reshape(-1)
+    if cur.shape != delta.shape:
+        raise ValueError(
+            f"Vector-accumulate shape mismatch: current {cur.shape} vs delta {delta.shape}"
+        )
+    return [float(a) + float(b) for a, b in zip(cur.tolist(), delta.tolist(), strict=True)]
+
+
 def _decay_rates_from_half_lives(half_lives: np.ndarray) -> np.ndarray:
     """MATLAB MoleculeCountState.get.decayRates = log(2) ./ halfLives."""
     hl = np.asarray(half_lives, dtype=np.float64).reshape(-1)
@@ -425,7 +436,7 @@ class ProteinDecayLightProcess(Process):
                 form_name: {
                     wid: {
                         "_default": self._zero_state_vector.copy(),
-                        "_updater": "set",
+                        "_updater": _accumulate_vector,
                         "_emit": False,
                     }
                     for wid in self.complex_base_wids
@@ -436,7 +447,7 @@ class ProteinDecayLightProcess(Process):
                 form_name: {
                     wid: {
                         "_default": self._zero_state_vector.copy(),
-                        "_updater": "set",
+                        "_updater": _accumulate_vector,
                         "_emit": False,
                     }
                     for wid in self.monomer_base_wids
@@ -446,7 +457,7 @@ class ProteinDecayLightProcess(Process):
             "RNAs": {
                 wid: {
                     "_default": self._zero_state_vector.copy(),
-                    "_updater": "set",
+                    "_updater": _accumulate_vector,
                     "_emit": False,
                 }
                 for wid in self.rna_wids
