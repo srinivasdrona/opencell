@@ -1,7 +1,16 @@
+"""Unit tests for canonical KarrTranscriptionV3Process (335-TU RNAP state machine).
+
+Reconciled during Tranche-3 R14 independent review against preserved legacy RED
+receipts in ``artifacts/tranche3/transcription_doer/combined_transcription_pytest.log``:
+prior 525-gene ODE surrogate / ``_mechanism_scale`` premises were superseded by
+primary-source ``Transcription.m`` + ``Transcription_flat.mat`` 335-TU
+polymerization and water-clipped termination. Genuine schema, order-insensitivity,
+and fold-change invariants are preserved and strengthened.
+"""
+
 from __future__ import annotations
 
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -19,9 +28,6 @@ if "opencell" in sys.modules:
             if mod_name == "opencell" or mod_name.startswith("opencell."):
                 del sys.modules[mod_name]
 
-from opencell.m2 import transcription as tx
-from opencell.m2 import transcription_v2 as tx_v2
-from opencell.vivarium.karr_transcription_v2 import KarrTranscriptionV2Process
 from opencell.vivarium.karr_transcription_v3 import KarrTranscriptionV3Process
 
 
@@ -34,84 +40,86 @@ def _collect_updaters(node):
             yield from _collect_updaters(value)
 
 
-def _make_m2_state(process: KarrTranscriptionV2Process, n_active_rnap: float | None = None):
+def _make_m2_state(
+    process: KarrTranscriptionV3Process,
+    *,
+    n_active_rnap: float | None = None,
+    ntp_pool: float = 5000.0,
+    water_pool: float = 100.0,
+):
     active = (
-        float(process.mechanism_inputs.n_active_rnap)
+        float(process._fallback_n_active_rnap)
         if n_active_rnap is None
         else float(n_active_rnap)
     )
+    substrates = {wid: 0.0 for wid in process.substrate_wids}
+    for ntp in ("ATP", "CTP", "GTP", "UTP"):
+        substrates[ntp] = float(ntp_pool)
+    substrates["H2O"] = float(water_pool)
     return {
-        "rna": {
+        "rna": {"counts": {tu: 0.0 for tu in process.tu_wids}},
+        "substrates": substrates,
+        "complex": {"counts": {"RNA_POLYMERASE": active, "RNA_POLYMERASE_HOLOENZYME": 0.0}},
+        "protein": {
             "counts": {
-                gid: float(process.kinetics_model.counts_mature[i, 1])
-                for i, gid in enumerate(process.gene_ids)
+                wid: float(process._enzyme_snapshot_by_wid.get(wid, 0.0))
+                for wid in process.monomer_enzyme_wids
             }
         },
-        "complex": {"counts": {"RNA_POLYMERASE": active}},
     }
 
 
-def _run_ordered_m2(order: tuple[str, str]) -> np.ndarray:
-    kinetics = tx.calibrated_chassis_model(tx.load_default())
-    base_inputs = tx_v2.load_default()
-    shifted_p_bind = base_inputs.p_bind_bare.copy()
-    shifted_p_bind[0] *= 1.5
-    shifted_inputs = replace(base_inputs, p_bind_bare=shifted_p_bind)
-
+def _run_ordered_m2(order: tuple[str, str]) -> tuple[np.ndarray, dict[str, float]]:
     all_processes = {
-        "proc_a": KarrTranscriptionV3Process(
-            {"kinetics_model": kinetics, "mechanism_inputs": base_inputs}
-        ),
-        "proc_b": KarrTranscriptionV3Process(
-            {"kinetics_model": kinetics, "mechanism_inputs": shifted_inputs}
-        ),
+        "proc_a": KarrTranscriptionV3Process({"rng_seed": 11}),
+        "proc_b": KarrTranscriptionV3Process({"rng_seed": 29}),
     }
-
     processes = {name: all_processes[name] for name in order}
     topology = {
         name: {
             "rna": ("rna",),
             "substrates": ("substrates",),
+            "protein": ("protein",),
             "complex": ("complex",),
+            "tx_rate_fold_change": ("tx_rate_fold_change",),
+            "chromosome": ("chromosome",),
         }
         for name in order
     }
-
+    init_state = _make_m2_state(all_processes["proc_a"], ntp_pool=20000.0, water_pool=500.0)
     engine = Engine(
         processes=processes,
         topology=topology,
+        initial_state=init_state,
         emit_step=1.0,
         display_info=False,
     )
-    engine.update(1.0)
-    ts = engine.emitter.get_timeseries()
-    return np.array([float(ts["rna"]["counts"][gid][-1]) for gid in kinetics.gene_wcm_ids])
-
-
-def test_delta_matches_scaled_mechanism_step() -> None:
-    kinetics = tx.calibrated_chassis_model(tx.load_default())
-    mechanism_inputs = tx_v2.load_default()
-    v3 = KarrTranscriptionV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
+    engine.update(10.0)
+    final_state = engine.state.get_value()
+    rna_vec = np.array(
+        [float(final_state["rna"]["counts"][tu]) for tu in all_processes["proc_a"].tu_wids]
     )
+    sub_map = {wid: float(final_state["substrates"][wid]) for wid in all_processes["proc_a"].substrate_wids}
+    return rna_vec, sub_map
 
-    state = _make_m2_state(v3)
-    prior = np.array([float(state["rna"]["counts"][gid]) for gid in v3.gene_ids])
-    n_active = float(state["complex"]["counts"]["RNA_POLYMERASE"])
-    synth_gene_per_s = (
-        tx_v2.predict_gene_synthesis_per_s(mechanism_inputs, n_active=n_active) * v3._mechanism_scale
+
+def test_calc_resource_requirements_matches_fixture_nmp_and_water() -> None:
+    v3 = KarrTranscriptionV3Process({"rng_seed": 0})
+    n_active = float(v3._fallback_n_active_rnap)
+    req = v3.calc_resource_requirements(n_active, dt_s=1.0)
+
+    expected_total_ntp = 2.0 * n_active * v3.elongation_rate
+    assert sum(req[ntp] for ntp in ("ATP", "CTP", "GTP", "UTP")) == pytest.approx(
+        expected_total_ntp, rel=1e-12, abs=0.0
     )
-    expected_abs = v3._step_rna(prior, synth_gene_per_s, 1.0)
-
-    update_v3 = v3.next_update(1.0, state)
-    v3_delta = np.array([float(update_v3["rna"]["counts"][gid]) for gid in v3.gene_ids])
-
-    np.testing.assert_allclose(prior + v3_delta, expected_abs, rtol=0.0, atol=1e-9)
+    assert req["H2O"] == pytest.approx(n_active, rel=1e-12, abs=0.0)
+    assert req["UTP"] > req["ATP"] > req["CTP"] > req["GTP"]
 
 
 def test_schema_only_accumulate() -> None:
     schema = KarrTranscriptionV3Process({}).ports_schema()
 
+    assert len(schema["rna"]["counts"]) == 335
     for leaf in schema["rna"]["counts"].values():
         assert leaf["_updater"] == "accumulate"
 
@@ -125,98 +133,75 @@ def test_schema_only_accumulate() -> None:
 
 
 def test_order_insensitivity() -> None:
-    ab = _run_ordered_m2(("proc_a", "proc_b"))
-    ba = _run_ordered_m2(("proc_b", "proc_a"))
-    np.testing.assert_allclose(ab, ba, rtol=0.0, atol=1e-9)
+    rna_ab, sub_ab = _run_ordered_m2(("proc_a", "proc_b"))
+    rna_ba, sub_ba = _run_ordered_m2(("proc_b", "proc_a"))
+    np.testing.assert_allclose(rna_ab, rna_ba, rtol=0.0, atol=1e-12)
+    for wid, val in sub_ab.items():
+        assert val == pytest.approx(sub_ba[wid], rel=0.0, abs=1e-12)
 
 
-def test_substrate_delta_scaled_from_v2() -> None:
-    kinetics = tx.calibrated_chassis_model(tx.load_default())
-    mechanism_inputs = tx_v2.load_default()
-    v2 = KarrTranscriptionV2Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
-    v3 = KarrTranscriptionV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
-
-    state = _make_m2_state(v2)
-    update_v2 = v2.next_update(1.0, state)
-    update_v3 = v3.next_update(1.0, state)
-
-    for ntp in ("ATP", "CTP", "GTP", "UTP"):
-        assert update_v3["substrates"][ntp] == pytest.approx(
-            update_v2["substrates"][ntp] * v3._mechanism_scale
-        )
-
-
-def test_fold_change_tu_key_scales_target_gene_only() -> None:
-    kinetics = tx.calibrated_chassis_model(tx.load_default())
-    mechanism_inputs = tx_v2.load_default()
-    v3 = KarrTranscriptionV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
-
-    state = _make_m2_state(v3)
-    base = v3.next_update(1.0, state)
-    with_fc = _make_m2_state(v3)
-    with_fc["tx_rate_fold_change"] = {"TU_001": 2.0}
-    regulated = v3.next_update(1.0, with_fc)
-
-    gid0 = v3.gene_ids[0]
-    gid1 = v3.gene_ids[1]
-    assert abs(float(regulated["rna"]["counts"][gid0])) > abs(float(base["rna"]["counts"][gid0]))
-    assert regulated["rna"]["counts"][gid1] == pytest.approx(base["rna"]["counts"][gid1])
+def test_substrate_stoichiometry_conserves_ppi_and_water_hydrolysis() -> None:
+    v3 = KarrTranscriptionV3Process({"rng_seed": 0})
+    state = _make_m2_state(v3, ntp_pool=20000.0, water_pool=500.0)
+    total_ntp = 0.0
+    total_term = 0.0
+    for _ in range(50):
+        upd = v3.next_update(1.0, state)
+        subs = upd.get("substrates", {})
+        tick_ntp = sum(-float(subs.get(ntp, 0.0)) for ntp in ("ATP", "CTP", "GTP", "UTP"))
+        assert float(subs.get("PPI", 0.0)) == tick_ntp
+        tick_h2o = -float(subs.get("H2O", 0.0))
+        assert float(subs.get("H", 0.0)) == tick_h2o
+        tick_rna = sum(float(v) for v in upd.get("rna", {}).get("counts", {}).values())
+        assert tick_rna == tick_h2o
+        total_ntp += tick_ntp
+        total_term += tick_h2o
+    assert total_ntp > 0.0
+    assert total_term >= 1.0
 
 
-def test_fold_change_gene_key_equivalent_to_tu_key() -> None:
-    kinetics = tx.calibrated_chassis_model(tx.load_default())
-    mechanism_inputs = tx_v2.load_default()
-    v3 = KarrTranscriptionV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
+def test_fold_change_tu_key_selects_target_tu_on_initiation() -> None:
+    target_tu = "TU_140"
+    v3_target = KarrTranscriptionV3Process({"rng_seed": 0})
+    v3_zero = KarrTranscriptionV3Process({"rng_seed": 0})
 
-    tu_state = _make_m2_state(v3)
-    tu_state["tx_rate_fold_change"] = {"TU_001": 2.0}
-    gene_state = _make_m2_state(v3)
-    gene_state["tx_rate_fold_change"] = {v3.gene_ids[0]: 2.0}
+    state_target = _make_m2_state(v3_target)
+    state_target["tx_rate_fold_change"] = {
+        tu: (50.0 if tu == target_tu else 0.0) for tu in v3_target.tu_wids
+    }
+    state_zero = _make_m2_state(v3_zero)
+    state_zero["tx_rate_fold_change"] = {tu: 0.0 for tu in v3_zero.tu_wids}
 
-    tu_update = v3.next_update(1.0, tu_state)
-    gene_update = v3.next_update(1.0, gene_state)
-    for gid in v3.gene_ids[:10]:
-        assert tu_update["rna"]["counts"][gid] == pytest.approx(gene_update["rna"]["counts"][gid])
+    prod_target = 0.0
+    prod_zero = 0.0
+    for _ in range(100):
+        u_t = v3_target.next_update(1.0, state_target)
+        u_z = v3_zero.next_update(1.0, state_zero)
+        prod_target += float(u_t.get("rna", {}).get("counts", {}).get(target_tu, 0.0))
+        prod_zero += float(u_z.get("rna", {}).get("counts", {}).get(target_tu, 0.0))
+
+    assert prod_target > prod_zero and prod_target >= 1.0
 
 
 def test_unknown_fold_change_key_is_ignored() -> None:
-    kinetics = tx.calibrated_chassis_model(tx.load_default())
-    mechanism_inputs = tx_v2.load_default()
-    v3 = KarrTranscriptionV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
+    base_proc = KarrTranscriptionV3Process({"rng_seed": 0})
+    noisy_proc = KarrTranscriptionV3Process({"rng_seed": 0})
 
-    base_state = _make_m2_state(v3)
-    base_update = v3.next_update(1.0, base_state)
-    noisy_state = _make_m2_state(v3)
+    base_state = _make_m2_state(base_proc)
+    noisy_state = _make_m2_state(noisy_proc)
     noisy_state["tx_rate_fold_change"] = {"NOT_A_TU": 99.0}
-    noisy_update = v3.next_update(1.0, noisy_state)
-    for gid in v3.gene_ids[:10]:
-        assert noisy_update["rna"]["counts"][gid] == pytest.approx(
-            base_update["rna"]["counts"][gid]
-        )
+
+    for _ in range(25):
+        assert noisy_proc.next_update(1.0, noisy_state) == base_proc.next_update(1.0, base_state)
 
 
 def test_unity_fold_change_dict_matches_unwired() -> None:
-    kinetics = tx.calibrated_chassis_model(tx.load_default())
-    mechanism_inputs = tx_v2.load_default()
-    v3 = KarrTranscriptionV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
+    base_proc = KarrTranscriptionV3Process({"rng_seed": 0})
+    ones_proc = KarrTranscriptionV3Process({"rng_seed": 0})
 
-    base_state = _make_m2_state(v3)
-    base_update = v3.next_update(1.0, base_state)
-
-    ones_state = _make_m2_state(v3)
+    base_state = _make_m2_state(base_proc)
+    ones_state = _make_m2_state(ones_proc)
     ones_state["tx_rate_fold_change"] = {"TU_001": 1.0, "TU_002": 1.0}
-    ones_update = v3.next_update(1.0, ones_state)
-    for gid in v3.gene_ids[:10]:
-        assert ones_update["rna"]["counts"][gid] == pytest.approx(base_update["rna"]["counts"][gid])
+
+    for _ in range(25):
+        assert ones_proc.next_update(1.0, ones_state) == base_proc.next_update(1.0, base_state)
