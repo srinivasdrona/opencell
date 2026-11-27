@@ -201,6 +201,10 @@ class KarrTranslationV3Process(Process):
 
     def ports_schema(self) -> dict[str, Any]:
         schema: dict[str, Any] = {
+            "rna": {
+                "modified_counts": {"*": {"_updater": "accumulate"}},
+                "aminoacylated_counts": {"*": {"_updater": "accumulate"}},
+            },
             "protein": {
                 "unprocessed_counts": {
                     pid: {

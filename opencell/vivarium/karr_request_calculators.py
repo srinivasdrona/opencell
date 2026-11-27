@@ -266,17 +266,12 @@ class RequestCalculatorTRNA(Step):
         )
 
     def ports_schema(self) -> dict[str, Any]:
+        source_schema = self._trna_proc.ports_schema()
         return {
-            "substrates": {
-                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
-                for wid in self._trna_proc.substrate_wids
-            },
-            "rna": {
-                "counts": {
-                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": True}
-                    for wid in self._trna_proc.free_rna_wids
-                }
-            },
+            **{port: source_schema[port] for port in (
+                "substrates", "rna", "protein", "enzymes", "freeRNAs", "aminoacylatedRNAs"
+            )},
+            **({"complex": source_schema["complex"]} if "complex" in source_schema else {}),
             "requests": {
                 self._trna_proc.name: {
                     wid: {"_default": 0.0, "_updater": "set", "_emit": False}
@@ -286,23 +281,40 @@ class RequestCalculatorTRNA(Step):
         }
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
-        del timestep
-        free_total = sum(
-            max(0.0, float(states.get("rna", {}).get("counts", {}).get(wid, 0.0)))
-            for wid in self._trna_proc.free_rna_wids
+        proc = self._trna_proc
+        rna = states.get("rna", {})
+        mature_store = rna.get("modified_counts", {})
+        has_mature = isinstance(mature_store, dict) and any(
+            wid != "*" for wid in mature_store
         )
-        substrate_state = states.get("substrates", {})
-        requests = {wid: 0.0 for wid in self._trna_proc.substrate_wids}
-        active = free_total > 0.0
-        if active:
-            for wid in self._consumed_substrate_wids:
-                avail = max(0.0, float(substrate_state.get(wid, 0.0)))
-                if wid == "ATP":
-                    # Karr-parity: scale request with availability (no floor).
-                    requests[wid] = avail * 25.0
-                else:
-                    requests[wid] = avail
-        return {"requests": {self._trna_proc.name: requests}}
+        free_name = "modified_counts" if has_mature else "counts"
+        free_store = rna.get(free_name, {})
+        if not free_store and free_name == "counts":
+            free_store = proc._legacy_vector_to_wid_counts(states.get("freeRNAs"), proc.free_rna_wids)
+        charged_store = rna.get("aminoacylated_counts", {})
+        if not charged_store:
+            charged_store = proc._legacy_vector_to_wid_counts(
+                states.get("aminoacylatedRNAs"), proc.aminoacylated_rna_wids
+            )
+        free = np.asarray([float(free_store.get(w, 0.0)) for w in proc.free_rna_wids])
+        charged = np.asarray([
+            float(charged_store.get(w, 0.0)) for w in proc.aminoacylated_rna_wids
+        ])
+        enzymes = proc._read_enzyme_vector(
+            states=states,
+            protein_count_store=states.get("protein", {}).get("counts", {}),
+            complex_count_store=states.get("complex", {}).get("counts", {}),
+        )
+        # Vivarium Steps receive zero dt; their request covers the process's
+        # next real step, never a zero-duration biological evolution.
+        dt = float(timestep) if timestep > 0 else float(proc.parameters["time_step"])
+        demand = np.maximum(0, -proc.reaction_stoich) @ np.minimum(
+            proc.reaction_modification @ (free + charged + 1),
+            proc.reaction_catalysis @ enzymes[:proc.n_species_enzymes] * dt,
+        )
+        return {"requests": {proc.name: {
+            wid: float(value) for wid, value in zip(proc.substrate_wids, demand, strict=True)
+        }}}
 
 
 class RequestCalculatorRNAPathway(Step):

@@ -32,9 +32,11 @@ from collections.abc import Mapping
 from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
+from types import MethodType
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from vivarium.core.process import Process, Step
 
 from opencell.m1 import calc_flux_bounds as cfb
 from opencell.m1 import karr_metabolism as km
@@ -146,6 +148,55 @@ if TYPE_CHECKING:
 _M1_SUBSTRATE_DEFAULT = 1.0
 _KARR_CYTOSOL_COMPARTMENT_0 = 0
 _LOGGER = logging.getLogger(__name__)
+_TRNA_TRANSLATION_PHASE = "_internal_trna_translation_phase"
+
+
+def _publish_trna_commit_phase(
+    self: KarrTRNAAminoacylationProcess, command: str, args: tuple, kwargs: dict
+) -> Any:
+    if command == "next_update" and args[0] <= 0:
+        return {}
+    result = Process.run_command_method(self, command, args, kwargs)
+    if command == "next_update":
+        # The phase is applied atomically with the actual charging delta.
+        result = {
+            **result,
+            "translation_phase": {"generation": 1, "duration": float(args[0])},
+        }
+    return result
+
+
+def _translation_after_trna_command(
+    self: KarrTranslationV3Process, command: str, args: tuple, kwargs: dict
+) -> Any:
+    if command != "next_update":
+        return Process.run_command_method(self, command, args, kwargs)
+    _, states = args
+    phase = states.get("translation_phase", {})
+    generation = int(phase.get("generation", 0))
+    duration = float(phase.get("duration", 0.0))
+    if generation <= self._rna37_completed_generation or duration <= 0:
+        return {}
+    result = Process.run_command_method(self, command, (duration, states), kwargs)
+    self._rna37_completed_generation = generation
+    return result
+
+
+def _configure_trna_translation_boundary(
+    trna: KarrTRNAAminoacylationProcess, translation: KarrTranslationV3Process
+) -> None:
+    phase_schema = {
+        "generation": {"_default": 0, "_updater": "accumulate", "_emit": False},
+        "duration": {"_default": 0.0, "_updater": "set", "_emit": False},
+    }
+    trna.merge_overrides({"translation_phase": phase_schema})
+    translation.merge_overrides({"translation_phase": phase_schema})
+    trna.run_command_method = MethodType(_publish_trna_commit_phase, trna)
+    # Retain the actual V3 owner and its public next_update.
+    # Gate before dispatch: constructor/repeated Step passes must not invoke it.
+    translation.is_step = MethodType(Step.is_step, translation)
+    translation.run_command_method = MethodType(_translation_after_trna_command, translation)
+    translation._rna37_completed_generation = 0
 
 
 @lru_cache(maxsize=1)
@@ -1380,6 +1431,9 @@ def build_karr_chassis_v4(
         if wid in aminoacylated_init:
             aminoacylated_init[wid] = charged
     rna_modified_init: dict[str, float] = {wid: 0.0 for wid in rna_mod_proc.modified_rna_wids}
+    for wid in trna_proc.free_rna_wids:
+        rna_modified_init[wid] = rna_init[wid]
+        rna_init[wid] = 0.0
     tx_rate_fold_init: dict[str, float] = {tu_wid: 1.0 for tu_wid in m2_proc.tu_wids}
     trna_gene_wids = set(trna_proc.free_rna_wids)
     for gidx, gene_wid in enumerate(m2_proc.gene_ids):
@@ -1646,6 +1700,8 @@ def build_karr_chassis_v4(
         "request_calculator_trna": {
             "substrates": ("substrates",),
             "rna": ("rna",),
+            "protein": ("protein",),
+            "complex": ("complex",),
             "requests": ("requests",),
         },
         "request_calculator_rna_pathway": {
@@ -1900,6 +1956,7 @@ def build_karr_chassis_v5(
             "emit_trace_heartbeat_on_noop": True,
         }
     )
+    _configure_trna_translation_boundary(trna_proc, m3_proc)
     ribasm_proc = KarrRibosomeAssemblyProcess({"time_step": time_step_s})
     tx_reg_complex_wids = (
         set(d2_proc.complex_wids)
@@ -2130,6 +2187,9 @@ def build_karr_chassis_v5(
         if wid in aminoacylated_init:
             aminoacylated_init[wid] = charged
     rna_modified_init: dict[str, float] = {wid: 0.0 for wid in rna_mod_proc.modified_rna_wids}
+    for wid in trna_proc.free_rna_wids:
+        rna_modified_init[wid] = rna_init[wid]
+        rna_init[wid] = 0.0
     tx_rate_fold_init: dict[str, float] = {tu_wid: 1.0 for tu_wid in m2_proc.tu_wids}
     trna_gene_wids = set(trna_proc.free_rna_wids)
     for gidx, gene_wid in enumerate(m2_proc.gene_ids):
@@ -2318,10 +2378,12 @@ def build_karr_chassis_v5(
             "tx_rate_fold_change": ("tx_rate_fold_change",),
         },
         "karr_translation_v3": {
+            "rna": ("rna",),
             "protein": ("protein",),
             "substrates": ("substrates",),
             "complex": ("complex",),
             "substrates_allocated": ("substrates_allocated",),
+            "translation_phase": (_TRNA_TRANSLATION_PHASE,),
         },
         "karr_macromolecular_complexation": {
             "substrates": ("substrates",),
@@ -2344,6 +2406,7 @@ def build_karr_chassis_v5(
             "complex": ("complex",),
             "requests": ("_internal_requests_trna",),
             "substrates_allocated": ("substrates_allocated",),
+            "translation_phase": (_TRNA_TRANSLATION_PHASE,),
         },
         "karr_ribosome_assembly": {
             "substrates": ("substrates",),
@@ -2531,6 +2594,8 @@ def build_karr_chassis_v5(
         "request_calculator_trna": {
             "substrates": ("substrates",),
             "rna": ("rna",),
+            "protein": ("protein",),
+            "complex": ("complex",),
             "requests": ("requests",),
         },
         "request_calculator_rna_pathway": {
@@ -2707,6 +2772,7 @@ def build_karr_chassis_v5(
             "protein_flat_projection_post": protein_flat_projection_post,
         },
         flow={
+            "karr_translation_v3": [("karr_allocation_step",)],
             "request_calculator_d2": [],
             "request_calculator_pd": [],
             "request_calculator_ribasm": [("protein_flat_projection_pre",)],
@@ -2815,12 +2881,16 @@ def build_karr_chassis_v6(
         ("karr_transcription_v3", "karr_transcription"),
         ("karr_translation_v3", "karr_translation"),
     ):
-        processes[new_key] = processes.pop(old_key)
+        owner = processes.pop(old_key, None)
+        if owner is None:
+            owner = steps.pop(old_key)
+        processes[new_key] = owner
         processes[new_key].name = new_key
         topology[new_key] = topology.pop(old_key)
-        # Bug 1 fix: do NOT mark as Step. Step marking causes timestep=0 in
-        # Vivarium's engine (_calculate_update(path, step, 0)), silencing
-        # biology. TX/TL must remain Processes with real dt.
+        if old_key in flow:
+            flow[new_key] = flow.pop(old_key)
+        # TX remains a Process; the same V3 Translation owner is a gated
+        # evolution Step receiving the producer's real duration, never dt=0.
 
     # Promote coordinator from step inventory to process inventory so it is
     # visible in the process-key scorecard while preserving existing class logic.

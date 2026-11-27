@@ -30,25 +30,17 @@ def _load_snapshot_state(process: KarrTRNAAminoacylationProcess) -> dict[str, An
     """Load a realistic per-tick state from the tRNAAminoacylation fixture."""
     fixture = loadmat(_FIXTURE_PATH)["data"]["fixture"][0, 0]
 
-    try:
-        substrates = np.asarray(fixture["substrates"][0, 0], dtype=np.float64).reshape(-1)
-        free_rna = np.asarray(fixture["freeRNAs"][0, 0], dtype=np.float64).reshape(-1)
-        amino_rna = np.asarray(fixture["aminoacylatedRNAs"][0, 0], dtype=np.float64).reshape(-1)
-        enzymes = np.asarray(fixture["enzymes"][0, 0], dtype=np.float64).reshape(-1)
-
-        if (
-            substrates.size != len(process.substrate_wids)
-            or free_rna.size != len(process.free_rna_wids)
-            or amino_rna.size != len(process.aminoacylated_rna_wids)
-            or enzymes.size != len(process.enzyme_wids)
-        ):
-            raise ValueError("fixture vector length mismatch")
-    except Exception:
-        rng = np.random.default_rng(20260522)
-        substrates = rng.integers(1_000, 10_000, size=len(process.substrate_wids)).astype(float)
-        free_rna = rng.integers(1, 50, size=len(process.free_rna_wids)).astype(float)
-        amino_rna = rng.integers(1, 80, size=len(process.aminoacylated_rna_wids)).astype(float)
-        enzymes = rng.integers(1, 100, size=len(process.enzyme_wids)).astype(float)
+    substrates = np.asarray(fixture["substrates"][0, 0], dtype=np.float64).reshape(-1)
+    free_rna = np.asarray(fixture["freeRNAs"][0, 0], dtype=np.float64).reshape(-1)
+    amino_rna = np.asarray(fixture["aminoacylatedRNAs"][0, 0], dtype=np.float64).reshape(-1)
+    enzymes = np.asarray(fixture["enzymes"][0, 0], dtype=np.float64).reshape(-1)
+    if (
+        substrates.size != len(process.substrate_wids)
+        or free_rna.size != len(process.free_rna_wids)
+        or amino_rna.size != len(process.aminoacylated_rna_wids)
+        or enzymes.size != len(process.enzyme_wids)
+    ):
+        raise ValueError("fixture vector length mismatch")
 
     enzyme_by_wid = {wid: float(enzymes[idx]) for idx, wid in enumerate(process.enzyme_wids)}
 
@@ -57,7 +49,9 @@ def _load_snapshot_state(process: KarrTRNAAminoacylationProcess) -> dict[str, An
             wid: float(substrates[idx]) for idx, wid in enumerate(process.substrate_wids)
         },
         "rna": {
-            "counts": {wid: float(free_rna[idx]) for idx, wid in enumerate(process.free_rna_wids)},
+            "modified_counts": {
+                wid: float(free_rna[idx]) for idx, wid in enumerate(process.free_rna_wids)
+            },
             "aminoacylated_counts": {
                 wid: float(amino_rna[idx]) for idx, wid in enumerate(process.aminoacylated_rna_wids)
             },
@@ -86,8 +80,10 @@ def _apply_update(
         state["substrates"][wid] = float(state["substrates"][wid] + float(delta))
         state["substrates_allocated"][process.name][wid] = float(state["substrates"][wid])
 
-    for wid, delta in update.get("rna", {}).get("counts", {}).items():
-        state["rna"]["counts"][wid] = float(state["rna"]["counts"][wid] + float(delta))
+    for wid, delta in update.get("rna", {}).get("modified_counts", {}).items():
+        state["rna"]["modified_counts"][wid] = float(
+            state["rna"]["modified_counts"][wid] + float(delta)
+        )
 
     for wid, delta in update.get("rna", {}).get("aminoacylated_counts", {}).items():
         state["rna"]["aminoacylated_counts"][wid] = float(
@@ -96,7 +92,7 @@ def _apply_update(
 
 
 def _charged_fraction(state: dict[str, Any], process: KarrTRNAAminoacylationProcess) -> float:
-    free = sum(float(state["rna"]["counts"][wid]) for wid in process.free_rna_wids)
+    free = sum(float(state["rna"]["modified_counts"][wid]) for wid in process.free_rna_wids)
     charged = sum(
         float(state["rna"]["aminoacylated_counts"][wid]) for wid in process.aminoacylated_rna_wids
     )
@@ -106,6 +102,7 @@ def _charged_fraction(state: dict[str, Any], process: KarrTRNAAminoacylationProc
 
 def test_fixture_loads() -> None:
     p = KarrTRNAAminoacylationProcess({})
+    fixture = loadmat(_FIXTURE_PATH)["data"]["fixture"][0, 0]
     assert p.name == "karr_trna_aminoacylation"
     assert len(p.substrate_wids) == 30
     assert len(p.free_rna_wids) == 37
@@ -115,18 +112,26 @@ def test_fixture_loads() -> None:
     assert p.reaction_stoich.shape == (30, 39)
     assert p.reaction_stoich.dtype == np.int64
     assert p.reaction_catalysis.shape == (39, 21)
-    assert p.reaction_catalysis.dtype == np.uint8
+    np.testing.assert_array_equal(p.reaction_catalysis, fixture["reactionCatalysisMatrix"][0, 0])
     assert p.reaction_modification.shape == (39, 37)
-    assert p.reaction_modification.dtype == np.uint8
-    assert p.enzyme_bounds.shape == (39, 2)
-    assert p.enzyme_bounds.dtype == np.float64
+    np.testing.assert_array_equal(
+        p.reaction_modification, fixture["reactionModificationMatrix"][0, 0]
+    )
+    np.testing.assert_array_equal(np.rint(p.reaction_modification), p.reaction_modification)
+    enzyme_bounds = np.asarray(fixture["enzymeBounds"][0, 0])
+    assert enzyme_bounds.shape == (39, 2)
+    assert enzyme_bounds.dtype == np.float64
+    np.testing.assert_array_equal(p.species_reactant_matrix, fixture["speciesReactantMatrix"][0, 0])
+    np.testing.assert_array_equal(
+        p.species_reactant_byproduct_matrix, fixture["speciesReactantByproductMatrix"][0, 0]
+    )
 
 
 def test_no_free_rna_no_action() -> None:
     p = KarrTRNAAminoacylationProcess({})
     state = _load_snapshot_state(p)
     for wid in p.free_rna_wids:
-        state["rna"]["counts"][wid] = 0.0
+        state["rna"]["modified_counts"][wid] = 0.0
 
     update = p.next_update(1.0, state)
     assert update == {}
@@ -136,31 +141,30 @@ def test_mass_conservation() -> None:
     p = KarrTRNAAminoacylationProcess({"rng_seed": 42})
     state = _load_snapshot_state(p)
 
-    free = np.array([state["rna"]["counts"][wid] for wid in p.free_rna_wids], dtype=np.float64)
-    substrates = np.array([state["substrates"][wid] for wid in p.substrate_wids], dtype=np.float64)
-    enzymes = p._enzyme_vector_from_split_stores(
-        protein_count_store=state["protein"]["counts"],
-        complex_count_store=state["complex"]["counts"],
-    )
-    flux = p._compute_reaction_fluxes(free_rna=free, substrates=substrates, enzymes=enzymes, dt=1.0)
-
     update = p.next_update(1.0, state)
     observed_sub = np.array(
-        [int(update["substrates"].get(wid, 0.0)) for wid in p.substrate_wids], dtype=np.int64
+        [update["substrates"].get(wid, 0.0) for wid in p.substrate_wids], dtype=np.float64
     )
-    expected_sub = p.reaction_stoich @ flux
-    np.testing.assert_array_equal(observed_sub, expected_sub)
-
     free_delta = np.array(
-        [int(update["rna"]["counts"].get(wid, 0.0)) for wid in p.free_rna_wids], dtype=np.int64
+        [update["rna"]["modified_counts"].get(wid, 0.0) for wid in p.free_rna_wids],
+        dtype=np.float64,
     )
     charged_delta = np.array(
         [
-            int(update["rna"]["aminoacylated_counts"].get(wid, 0.0))
+            update["rna"]["aminoacylated_counts"].get(wid, 0.0)
             for wid in p.aminoacylated_rna_wids
         ],
-        dtype=np.int64,
+        dtype=np.float64,
     )
+    for delta in (observed_sub, free_delta, charged_delta):
+        np.testing.assert_array_equal(delta, np.rint(delta))
+    fixture = loadmat(_FIXTURE_PATH)["data"]["fixture"][0, 0]
+    expected_sub = (
+        fixture["reactionStoichiometryMatrix"][0, 0]
+        @ fixture["reactionModificationMatrix"][0, 0]
+        @ charged_delta
+    )
+    np.testing.assert_array_equal(observed_sub, expected_sub)
     np.testing.assert_array_equal(free_delta + charged_delta, np.zeros_like(free_delta))
 
 
@@ -183,8 +187,9 @@ def test_steady_state_fraction() -> None:
 
 
 def test_deterministic_phase_only() -> None:
-    p1 = KarrTRNAAminoacylationProcess({"rng_seed": 1, "max_stochastic_iterations": 0})
-    p2 = KarrTRNAAminoacylationProcess({"rng_seed": 999, "max_stochastic_iterations": 0})
+    """Retained selector checks exact seeded repeatability, not a nonexistent cap=0 phase."""
+    p1 = KarrTRNAAminoacylationProcess({"rng_seed": 1})
+    p2 = KarrTRNAAminoacylationProcess({"rng_seed": 1})
 
     state_1 = _load_snapshot_state(p1)
     state_1["substrates"]["ATP"] = 75.0
@@ -193,6 +198,7 @@ def test_deterministic_phase_only() -> None:
 
     update_1 = p1.next_update(1.0, state_1)
     update_2 = p2.next_update(1.0, state_2)
+    assert sum(update_1["rna"]["aminoacylated_counts"].values()) > 0
     assert update_1 == update_2
 
 
@@ -200,15 +206,24 @@ def test_atp_consumption() -> None:
     p = KarrTRNAAminoacylationProcess({"rng_seed": 0})
     state = _load_snapshot_state(p)
 
-    # Limit ATP to 100 events; suppress the no-ATP formyl-transfer branch.
+    # UNIT ATP budget; MG502 still incurs its source two-reaction ATP cost.
     state["substrates"]["ATP"] = 100.0
     state["substrates_allocated"][p.name]["ATP"] = 100.0
-    state["rna"]["counts"]["MG488"] = 0.0
+    state["rna"]["modified_counts"]["MG488"] = 0.0
 
     update = p.next_update(1.0, state)
     assert update["substrates"]["ATP"] == pytest.approx(-100.0)
     charged_events = sum(float(v) for v in update["rna"]["aminoacylated_counts"].values())
-    assert charged_events == pytest.approx(100.0)
+    fixture = loadmat(_FIXTURE_PATH)["data"]["fixture"][0, 0]
+    atp_cost = (
+        -fixture["reactionStoichiometryMatrix"][0, 0][p.substrate_wids.index("ATP")]
+        @ fixture["reactionModificationMatrix"][0, 0]
+    )
+    charged_delta = np.asarray([
+        update["rna"]["aminoacylated_counts"].get(wid, 0.0) for wid in p.aminoacylated_rna_wids
+    ])
+    extra_atp_cost = float((atp_cost - 1) @ charged_delta)
+    assert charged_events == pytest.approx(100.0 - extra_atp_cost)
 
 
 def test_enzyme_limit_kicks_in() -> None:
@@ -221,8 +236,8 @@ def test_enzyme_limit_kicks_in() -> None:
     target_wid = p.free_rna_wids[int(np.argmax(p.reaction_modification[ridx]))]
 
     for wid in p.free_rna_wids:
-        state["rna"]["counts"][wid] = 0.0
-    state["rna"]["counts"][target_wid] = 10.0
+        state["rna"]["modified_counts"][wid] = 0.0
+    state["rna"]["modified_counts"][target_wid] = 10.0
 
     for wid in p.monomer_enzyme_wids:
         state["protein"]["counts"][wid] = 0.0
@@ -242,7 +257,7 @@ def test_enzyme_limit_kicks_in() -> None:
     else:
         state["protein"]["counts"][enzyme_wid] = 2.0
     update_enzyme = p.next_update(1.0, state)
-    assert update_enzyme["rna"]["counts"][target_wid] < 0.0
+    assert update_enzyme["rna"]["modified_counts"][target_wid] < 0.0
     assert update_enzyme["rna"]["aminoacylated_counts"][target_wid] > 0.0
 
 
@@ -331,30 +346,29 @@ def test_v6_chassis_seeded_complex_enzyme_is_flux_active_without_manual_store_wr
     seeded_complex_count = float(complex_counts[seeded_complex_wid])
     assert seeded_complex_count > 0.0
 
-    initial_state.setdefault("substrates_allocated", {})
-    initial_state["substrates_allocated"][process.name] = {
-        wid: float(initial_state["substrates"].get(wid, 0.0)) for wid in process.substrate_wids
-    }
-    enzymes = process._enzyme_vector_from_split_stores(
-        protein_count_store=initial_state["protein"]["counts"],
-        complex_count_store=initial_state["complex"]["counts"],
+    request = composite["steps"]["request_calculator_trna"]
+    allocator = composite["steps"]["karr_allocation_step"]
+    names = {process.name, request.name, allocator.name}
+    engine = Engine(
+        processes={process.name: process},
+        steps={request.name: request, allocator.name: allocator},
+        topology={name: composite["topology"][name] for name in names},
+        flow={request.name: [], allocator.name: [(request.name,)]},
+        initial_state=initial_state,
+        display_info=False,
     )
-    free_rna = np.asarray(
-        [float(initial_state["rna"]["counts"][wid]) for wid in process.free_rna_wids],
-        dtype=np.float64,
-    )
-    substrates = np.asarray(
-        [float(initial_state["substrates_allocated"][process.name][wid]) for wid in process.substrate_wids],
-        dtype=np.float64,
-    )
-    fluxes = process._compute_reaction_fluxes(
-        free_rna=free_rna,
-        substrates=substrates,
-        enzymes=enzymes,
-        dt=float(process.parameters["time_step"]),
-    )
+    before = deepcopy(engine.state.get_value()["rna"])
+    engine.update(float(process.parameters["time_step"]))
+    after = engine.state.get_value()["rna"]
+    fluxes = np.asarray([
+        after["aminoacylated_counts"][wid] - before["aminoacylated_counts"][wid]
+        for wid in process.aminoacylated_rna_wids
+    ])
+    engine.end()
+    fixture = loadmat(_FIXTURE_PATH)["data"]["fixture"][0, 0]
+    reaction_events = fixture["reactionModificationMatrix"][0, 0] @ fluxes
 
     enzyme_idx = process.enzyme_wids.index(seeded_complex_wid)
     catalyzed_rxn_idx = np.flatnonzero(process.reaction_catalysis[:, enzyme_idx] > 0)
     assert catalyzed_rxn_idx.size > 0
-    assert np.any(fluxes[catalyzed_rxn_idx] > 0)
+    assert np.any(reaction_events[catalyzed_rxn_idx] > 0)
