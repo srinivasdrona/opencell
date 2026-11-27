@@ -108,7 +108,7 @@ class RequestCalculatorD2(Step):
 
 
 class RequestCalculatorPD(_SafeDtMixin, Step):
-    """Estimate ProteinDecay-light ATP/H2O requirements for this tick."""
+    """Estimate ProteinDecay substrate requirements via MATLAB calcResourceRequirements_Current."""
 
     name = "request_calculator_pd"
     defaults: dict[str, Any] = {"pd_light_proc": None}
@@ -122,6 +122,7 @@ class RequestCalculatorPD(_SafeDtMixin, Step):
         self._proc = pd_light_proc
 
     def ports_schema(self) -> dict[str, Any]:
+        proc_schema = self._pd_light_proc.ports_schema()
         return {
             "complex": {
                 "counts": {
@@ -129,50 +130,36 @@ class RequestCalculatorPD(_SafeDtMixin, Step):
                     for wid in self._pd_light_proc.complex_wids
                 }
             },
+            "monomers": proc_schema["monomers"],
+            "complexs": proc_schema["complexs"],
+            "enzymes": proc_schema["enzymes"],
+            "polypeptide": proc_schema["polypeptide"],
             "requests": {
                 "karr_protein_decay_light": {
-                    "ATP": {"_default": 0.0, "_updater": "set", "_emit": False},
-                    "H2O": {"_default": 0.0, "_updater": "set", "_emit": False},
+                    wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                    for wid in self._pd_light_proc.allocation_substrate_wids
                 }
             },
         }
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
         if not bool(self._pd_light_proc.parameters["consume_atp_h2o"]):
-            return {"requests": {"karr_protein_decay_light": {"ATP": 0.0, "H2O": 0.0}}}
+            return {
+                "requests": {
+                    "karr_protein_decay_light": {
+                        wid: 0.0 for wid in self._pd_light_proc.allocation_substrate_wids
+                    }
+                }
+            }
 
-        complex_counts = np.asarray(
-            [
-                float(states["complex"]["counts"].get(wid, 0.0))
-                for wid in self._pd_light_proc.complex_wids
-            ],
-            dtype=np.float64,
+        req_vec = self._pd_light_proc.calc_resource_requirements_current(
+            states, timestep=self._safe_dt(timestep)
         )
-        rates = self._pd_light_proc._complex_rates_per_s()
-        expected_decays = rates * complex_counts * self._safe_dt(timestep)
-
-        atp_req = float(
-            abs(
-                self._pd_light_proc.complex_decay_reactions[
-                    self._pd_light_proc.substrate_index_atp, :
-                ]
-                @ expected_decays
-            )
-        )
-        h2o_req = float(
-            abs(
-                self._pd_light_proc.complex_decay_reactions[
-                    self._pd_light_proc.substrate_index_water, :
-                ]
-                @ expected_decays
-            )
-        )
-
         return {
             "requests": {
                 "karr_protein_decay_light": {
-                    "ATP": atp_req,
-                    "H2O": h2o_req,
+                    wid: float(req_vec[idx])
+                    for wid, idx in self._pd_light_proc.allocation_substrate_indices
                 }
             }
         }

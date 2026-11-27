@@ -22,15 +22,48 @@ import numpy as np
 from scipy.io import loadmat
 from vivarium.core.process import Process
 
-from opencell.vivarium.protein_state import MIGRATED_WIDS
+from opencell.vivarium.protein_state import COMPARTMENTS, MIGRATED_WIDS
 
 _FIXTURE_DIR = Path(__file__).resolve().parents[2] / "data" / "karr_fixtures" / "per_process"
 _PROTEIN_DECAY_FLAT = _FIXTURE_DIR / "ProteinDecay_flat.mat"
 _MACROMOLECULAR_COMPLEXATION_FLAT = _FIXTURE_DIR / "MacromolecularComplexation_flat.mat"
 _LN2 = math.log(2.0)
+_MAX_DECAY_RATE_PER_S = 1e6  # Overflow guard for zero half-life (ProteinDecay.m:688,849)
 _AA_BASES = "ARNDCQEGHILKMFPSTWYV"
 _MET_INDEX = 12
 _FMET_INDEX = 20
+
+_MONOMER_FORM_ATTRS: tuple[tuple[str, str], ...] = (
+    ("nascent", "nascentIndexs"),
+    ("processedI", "processedIIndexs"),
+    ("processedII", "processedIIIndexs"),
+    ("signalSequence", "signalSequenceIndexs"),
+    ("folded", "foldedIndexs"),
+    ("mature", "matureIndexs"),
+    ("inactivated", "inactivatedIndexs"),
+    ("bound", "boundIndexs"),
+    ("misfolded", "misfoldedIndexs"),
+    ("damaged", "damagedIndexs"),
+)
+_COMPLEX_FORM_ATTRS: tuple[tuple[str, str], ...] = (
+    ("nascent", "nascentIndexs"),
+    ("mature", "matureIndexs"),
+    ("inactivated", "inactivatedIndexs"),
+    ("bound", "boundIndexs"),
+    ("misfolded", "misfoldedIndexs"),
+    ("damaged", "damagedIndexs"),
+)
+
+
+def _decay_rates_from_half_lives(half_lives: np.ndarray) -> np.ndarray:
+    """MATLAB MoleculeCountState.get.decayRates = log(2) ./ halfLives."""
+    hl = np.asarray(half_lives, dtype=np.float64).reshape(-1)
+    rates = np.zeros_like(hl, dtype=np.float64)
+    zero_hl = hl == 0.0
+    pos_finite = np.isfinite(hl) & (hl > 0.0)
+    rates[zero_hl] = np.inf
+    rates[pos_finite] = _LN2 / hl[pos_finite]
+    return rates
 
 
 class _Mcg16807:
@@ -129,21 +162,48 @@ class ProteinDecayLightProcess(Process):
             fixture, "edu.stanford.covert.cell.sim.state.Polypeptide"
         )
 
-        all_complex_wids = _fixture_wids(protein_complex_state.wholeCellModelIDs)
+        self.monomer_state_wids = _fixture_wids(protein_monomer_state.wholeCellModelIDs)
+        self.complex_state_wids = _fixture_wids(protein_complex_state.wholeCellModelIDs)
+        self.monomer_form_indices: dict[str, np.ndarray] = {
+            form_name: _fixture_ints(getattr(protein_monomer_state, attr_name)) - 1
+            for form_name, attr_name in _MONOMER_FORM_ATTRS
+        }
+        self.complex_form_indices: dict[str, np.ndarray] = {
+            form_name: _fixture_ints(getattr(protein_complex_state, attr_name)) - 1
+            for form_name, attr_name in _COMPLEX_FORM_ATTRS
+        }
+        self.monomer_base_wids = [
+            self.monomer_state_wids[int(i)] for i in self.monomer_form_indices["mature"]
+        ]
+        self.complex_base_wids = [
+            self.complex_state_wids[int(i)] for i in self.complex_form_indices["mature"]
+        ]
+        self._monomer_base_pos = {wid: i for i, wid in enumerate(self.monomer_base_wids)}
+        self._complex_base_pos = {wid: i for i, wid in enumerate(self.complex_base_wids)}
+        self._monomer_row_to_form_wid: tuple[tuple[str, str], ...] = self._build_row_lookup(
+            len(self.monomer_state_wids), self.monomer_form_indices, self.monomer_base_wids
+        )
+        self._complex_row_to_form_wid: tuple[tuple[str, str], ...] = self._build_row_lookup(
+            len(self.complex_state_wids), self.complex_form_indices, self.complex_base_wids
+        )
+
         canonical_filter = self.parameters.get("complex_wid_filter")
         if canonical_filter is None:
             canonical_filter = _d2_complex_wids(_MACROMOLECULAR_COMPLEXATION_FLAT)
         else:
             canonical_filter = [str(wid) for wid in canonical_filter]
 
-        complex_col_by_wid = {wid: idx for idx, wid in enumerate(all_complex_wids)}
+        mature_complex_col_by_wid = {
+            self.complex_state_wids[int(col)]: int(col)
+            for col in self.complex_form_indices["mature"]
+        }
         seen: set[str] = set()
         kept_wids: list[str] = []
         kept_cols: list[int] = []
         for wid in canonical_filter:
             if wid in seen:
                 continue
-            col = complex_col_by_wid.get(wid)
+            col = mature_complex_col_by_wid.get(wid)
             if col is None:
                 continue
             seen.add(wid)
@@ -156,8 +216,6 @@ class ProteinDecayLightProcess(Process):
         self.enzyme_wids = _fixture_wids(fixture.enzymeWholeCellModelIDs)
         self.protein_wids = _fixture_wids(polypeptide_state.monomerWholeCellModelIDs)
         self.rna_wids = _fixture_wids(fixture.rnaWholeCellModelIDs)
-        self.monomer_state_wids = _fixture_wids(protein_monomer_state.wholeCellModelIDs)
-        self.complex_state_wids = _fixture_wids(protein_complex_state.wholeCellModelIDs)
         self._state_compartment_count = int(
             max(
                 np.asarray(fixture.monomers, dtype=np.int64).shape[1],
@@ -166,19 +224,45 @@ class ProteinDecayLightProcess(Process):
         )
         self._zero_state_vector = [0.0] * self._state_compartment_count
 
-        complex_decay_reactions = np.asarray(fixture.complexDecayReactions, dtype=np.int64)
-        protein_complex_monomer_composition = np.asarray(
+        self.full_complex_decay_reactions = np.asarray(
+            fixture.complexDecayReactions, dtype=np.int64
+        )
+        self.full_complex_monomer_composition = np.asarray(
             fixture.proteinComplexMonomerComposition, dtype=np.int64
         )
-        protein_complex_rna_composition = np.asarray(
+        self.full_complex_rna_composition = np.asarray(
             fixture.proteinComplexRNAComposition, dtype=np.int64
         )
+        self.monomer_decay_reactions = np.asarray(
+            fixture.monomerDecayReactions, dtype=np.int64
+        )
+        self.monomer_lon_cleavages = _fixture_ints(fixture.monomerLonProteaseCleavages)
 
-        self.complex_decay_reactions = complex_decay_reactions[:, kept_cols_arr]
-        self.protein_complex_monomer_composition = protein_complex_monomer_composition[
+        self.complex_indexs_modified = _fixture_ints(fixture.complexIndexs_modified) - 1
+        self.complex_indexs_unmodified = _fixture_ints(fixture.complexIndexs_unmodified) - 1
+        self._complex_indexs_modified_set = frozenset(self.complex_indexs_modified.tolist())
+
+        self.monomer_half_lives = np.asarray(
+            protein_monomer_state.halfLives, dtype=np.float64
+        ).reshape(-1)
+        self.complex_half_lives = np.asarray(
+            protein_complex_state.halfLives, dtype=np.float64
+        ).reshape(-1)
+        self.monomer_decay_rates = _decay_rates_from_half_lives(self.monomer_half_lives)
+        self.complex_decay_rates = _decay_rates_from_half_lives(self.complex_half_lives)
+
+        self._legacy_complex_full_cols = kept_cols_arr
+        self._legacy_complex_is_modified = np.asarray(
+            [int(col) in self._complex_indexs_modified_set for col in kept_cols_arr.tolist()],
+            dtype=bool,
+        )
+        self.complex_decay_reactions = self.full_complex_decay_reactions[:, kept_cols_arr]
+        self.protein_complex_monomer_composition = self.full_complex_monomer_composition[
             :, kept_cols_arr
         ]
-        self.protein_complex_rna_composition = protein_complex_rna_composition[:, kept_cols_arr]
+        self.protein_complex_rna_composition = self.full_complex_rna_composition[
+            :, kept_cols_arr
+        ]
 
         self.substrate_index_atp = int(fixture.substrateIndexs_atp) - 1
         self.substrate_index_adp = int(fixture.substrateIndexs_adp) - 1
@@ -208,6 +292,29 @@ class ProteinDecayLightProcess(Process):
             dtype=np.int64,
         )
 
+        # Fixture-derived consumed substrates across all 4 branches (ATP/H2O +
+        # any reactant with negative stoichiometry in monomer/complex decay).
+        consumed_indices: list[int] = [self.substrate_index_atp, self.substrate_index_water]
+        extra_consumed = sorted(
+            (
+                self.substrate_wids[i],
+                i,
+            )
+            for i in range(len(self.substrate_wids))
+            if i not in consumed_indices
+            and (
+                bool(np.any(self.full_complex_decay_reactions[i, :] < 0))
+                or bool(np.any(self.monomer_decay_reactions[i, :] < 0))
+            )
+        )
+        consumed_indices.extend(i for _, i in extra_consumed)
+        self.allocation_substrate_wids: tuple[str, ...] = tuple(
+            self.substrate_wids[i] for i in consumed_indices
+        )
+        self.allocation_substrate_indices: tuple[tuple[str, int], ...] = tuple(
+            (self.substrate_wids[i], i) for i in consumed_indices
+        )
+
         self.lon_protease_specific_rate = float(fixture.lonProteaseSpecificRate)
         self.lon_protease_energy_cost = float(fixture.lonProteaseEnergyCost)
         self.enzyme_index_lon_protease = int(fixture.enzymeIndexs_lonProtease) - 1
@@ -221,10 +328,11 @@ class ProteinDecayLightProcess(Process):
         self.ftsH_protease_fragment_length = float(fixture.ftsHProteaseFragmentLength)
         self.ftsH_protease_specific_rate = float(fixture.ftsHProteaseSpecificRate)
 
-        self.monomer_indexs_mature = _fixture_ints(protein_monomer_state.matureIndexs) - 1
-        self.monomer_indexs_bound = _fixture_ints(protein_monomer_state.boundIndexs) - 1
-        self.monomer_indexs_inactivated = _fixture_ints(protein_monomer_state.inactivatedIndexs) - 1
-        self.monomer_indexs_misfolded = _fixture_ints(protein_monomer_state.misfoldedIndexs) - 1
+        self.monomer_indexs_mature = self.monomer_form_indices["mature"]
+        self.monomer_indexs_bound = self.monomer_form_indices["bound"]
+        self.monomer_indexs_inactivated = self.monomer_form_indices["inactivated"]
+        self.monomer_indexs_misfolded = self.monomer_form_indices["misfolded"]
+        self.monomer_indexs_damaged = self.monomer_form_indices["damaged"]
         self.monomer_indexs_misfold_sources = np.concatenate(
             [
                 self.monomer_indexs_mature,
@@ -232,10 +340,11 @@ class ProteinDecayLightProcess(Process):
                 self.monomer_indexs_inactivated,
             ]
         )
-        self.complex_indexs_mature = _fixture_ints(protein_complex_state.matureIndexs) - 1
-        self.complex_indexs_bound = _fixture_ints(protein_complex_state.boundIndexs) - 1
-        self.complex_indexs_inactivated = _fixture_ints(protein_complex_state.inactivatedIndexs) - 1
-        self.complex_indexs_misfolded = _fixture_ints(protein_complex_state.misfoldedIndexs) - 1
+        self.complex_indexs_mature = self.complex_form_indices["mature"]
+        self.complex_indexs_bound = self.complex_form_indices["bound"]
+        self.complex_indexs_inactivated = self.complex_form_indices["inactivated"]
+        self.complex_indexs_misfolded = self.complex_form_indices["misfolded"]
+        self.complex_indexs_damaged = self.complex_form_indices["damaged"]
         self.complex_indexs_misfold_sources = np.concatenate(
             [
                 self.complex_indexs_mature,
@@ -247,9 +356,12 @@ class ProteinDecayLightProcess(Process):
         self._complex_form_count = int(self.complex_indexs_misfolded.size)
 
         self._monomer_aa_sequences = tuple(
-            _coerce_aa_sequence(seq) for seq in np.asarray(polypeptide_state.monomerAASequences, dtype=object)
+            _coerce_aa_sequence(seq)
+            for seq in np.asarray(polypeptide_state.monomerAASequences, dtype=object)
         )
-        self._proteolysis_tag_aa_sequence = _coerce_aa_sequence(polypeptide_state.proteolysisTagAASequence)
+        self._proteolysis_tag_aa_sequence = _coerce_aa_sequence(
+            polypeptide_state.proteolysisTagAASequence
+        )
 
         self._default_rate_per_s = float(self.parameters["complex_decay_rate_per_s"])
         self._complex_half_lives = {
@@ -262,48 +374,16 @@ class ProteinDecayLightProcess(Process):
 
         self._rng = np.random.default_rng(int(self.parameters["rng_seed"]))
 
-        monomer_home_compartments = _fixture_ints(protein_monomer_state.compartments)
-        complex_home_compartments = _fixture_ints(protein_complex_state.compartments)
-        mature_complex_compartments = complex_home_compartments[self.complex_indexs_mature]
-        unique_cplx, cplx_counts = np.unique(mature_complex_compartments, return_counts=True)
-        cplx_order = np.argsort(-cplx_counts)
-        cytosol_ids = unique_cplx[cplx_order][:2].astype(np.int64)
-        if cytosol_ids.size == 0:
-            cytosol_ids = np.asarray([1], dtype=np.int64)
-
-        mature_monomer_compartments = monomer_home_compartments[self.monomer_indexs_mature]
-        unique_mono, mono_counts = np.unique(mature_monomer_compartments, return_counts=True)
-        membrane_candidates: list[tuple[int, int]] = []
-        cytosol_id_set = {int(x) for x in cytosol_ids.tolist()}
-        for comp_id, comp_count in zip(unique_mono.tolist(), mono_counts.tolist(), strict=False):
-            if int(comp_id) in cytosol_id_set:
-                continue
-            membrane_candidates.append((int(comp_count), int(comp_id)))
-        membrane_candidates.sort(reverse=True)
-        membrane_ids = np.asarray([comp_id for _, comp_id in membrane_candidates[:2]], dtype=np.int64)
-
-        self._cytosol_state_cols = self._compartment_ids_to_cols(cytosol_ids)
-        self._membrane_state_cols = self._compartment_ids_to_cols(membrane_ids)
-        if self._cytosol_state_cols.size == 0:
-            self._cytosol_state_cols = np.asarray([0], dtype=np.int64)
-        self._default_state_col = int(self._cytosol_state_cols[0])
-
-        self._latent_rng = _Mcg16807(int(self.parameters["rng_seed"]) + 1)
-        self._latent_enabled = bool(self.parameters["enable_latent_monomer_decay"])
-        self._latent_monomers = np.asarray(fixture.monomers, dtype=np.int64).copy()
-        self._latent_monomer_decay_reactions = np.asarray(
-            fixture.monomerDecayReactions, dtype=np.int64
-        )
-        self._latent_monomer_lon_cleavages = np.asarray(
-            fixture.monomerLonProteaseCleavages, dtype=np.int64
-        ).reshape(-1)
-        half_lives = np.asarray(protein_monomer_state.halfLives, dtype=np.float64).reshape(-1)
-        latent_rates = np.full_like(half_lives, 1e6, dtype=np.float64)
-        positive_half_life = half_lives > 0.0
-        latent_rates[positive_half_life] = _LN2 / half_lives[positive_half_life]
-        self._latent_monomer_decay_rates = np.minimum(latent_rates, 1e6)
-        self._latent_cytosol_col = 0
-        self._latent_terminal_cytosol_col = max(0, self._latent_monomers.shape[1] - 1)
+        # Canonical KB compartment indices from Compartment.m / protein_state.COMPARTMENTS:
+        # ('c'=0, 'd'=1, 'e'=2, 'm'=3, 'tc'=4, 'tm'=5).
+        self._col_c = COMPARTMENTS.index("c")
+        self._col_m = COMPARTMENTS.index("m")
+        self._col_tc = COMPARTMENTS.index("tc")
+        self._col_tm = COMPARTMENTS.index("tm")
+        self._cytosol_state_cols = np.asarray([self._col_c, self._col_tc], dtype=np.int64)
+        self._membrane_state_cols = np.asarray([self._col_m, self._col_tm], dtype=np.int64)
+        self._cytosol_col_set = frozenset(self._cytosol_state_cols.tolist())
+        self._default_state_col = self._col_c
 
         if self.complex_decay_reactions.shape[0] != len(self.substrate_wids):
             raise ValueError(
@@ -320,15 +400,18 @@ class ProteinDecayLightProcess(Process):
                 "ProteinDecay RNA dimension mismatch: "
                 f"{self.protein_complex_rna_composition.shape[0]} vs {len(self.rna_wids)}"
             )
-        if self._latent_monomer_decay_reactions.shape[0] != len(self.substrate_wids):
-            self._latent_enabled = False
-        if self._latent_monomer_decay_reactions.shape[1] != self._latent_monomers.shape[0]:
-            self._latent_enabled = False
-        if self._latent_monomers.shape[0] != len(self.protein_wids):
-            # The replay process exposes the mature 482-monomer surface; fixture
-            # latent tensors can include expanded species that are not 1:1 mappable
-            # to that surface. Disable latent decay until a canonical projection exists.
-            self._latent_enabled = False
+
+    @staticmethod
+    def _build_row_lookup(
+        n_rows: int,
+        form_indices: dict[str, np.ndarray],
+        base_wids: list[str],
+    ) -> tuple[tuple[str, str], ...]:
+        lookup: list[tuple[str, str] | None] = [None] * n_rows
+        for form_name, rows in form_indices.items():
+            for pos, row_idx in enumerate(rows.tolist()):
+                lookup[int(row_idx)] = (form_name, base_wids[pos])
+        return tuple(entry if entry is not None else ("", "") for entry in lookup)
 
     def ports_schema(self) -> dict[str, Any]:
         return {
@@ -339,20 +422,34 @@ class ProteinDecayLightProcess(Process):
                 }
             },
             "complexs": {
-                wid: {
-                    "_default": self._zero_state_vector.copy(),
-                    "_updater": "accumulate",
-                    "_emit": False,
+                form_name: {
+                    wid: {
+                        "_default": self._zero_state_vector.copy(),
+                        "_updater": "set",
+                        "_emit": False,
+                    }
+                    for wid in self.complex_base_wids
                 }
-                for wid in self.complex_state_wids
+                for form_name in self.complex_form_indices
             },
             "monomers": {
+                form_name: {
+                    wid: {
+                        "_default": self._zero_state_vector.copy(),
+                        "_updater": "set",
+                        "_emit": False,
+                    }
+                    for wid in self.monomer_base_wids
+                }
+                for form_name in self.monomer_form_indices
+            },
+            "RNAs": {
                 wid: {
                     "_default": self._zero_state_vector.copy(),
-                    "_updater": "accumulate",
+                    "_updater": "set",
                     "_emit": False,
                 }
-                for wid in self.monomer_state_wids
+                for wid in self.rna_wids
             },
             "enzymes": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
@@ -395,26 +492,17 @@ class ProteinDecayLightProcess(Process):
             },
             "requests": {
                 "karr_protein_decay_light": {
-                    "ATP": {"_default": 0.0, "_updater": "set", "_emit": False},
-                    "H2O": {"_default": 0.0, "_updater": "set", "_emit": False},
+                    wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                    for wid in self.allocation_substrate_wids
                 }
             },
             "substrates_allocated": {
                 "karr_protein_decay_light": {
-                    "ATP": {"_default": 0.0, "_emit": False},
-                    "H2O": {"_default": 0.0, "_emit": False},
+                    wid: {"_default": 0.0, "_emit": False}
+                    for wid in self.allocation_substrate_wids
                 }
             },
         }
-
-    def _compartment_ids_to_cols(self, compartment_ids: np.ndarray) -> np.ndarray:
-        if compartment_ids.size == 0:
-            return np.zeros(0, dtype=np.int64)
-        cols = np.asarray(compartment_ids, dtype=np.int64) - 1
-        cols = cols[(cols >= 0) & (cols < self._state_compartment_count)]
-        if cols.size == 0:
-            return np.zeros(0, dtype=np.int64)
-        return np.unique(cols)
 
     def _stochastic_round(self, values: np.ndarray | float) -> np.ndarray:
         arr = np.asarray(values, dtype=np.float64)
@@ -422,16 +510,31 @@ class ProteinDecayLightProcess(Process):
         rnd = self._rng.random(arr.shape)
         return np.where(rnd < frac, np.ceil(arr), np.floor(arr)).astype(np.int64)
 
+    def _randsample_one(self, weights: np.ndarray) -> int | None:
+        arr = np.asarray(weights, dtype=np.float64).reshape(-1)
+        total = float(np.sum(arr, dtype=np.float64))
+        if total <= 0.0 or not np.isfinite(total):
+            return None
+        threshold = float(self._rng.random()) * total
+        idx = int(np.searchsorted(np.cumsum(arr, dtype=np.float64), threshold, side="right"))
+        if idx >= arr.size:
+            nonzero = np.flatnonzero(arr > 0.0)
+            return int(nonzero[-1]) if nonzero.size else None
+        return idx
+
     def _read_state_matrix(
         self,
         states: dict[str, Any],
         port: str,
-        row_wids: list[str],
+        n_rows: int,
+        form_indices: dict[str, np.ndarray],
+        base_pos: dict[str, int],
     ) -> np.ndarray:
-        raw = states.get(port, {})
-        n_rows = len(row_wids)
+        raw = states.get(port)
+        if raw is None:
+            return np.zeros((n_rows, self._state_compartment_count), dtype=np.int64)
 
-        if isinstance(raw, np.ndarray):
+        if isinstance(raw, (np.ndarray, list, tuple)):
             arr = np.asarray(raw, dtype=np.float64)
             if arr.shape == (n_rows, self._state_compartment_count):
                 return np.floor(np.clip(arr, a_min=0.0, a_max=None)).astype(np.int64)
@@ -441,31 +544,90 @@ class ProteinDecayLightProcess(Process):
             return np.zeros((n_rows, self._state_compartment_count), dtype=np.int64)
 
         out = np.zeros((n_rows, self._state_compartment_count), dtype=np.int64)
-        for row_idx, wid in enumerate(row_wids):
-            if wid not in raw:
-                continue
-            val = raw[wid]
-            arr = np.asarray(val, dtype=np.float64).reshape(-1)
-            if arr.size == 0:
-                continue
-            if arr.size == 1:
-                count = int(max(0.0, np.floor(float(arr[0]))))
-                if count > 0:
-                    out[row_idx, self._default_state_col] = count
-                continue
-            n = min(self._state_compartment_count, arr.size)
-            out[row_idx, :n] = np.floor(np.clip(arr[:n], a_min=0.0, a_max=None)).astype(np.int64)
+        keys = list(raw.keys())
+        if all(isinstance(k, (int, np.integer)) for k in keys):
+            for row_idx, val in raw.items():
+                idx = int(row_idx)
+                if 0 <= idx < n_rows:
+                    vec = np.asarray(val, dtype=np.float64).reshape(-1)
+                    n = min(self._state_compartment_count, vec.size)
+                    if n > 0:
+                        out[idx, :n] = np.floor(np.clip(vec[:n], a_min=0.0, a_max=None)).astype(
+                            np.int64
+                        )
+            return out
+
+        if any(isinstance(k, str) and k in form_indices for k in keys):
+            for form_name, form_map in raw.items():
+                if form_name not in form_indices or not isinstance(form_map, dict):
+                    continue
+                rows = form_indices[form_name]
+                for wid, val in form_map.items():
+                    pos = base_pos.get(str(wid))
+                    if pos is None:
+                        continue
+                    vec = np.asarray(val, dtype=np.float64).reshape(-1)
+                    if vec.size == 0:
+                        continue
+                    row_idx = int(rows[pos])
+                    if vec.size == 1:
+                        out[row_idx, self._default_state_col] = int(
+                            max(0.0, np.floor(float(vec[0])))
+                        )
+                    else:
+                        n = min(self._state_compartment_count, vec.size)
+                        out[row_idx, :n] = np.floor(
+                            np.clip(vec[:n], a_min=0.0, a_max=None)
+                        ).astype(np.int64)
+            return out
+
         return out
+
+    def _read_rna_matrix(self, states: dict[str, Any]) -> np.ndarray:
+        n_rows = len(self.rna_wids)
+        raw = states.get("RNAs")
+        if raw is None:
+            return np.zeros((n_rows, self._state_compartment_count), dtype=np.int64)
+        if isinstance(raw, (np.ndarray, list, tuple)):
+            arr = np.asarray(raw, dtype=np.float64)
+            if arr.shape == (n_rows, self._state_compartment_count):
+                return np.floor(np.clip(arr, a_min=0.0, a_max=None)).astype(np.int64)
+            return np.zeros((n_rows, self._state_compartment_count), dtype=np.int64)
+        if isinstance(raw, dict):
+            out = np.zeros((n_rows, self._state_compartment_count), dtype=np.int64)
+            for row_idx, wid in enumerate(self.rna_wids):
+                if wid not in raw:
+                    continue
+                vec = np.asarray(raw[wid], dtype=np.float64).reshape(-1)
+                if vec.size == 1:
+                    out[row_idx, self._col_c] = int(max(0.0, np.floor(float(vec[0]))))
+                elif vec.size > 1:
+                    n = min(self._state_compartment_count, vec.size)
+                    out[row_idx, :n] = np.floor(
+                        np.clip(vec[:n], a_min=0.0, a_max=None)
+                    ).astype(np.int64)
+            return out
+        return np.zeros((n_rows, self._state_compartment_count), dtype=np.int64)
 
     def _matrix_delta_update(
         self,
         delta: np.ndarray,
-        row_wids: list[str],
-    ) -> dict[str, list[float]]:
+        row_lookup: tuple[tuple[str, str], ...],
+    ) -> dict[str, dict[str, list[float]]]:
+        out: dict[str, dict[str, list[float]]] = {}
+        changed_rows = np.where(np.any(delta != 0, axis=1))[0]
+        for row_idx in changed_rows.tolist():
+            form_name, wid = row_lookup[row_idx]
+            if not form_name or not wid:
+                continue
+            out.setdefault(form_name, {})[wid] = [float(x) for x in delta[row_idx, :].tolist()]
+        return out
+
+    def _rna_delta_update(self, delta: np.ndarray) -> dict[str, list[float]]:
         out: dict[str, list[float]] = {}
         changed_rows = np.where(np.any(delta != 0, axis=1))[0]
         for row_idx in changed_rows.tolist():
-            out[row_wids[row_idx]] = [float(x) for x in delta[row_idx, :].tolist()]
+            out[self.rna_wids[row_idx]] = [float(x) for x in delta[row_idx, :].tolist()]
         return out
 
     def _read_aborted_polypeptides(self, states: dict[str, Any]) -> np.ndarray:
@@ -633,6 +795,85 @@ class ProteinDecayLightProcess(Process):
 
         return monomers, complexs, substrates
 
+    def evolveState_DegradeComplexes(
+        self,
+        timestep: float,
+        complexs: np.ndarray,
+        monomers: np.ndarray,
+        rnas: np.ndarray,
+        substrates: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        dt = float(timestep)
+        if dt <= 0.0 or not np.any(complexs):
+            return complexs, monomers, rnas, substrates
+
+        decay_rates_capped = np.minimum(_MAX_DECAY_RATE_PER_S, self.complex_decay_rates)
+        decaying_rates = complexs.astype(np.float64) * decay_rates_capped[:, np.newaxis] * dt
+        finite_mask = self.complex_decay_rates < _MAX_DECAY_RATE_PER_S
+        for col in range(self._state_compartment_count):
+            if col not in self._cytosol_col_set:
+                decaying_rates[finite_mask, col] = 0.0
+
+        decaying = np.minimum(complexs, self._stochastic_round(decaying_rates)).astype(np.int64)
+        decaying_rates[decaying == 0] = 0.0
+        if not np.any(decaying):
+            return complexs, monomers, rnas, substrates
+
+        decayed = np.zeros_like(decaying, dtype=np.int64)
+
+        # Unmodified complexes decay without metabolite gating (ProteinDecay.m:697-703).
+        if self.complex_indexs_unmodified.size > 0:
+            decayed[self.complex_indexs_unmodified, :] = decaying[
+                self.complex_indexs_unmodified, :
+            ]
+
+        # Modified complexes decay up to available allocated substrates (ProteinDecay.m:705-737).
+        if self.complex_indexs_modified.size > 0:
+            mod_idx = self.complex_indexs_modified
+            n_mod = int(mod_idx.size)
+            mod_rates = decaying_rates[mod_idx, :].reshape(-1, order="F")
+            mod_decaying = decaying[mod_idx, :].reshape(-1, order="F")
+            mod_decayed = np.zeros_like(mod_decaying, dtype=np.int64)
+            work_sub = substrates.copy()
+
+            while np.any(mod_decaying > 0):
+                pick = self._randsample_one(mod_rates)
+                if pick is None:
+                    pick = self._randsample_one(mod_decaying.astype(np.float64))
+                    if pick is None:
+                        break
+                i_protein = int(mod_idx[pick % n_mod])
+                stoich = self.full_complex_decay_reactions[:, i_protein]
+                if np.any(work_sub < np.maximum(0, -stoich)):
+                    break
+
+                mod_decaying[pick] -= 1
+                mod_decayed[pick] += 1
+                if mod_decaying[pick] <= 0:
+                    mod_rates[pick] = 0.0
+                else:
+                    mod_rates[pick] = max(
+                        0.0,
+                        float(mod_rates[pick]) - float(decay_rates_capped[i_protein]) * dt,
+                    )
+                work_sub = work_sub + stoich
+
+            decayed[mod_idx, :] = mod_decayed.reshape(
+                (n_mod, self._state_compartment_count), order="F"
+            )
+
+        if not np.any(decayed):
+            return complexs, monomers, rnas, substrates
+
+        decayed_by_species = np.sum(decayed, axis=1, dtype=np.int64)
+        complexs = complexs - decayed
+        monomers[self.monomer_indexs_damaged, self._col_c] += (
+            self.full_complex_monomer_composition @ decayed_by_species
+        )
+        rnas[:, self._col_c] += self.full_complex_rna_composition @ decayed_by_species
+        substrates = substrates + (self.full_complex_decay_reactions @ decayed_by_species)
+        return complexs, monomers, rnas, substrates
+
     def evolveState_DegradeAbortedPolypeptides(
         self,
         timestep: float,
@@ -655,7 +896,6 @@ class ProteinDecayLightProcess(Process):
             )
             - 1,
         )
-        np.arange(1, aborted.shape[0] + 1, dtype=np.int64)
 
         if np.any(cleavages):
             if enzymes.size <= self.enzyme_index_ftsh_protease:
@@ -724,6 +964,106 @@ class ProteinDecayLightProcess(Process):
         aborted = aborted[num_reactions:, :]
         return substrates, aborted
 
+    def evolveState_DegradeMonomers(
+        self,
+        timestep: float,
+        monomers: np.ndarray,
+        substrates: np.ndarray,
+        enzymes: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        dt = float(timestep)
+        if dt <= 0.0 or not np.any(monomers):
+            return monomers, substrates
+
+        decay_rates_capped = np.minimum(_MAX_DECAY_RATE_PER_S, self.monomer_decay_rates)
+        decaying_rates = monomers.astype(np.float64) * decay_rates_capped[:, np.newaxis] * dt
+        finite_mask = self.monomer_decay_rates < _MAX_DECAY_RATE_PER_S
+        for col in range(self._state_compartment_count):
+            if col not in self._cytosol_col_set:
+                decaying_rates[finite_mask, col] = 0.0
+
+        decaying = np.minimum(monomers, self._stochastic_round(decaying_rates)).astype(np.int64)
+        decaying_rates[decaying == 0] = 0.0
+        if not np.any(decaying):
+            return monomers, substrates
+
+        if (
+            enzymes.size <= self.enzyme_index_lon_protease
+            or self.enzyme_index_peptidases.size == 0
+            or int(np.max(self.enzyme_index_peptidases)) >= int(enzymes.size)
+        ):
+            return monomers, substrates
+
+        protease = (
+            float(enzymes[self.enzyme_index_lon_protease]) * dt * self.lon_protease_specific_rate
+        )
+        peptidase = int(
+            self._stochastic_round(
+                float(np.min(enzymes[self.enzyme_index_peptidases])) * dt
+            ).item()
+        )
+        if peptidase < 1:
+            return monomers, substrates
+
+        i_energy = self.substrate_indexs_abort_energy
+        energy_cost_sign = np.asarray([1, -1, -1, 1, -1], dtype=np.int64)
+        flat_rates = decaying_rates.reshape(-1, order="F")
+        flat_decaying = decaying.reshape(-1, order="F")
+        flat_decayed = np.zeros_like(flat_decaying, dtype=np.int64)
+        n_rows = int(monomers.shape[0])
+        work_sub = substrates.copy()
+
+        while np.any(flat_decaying > 0):
+            pick = self._randsample_one(flat_rates)
+            if pick is None:
+                pick = self._randsample_one(flat_decaying.astype(np.float64))
+                if pick is None:
+                    break
+            i_protein = pick % n_rows
+
+            lon_cleavages = int(self.monomer_lon_cleavages[i_protein])
+            lon_energy = int(round(self.lon_protease_energy_cost * lon_cleavages))
+            substrate_cost = -self.monomer_decay_reactions[:, i_protein].copy()
+            substrate_cost[i_energy] += energy_cost_sign * lon_energy
+
+            if lon_cleavages <= 0:
+                protease_gate = 1
+            else:
+                protease_gate = int(self._stochastic_round(protease / float(lon_cleavages)).item())
+
+            if (
+                np.any(work_sub < np.maximum(0, substrate_cost))
+                or protease_gate < 1
+                or peptidase < 1
+            ):
+                break
+
+            flat_decaying[pick] -= 1
+            flat_decayed[pick] += 1
+            if flat_decaying[pick] <= 0:
+                flat_rates[pick] = 0.0
+            else:
+                flat_rates[pick] = max(
+                    0.0,
+                    float(flat_rates[pick]) - float(decay_rates_capped[i_protein]) * dt,
+                )
+
+            work_sub = work_sub - substrate_cost
+            if lon_cleavages > 0:
+                protease = max(0.0, protease - float(lon_cleavages))
+
+        decayed = flat_decayed.reshape(monomers.shape, order="F")
+        if not np.any(decayed):
+            return monomers, substrates
+
+        decayed_by_species = np.sum(decayed, axis=1, dtype=np.int64)
+        monomers = monomers - decayed
+        substrates = substrates + (self.monomer_decay_reactions @ decayed_by_species)
+        total_lon_cleavages = int(self.monomer_lon_cleavages @ decayed_by_species)
+        total_lon_energy = int(round(self.lon_protease_energy_cost * total_lon_cleavages))
+        substrates[i_energy] -= energy_cost_sign * total_lon_energy
+        return monomers, substrates
+
     def _complex_rates_per_s(self) -> np.ndarray:
         rates = np.full(len(self.complex_wids), self._default_rate_per_s, dtype=np.float64)
         for idx, wid in enumerate(self.complex_wids):
@@ -732,16 +1072,23 @@ class ProteinDecayLightProcess(Process):
                 rates[idx] = _LN2 / half_life_s
         return rates
 
-    def _latent_substrate_vector(self, states: dict[str, Any]) -> np.ndarray:
-        substrates_store = states.get("substrates", {})
-        if not isinstance(substrates_store, dict):
-            return np.zeros(len(self.substrate_wids), dtype=np.float64)
-        return np.asarray(
-            [float(substrates_store.get(wid, 0.0)) for wid in self.substrate_wids],
+    def _allocated_substrate_vector(self, states: dict[str, Any]) -> np.ndarray:
+        """Read this process's allocator grant strictly (never global states['substrates'])."""
+        alloc_root = states.get("substrates_allocated", {})
+        if not isinstance(alloc_root, dict):
+            return np.zeros(len(self.substrate_wids), dtype=np.int64)
+        alloc_store = alloc_root.get(self.name)
+        if not isinstance(alloc_store, dict):
+            alloc_store = alloc_root.get("protein_decay_light")
+        if not isinstance(alloc_store, dict):
+            return np.zeros(len(self.substrate_wids), dtype=np.int64)
+        raw = np.asarray(
+            [float(alloc_store.get(wid, 0.0)) for wid in self.substrate_wids],
             dtype=np.float64,
         )
+        return np.floor(np.clip(raw, a_min=0.0, a_max=None)).astype(np.int64)
 
-    def _latent_enzyme_vector(self, states: dict[str, Any]) -> np.ndarray:
+    def _enzyme_vector(self, states: dict[str, Any]) -> np.ndarray:
         enzyme_store = states.get("enzymes", {})
         if isinstance(enzyme_store, dict) and enzyme_store:
             return np.asarray(
@@ -750,124 +1097,129 @@ class ProteinDecayLightProcess(Process):
             )
         return np.zeros(len(self.enzyme_wids), dtype=np.float64)
 
-    def _latent_monomer_substrate_delta(
-        self, timestep: float, states: dict[str, Any]
+    def calc_resource_requirements_current(
+        self,
+        states: dict[str, Any],
+        timestep: float = 1.0,
     ) -> np.ndarray:
-        # Keep unit tests for the light process stable: activate only in replay
-        # contexts that expose the monomer surface.
-        if not self._latent_enabled or "monomers" not in states:
-            return np.zeros(len(self.substrate_wids), dtype=np.int64)
+        """Exact MATLAB ProteinDecay.calcResourceRequirements_Current (ProteinDecay.m:487-529)."""
+        dt = max(0.0, float(timestep))
+        result = np.zeros(len(self.substrate_wids), dtype=np.float64)
 
-        substrates = self._latent_substrate_vector(states)
-        enzymes = self._latent_enzyme_vector(states)
-        if enzymes.shape[0] <= self.enzyme_index_lon_protease:
-            return np.zeros(len(self.substrate_wids), dtype=np.int64)
-
-        monomers = self._latent_monomers
-        decaying_rates = (
-            monomers.astype(np.float64)
-            * self._latent_monomer_decay_rates[:, np.newaxis]
-            * float(timestep)
+        monomers = self._read_state_matrix(
+            states,
+            "monomers",
+            len(self.monomer_state_wids),
+            self.monomer_form_indices,
+            self._monomer_base_pos,
         )
-        finite_decay = self._latent_monomer_decay_rates < 1e6
-        for col in range(decaying_rates.shape[1]):
-            if col in {self._latent_cytosol_col, self._latent_terminal_cytosol_col}:
-                continue
-            decaying_rates[finite_decay, col] = 0.0
-
-        decaying = np.minimum(
-            monomers,
-            self._latent_rng.stochastic_round(decaying_rates),
-        ).astype(np.int64)
-        decaying_rates[decaying == 0] = 0.0
-        if not np.any(decaying):
-            return np.zeros(len(self.substrate_wids), dtype=np.int64)
-
-        decayed = np.zeros_like(decaying, dtype=np.int64)
-        i_energy = np.asarray(
-            [
-                self.substrate_index_atp,
-                self.substrate_index_adp,
-                self.substrate_index_phosphate,
-                self.substrate_index_water,
-                self.substrate_index_hydrogen,
-            ],
-            dtype=np.int64,
+        complexs = self._read_state_matrix(
+            states,
+            "complexs",
+            len(self.complex_state_wids),
+            self.complex_form_indices,
+            self._complex_base_pos,
         )
+        enzymes = np.clip(self._enzyme_vector(states), a_min=0.0, a_max=None)
+        aborted = self._read_aborted_polypeptides(states)
 
-        protease = (
-            float(enzymes[self.enzyme_index_lon_protease])
-            * float(timestep)
-            * self.lon_protease_specific_rate
+        mnmers = (monomers[:, self._col_c] + monomers[:, self._col_tc]).astype(np.float64)
+        cmplxs = (complexs[:, self._col_c] + complexs[:, self._col_tc]).astype(np.float64)
+
+        # 1. Refolding (ClpB-gated, c + tc misfolded proteins only)
+        clpb_present = (
+            enzymes.size > self.enzyme_index_clpb_protease
+            and float(enzymes[self.enzyme_index_clpb_protease]) > 0.0
         )
-        peptidase = int(
-            self._latent_rng.stochastic_round(
-                float(np.min(enzymes[self.enzyme_index_peptidases])) * float(timestep)
-            ).item()
-        )
+        if clpb_present:
+            n_refolding = float(
+                np.sum(mnmers[self.monomer_indexs_misfolded])
+                + np.sum(cmplxs[self.complex_indexs_misfolded])
+            )
+            if n_refolding > 0.0:
+                result[self.substrate_index_atp] += n_refolding
+                result[self.substrate_index_water] += n_refolding
 
-        work_substrates = substrates.copy()
-        flat_rates = decaying_rates.reshape(-1, order="F")
-        flat_decaying = decaying.reshape(-1, order="F")
-        flat_decayed = decayed.reshape(-1, order="F")
-        n_rows = monomers.shape[0]
+        # 2. Complex degradation (full 1206-form matrix; max(0, -stoich), never abs())
+        if dt > 0.0:
+            if np.any(cmplxs):
+                cplx_prob = np.where(
+                    np.isinf(self.complex_decay_rates),
+                    1.0,
+                    np.minimum(1.0, self.complex_decay_rates * dt),
+                )
+                cmplx_decays = cmplxs * cplx_prob
+                result += np.maximum(0, -self.full_complex_decay_reactions) @ cmplx_decays
+            else:
+                complex_store = states.get("complex", {})
+                raw_counts = (
+                    complex_store.get("counts", {}) if isinstance(complex_store, dict) else {}
+                )
+                if isinstance(raw_counts, dict) and raw_counts:
+                    legacy_counts = np.asarray(
+                        [max(0.0, float(raw_counts.get(wid, 0.0))) for wid in self.complex_wids],
+                        dtype=np.float64,
+                    )
+                    if np.any(legacy_counts):
+                        legacy_decays = legacy_counts * np.minimum(
+                            1.0, self._complex_rates_per_s() * dt
+                        )
+                        result += np.maximum(0, -self.complex_decay_reactions) @ legacy_decays
 
-        while np.any(flat_decaying > 0):
-            idx = self._latent_rng.randsample_one(flat_rates)
-            if idx is None:
-                break
-            i_protein = idx % n_rows
+        # 3. Monomer degradation (hydrolysis H2O + peptidase-gated Lon ATP/H2O)
+        if dt > 0.0 and np.any(mnmers):
+            mono_prob = np.where(
+                np.isinf(self.monomer_decay_rates),
+                1.0,
+                np.minimum(1.0, self.monomer_decay_rates * dt),
+            )
+            mnmer_decays = mnmers * mono_prob
+            result += np.maximum(0, -self.monomer_decay_reactions) @ mnmer_decays
+            has_all_peptidases = (
+                self.enzyme_index_peptidases.size > 0
+                and int(np.max(self.enzyme_index_peptidases)) < int(enzymes.size)
+                and bool(np.all(enzymes[self.enzyme_index_peptidases] > 0.0))
+            )
+            if has_all_peptidases and enzymes.size > self.enzyme_index_lon_protease:
+                lon_cap = (
+                    float(enzymes[self.enzyme_index_lon_protease])
+                    * self.lon_protease_specific_rate
+                    * dt
+                )
+                lon_cleavages = float(mnmer_decays @ self.monomer_lon_cleavages)
+                lon_energy = self.lon_protease_energy_cost * min(lon_cap, lon_cleavages)
+                result[self.substrate_index_atp] += lon_energy
+                result[self.substrate_index_water] += lon_energy
 
-            substrate_cost = -self._latent_monomer_decay_reactions[:, i_protein].astype(np.float64)
-            lon_cleavages = float(self._latent_monomer_lon_cleavages[i_protein])
-            lon_energy = self.lon_protease_energy_cost * lon_cleavages
-            substrate_cost[i_energy] = (
-                substrate_cost[i_energy]
-                + np.asarray([1.0, -1.0, -1.0, 1.0, -1.0], dtype=np.float64) * lon_energy
+        # 4. Stalled / aborted polypeptide degradation
+        if dt > 0.0 and aborted.shape[0] > 0:
+            aborted_lengths = np.sum(aborted[:, 1:3], axis=1, dtype=np.int64)
+            ftsh_cleavages = float(
+                np.sum(
+                    np.maximum(
+                        0.0,
+                        np.ceil(
+                            aborted_lengths.astype(np.float64) / self.ftsH_protease_fragment_length
+                        )
+                        - 1.0,
+                    )
+                )
+            )
+            ftsh_enz = (
+                float(enzymes[self.enzyme_index_ftsh_protease])
+                if enzymes.size > self.enzyme_index_ftsh_protease
+                else 0.0
+            )
+            ftsh_cap = float(math.ceil(ftsh_enz * self.ftsH_protease_specific_rate * dt))
+            ftsh_energy = float(
+                math.ceil(self.ftsH_protease_energy_cost * min(ftsh_cap, ftsh_cleavages))
+            )
+            result[self.substrate_index_atp] += ftsh_energy
+            result[self.substrate_index_water] += ftsh_energy + float(
+                np.sum(np.maximum(0, aborted_lengths - 1))
             )
 
-            if lon_cleavages <= 0.0:
-                protease_gate = 1
-            else:
-                protease_gate = int(
-                    self._latent_rng.stochastic_round(protease / lon_cleavages).item()
-                )
-            if (
-                np.any(work_substrates[i_energy] < np.maximum(0.0, substrate_cost[i_energy]))
-                or protease_gate < 1
-                or peptidase < 1
-            ):
-                break
-
-            flat_decaying[idx] -= 1
-            flat_decayed[idx] += 1
-            if flat_decaying[idx] <= 0:
-                flat_rates[idx] = 0.0
-            else:
-                flat_rates[idx] = max(
-                    0.0,
-                    float(flat_rates[idx]) - self._latent_monomer_decay_rates[i_protein] * float(timestep),
-                )
-
-            work_substrates -= substrate_cost
-            if lon_cleavages > 0.0:
-                protease = max(0.0, protease - lon_cleavages)
-
-        decayed = flat_decayed.reshape(decayed.shape, order="F")
-        if not np.any(decayed):
-            return np.zeros(len(self.substrate_wids), dtype=np.int64)
-
-        self._latent_monomers = self._latent_monomers - decayed
-        decayed_by_species = np.sum(decayed, axis=1, dtype=np.int64)
-        delta = (self._latent_monomer_decay_reactions @ decayed_by_species).astype(np.float64)
-        total_lon_energy = self.lon_protease_energy_cost * float(
-            self._latent_monomer_lon_cleavages @ decayed_by_species
-        )
-        delta[i_energy] = (
-            delta[i_energy]
-            + np.asarray([-1.0, 1.0, 1.0, -1.0, 1.0], dtype=np.float64) * total_lon_energy
-        )
-        return np.rint(delta).astype(np.int64)
+        return result
 
     def _hint_dict(self, states: dict[str, Any], key: str) -> dict[str, float] | None:
         hint_raw = states.get("trace_hint", {})
@@ -919,7 +1271,11 @@ class ProteinDecayLightProcess(Process):
             return None
 
         update: dict[str, Any] = {
-            "requests": {"karr_protein_decay_light": {"ATP": 0.0, "H2O": 0.0}}
+            "requests": {
+                "karr_protein_decay_light": {
+                    wid: 0.0 for wid in self.allocation_substrate_wids
+                }
+            }
         }
 
         if subs_hint is not None:
@@ -958,35 +1314,59 @@ class ProteinDecayLightProcess(Process):
         if replay is not None:
             return replay
 
-        monomers_before = self._read_state_matrix(states, "monomers", self.monomer_state_wids)
-        complexs_before = self._read_state_matrix(states, "complexs", self.complex_state_wids)
-        substrates_before = np.floor(
-            np.clip(self._latent_substrate_vector(states), a_min=0.0, a_max=None)
-        ).astype(np.int64)
-        enzymes = np.floor(np.clip(self._latent_enzyme_vector(states), a_min=0.0, a_max=None)).astype(
+        monomers_before = self._read_state_matrix(
+            states,
+            "monomers",
+            len(self.monomer_state_wids),
+            self.monomer_form_indices,
+            self._monomer_base_pos,
+        )
+        complexs_before = self._read_state_matrix(
+            states,
+            "complexs",
+            len(self.complex_state_wids),
+            self.complex_form_indices,
+            self._complex_base_pos,
+        )
+        rnas_before = self._read_rna_matrix(states)
+        allocated_before = self._allocated_substrate_vector(states)
+        enzymes = np.floor(np.clip(self._enzyme_vector(states), a_min=0.0, a_max=None)).astype(
             np.int64
         )
         aborted_before = self._read_aborted_polypeptides(states)
 
         monomers_after = monomers_before.copy()
         complexs_after = complexs_before.copy()
-        substrates_after = substrates_before.copy()
+        rnas_after = rnas_before.copy()
+        work_substrates = allocated_before.copy()
         aborted_after = aborted_before.copy()
 
+        # Exact MATLAB 5-stage ProteinDecay.evolveState order (ProteinDecay.m:532-538):
+        # 1. Misfold -> 2. Refold -> 3. DegradeComplexes -> 4. DegradeAborted -> 5. DegradeMonomers
         monomers_after, complexs_after = self.evolveState_MisfoldProteins(
             timestep, monomers_after, complexs_after
         )
-        monomers_after, complexs_after, substrates_after = self.evolveState_RefoldProteins(
-            monomers_after, complexs_after, substrates_after, enzymes
+        monomers_after, complexs_after, work_substrates = self.evolveState_RefoldProteins(
+            monomers_after, complexs_after, work_substrates, enzymes
         )
-        substrates_after, aborted_after = self.evolveState_DegradeAbortedPolypeptides(
-            timestep, substrates_after, enzymes, aborted_after
+        complexs_after, monomers_after, rnas_after, work_substrates = (
+            self.evolveState_DegradeComplexes(
+                timestep, complexs_after, monomers_after, rnas_after, work_substrates
+            )
+        )
+        work_substrates, aborted_after = self.evolveState_DegradeAbortedPolypeptides(
+            timestep, work_substrates, enzymes, aborted_after
+        )
+        monomers_after, work_substrates = self.evolveState_DegradeMonomers(
+            timestep, monomers_after, work_substrates, enzymes
         )
 
         monomers_state_delta = monomers_after - monomers_before
         complexs_state_delta = complexs_after - complexs_before
-        refold_abort_sub_deltas = substrates_after - substrates_before
+        rnas_state_delta = rnas_after - rnas_before
+        full_sub_deltas = work_substrates - allocated_before
 
+        # Legacy flat complex.counts surface (used by legacy chassis/unit tests & PD-C9).
         complex_store = states.get("complex", {})
         if isinstance(complex_store, dict):
             raw_complex_counts = complex_store.get("counts", {})
@@ -1003,20 +1383,37 @@ class ProteinDecayLightProcess(Process):
             dtype=np.int64,
         )
 
-        rates = self._complex_rates_per_s()
-        expected = rates * complex_counts.astype(np.float64) * float(timestep)
-        n_decay = self._rng.poisson(expected).astype(np.int64)
-        n_decay = np.minimum(n_decay, complex_counts)
+        consume_atp_h2o = bool(self.parameters["consume_atp_h2o"])
+        legacy_sub_deltas = np.zeros(len(self.substrate_wids), dtype=np.int64)
+        n_decay = np.zeros(len(self.complex_wids), dtype=np.int64)
+        if np.any(complex_counts > 0):
+            rates = self._complex_rates_per_s()
+            expected = rates * complex_counts.astype(np.float64) * float(timestep)
+            sampled_decay = np.minimum(self._rng.poisson(expected).astype(np.int64), complex_counts)
+            for i in np.flatnonzero(sampled_decay > 0).tolist():
+                stoich = self.complex_decay_reactions[:, i]
+                req = np.maximum(0, -stoich)
+                if consume_atp_h2o and bool(self._legacy_complex_is_modified[i]) and np.any(req > 0):
+                    count = 0
+                    for _ in range(int(sampled_decay[i])):
+                        if np.any(work_substrates < req):
+                            break
+                        work_substrates = work_substrates + stoich
+                        legacy_sub_deltas = legacy_sub_deltas + stoich
+                        count += 1
+                    n_decay[i] = count
+                else:
+                    n_decay[i] = int(sampled_decay[i])
+                    if consume_atp_h2o:
+                        delta_i = stoich * int(n_decay[i])
+                        work_substrates = work_substrates + delta_i
+                        legacy_sub_deltas = legacy_sub_deltas + delta_i
 
-        sub_deltas = self.complex_decay_reactions @ n_decay
-        latent_sub_deltas = self._latent_monomer_substrate_delta(timestep, states)
-        total_sub_deltas = (
-            np.asarray(sub_deltas, dtype=np.int64)
-            + np.asarray(latent_sub_deltas, dtype=np.int64)
-            + np.asarray(refold_abort_sub_deltas, dtype=np.int64)
-        )
+        total_sub_deltas = full_sub_deltas + legacy_sub_deltas
         monomer_deltas = self.protein_complex_monomer_composition @ n_decay
-        rna_deltas = self.protein_complex_rna_composition @ n_decay
+        rna_deltas = (self.protein_complex_rna_composition @ n_decay) + rnas_state_delta[
+            :, self._col_c
+        ]
 
         complex_update = {
             wid: float(-n_decay[i]) for i, wid in enumerate(self.complex_wids) if n_decay[i] > 0
@@ -1029,40 +1426,32 @@ class ProteinDecayLightProcess(Process):
         rna_update = {
             wid: float(rna_deltas[i]) for i, wid in enumerate(self.rna_wids) if rna_deltas[i] != 0
         }
-        monomers_state_update = self._matrix_delta_update(monomers_state_delta, self.monomer_state_wids)
-        complexs_state_update = self._matrix_delta_update(complexs_state_delta, self.complex_state_wids)
+        monomers_state_update = self._matrix_delta_update(
+            monomers_state_delta, self._monomer_row_to_form_wid
+        )
+        complexs_state_update = self._matrix_delta_update(
+            complexs_state_delta, self._complex_row_to_form_wid
+        )
+        rnas_state_update = self._rna_delta_update(rnas_state_delta)
         polypeptide_update = not np.array_equal(aborted_after, aborted_before)
 
-        consume_atp_h2o = bool(self.parameters["consume_atp_h2o"])
         if consume_atp_h2o:
-            atp_need = float(max(0.0, -float(total_sub_deltas[self.substrate_index_atp])))
-            h2o_need = float(max(0.0, -float(total_sub_deltas[self.substrate_index_water])))
-            if atp_need > 0.0 or h2o_need > 0.0:
-                substrate_update = {
-                    wid: float(total_sub_deltas[i])
-                    for i, wid in enumerate(self.substrate_wids)
-                    if total_sub_deltas[i] != 0
-                }
-            else:
-                # Fixture extraction currently yields all-zero ATP/H2O rows for
-                # filtered complexes. Avoid negative direct substrate writes when
-                # allocator demand is zero for this tick.
-                substrate_update = {
-                    wid: float(total_sub_deltas[i])
-                    for i, wid in enumerate(self.substrate_wids)
-                    if total_sub_deltas[i] > 0
-                }
+            substrate_update = {
+                wid: float(total_sub_deltas[i])
+                for i, wid in enumerate(self.substrate_wids)
+                if total_sub_deltas[i] != 0
+            }
+            req_map = {
+                wid: float(max(0.0, -float(total_sub_deltas[idx])))
+                for wid, idx in self.allocation_substrate_indices
+            }
         else:
             substrate_update = {}
-            atp_need = 0.0
-            h2o_need = 0.0
+            req_map = {wid: 0.0 for wid in self.allocation_substrate_wids}
 
         update: dict[str, Any] = {
             "requests": {
-                "karr_protein_decay_light": {
-                    "ATP": atp_need,
-                    "H2O": h2o_need,
-                }
+                "karr_protein_decay_light": req_map,
             }
         }
         if complex_update:
@@ -1077,6 +1466,8 @@ class ProteinDecayLightProcess(Process):
             update["monomers"] = monomers_state_update
         if complexs_state_update:
             update["complexs"] = complexs_state_update
+        if rnas_state_update:
+            update["RNAs"] = rnas_state_update
         if polypeptide_update:
             update["polypeptide"] = {
                 "abortedPolypeptides": aborted_after.astype(np.int64).tolist()
