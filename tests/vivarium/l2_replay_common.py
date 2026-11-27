@@ -1332,10 +1332,32 @@ def apply_count_update(state: dict[str, Any], update: dict[str, Any]) -> None:
                 except Exception:
                     prev_f = 0.0
                 target[key] = float(prev_f + float(value))
+            elif isinstance(value, (list, tuple, np.ndarray)):
+                delta_arr = np.asarray(value, dtype=np.float64).reshape(-1)
+                prev = target.get(key)
+                if isinstance(prev, (list, tuple, np.ndarray)):
+                    prev_arr = np.asarray(prev, dtype=np.float64).reshape(-1)
+                    if prev_arr.shape == delta_arr.shape:
+                        target[key] = [
+                            float(a) + float(b)
+                            for a, b in zip(prev_arr.tolist(), delta_arr.tolist(), strict=True)
+                        ]
+                        continue
+                target[key] = [float(x) for x in delta_arr.tolist()]
             else:
                 target[key] = value
 
-    for key in ("substrates", "protein", "rna", "complex", "boundEnzymes", "enzymes"):
+    for key in (
+        "substrates",
+        "protein",
+        "rna",
+        "complex",
+        "boundEnzymes",
+        "enzymes",
+        "monomers",
+        "complexs",
+        "RNAs",
+    ):
         node = update.get(key)
         if isinstance(node, dict):
             target = state.get(key)

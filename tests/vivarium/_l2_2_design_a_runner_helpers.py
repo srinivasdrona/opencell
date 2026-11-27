@@ -1085,7 +1085,21 @@ def _format_ensemble_channels(
         before_complexs_raw = before_channel("complexs", "before_complexs")
         after_monomers_raw = after_channel("monomers", "after_monomers")
         after_complexs_raw = after_channel("complexs", "after_complexs")
-        return {
+        before_monomers_cube = (
+            before_monomers_raw.reshape(
+                before_monomers_raw.shape[0], before_monomers_raw.shape[1], 6, 4820
+            )
+            if before_monomers_raw.ndim == 3 and before_monomers_raw.shape[-1] == 6 * 4820
+            else before_monomers_raw
+        )
+        before_complexs_cube = (
+            before_complexs_raw.reshape(
+                before_complexs_raw.shape[0], before_complexs_raw.shape[1], 6, 1206
+            )
+            if before_complexs_raw.ndim == 3 and before_complexs_raw.shape[-1] == 6 * 1206
+            else before_complexs_raw
+        )
+        out: dict[str, Any] = {
             "process": process_name,
             "oracle_path": oracle_path,
             "canonical_seed_count": canonical_seed_count,
@@ -1100,6 +1114,8 @@ def _format_ensemble_channels(
                 [_project_protein_decay_complex_cube(seed_matrix) for seed_matrix in before_complexs_raw],
                 dtype=np.float64,
             ),
+            "before_monomers_raw": np.asarray(before_monomers_cube, dtype=np.float64),
+            "before_complexs_raw": np.asarray(before_complexs_cube, dtype=np.float64),
             "after_substrates": after_channel("substrates", "after_substrates"),
             "after_monomers": np.asarray(
                 [_project_protein_decay_monomer_cube(seed_matrix) for seed_matrix in after_monomers_raw],
@@ -1112,6 +1128,21 @@ def _format_ensemble_channels(
             "ensemble_missing_before_channels": tuple(missing_before),
             "ensemble_missing_after_channels": tuple(missing_after),
         }
+        if "RNAs" in before_channels:
+            before_rnas_raw = np.asarray(before_channels["RNAs"], dtype=np.float64)
+            before_rnas_cube = (
+                before_rnas_raw.reshape(
+                    before_rnas_raw.shape[0], before_rnas_raw.shape[1], 6, 7
+                )
+                if before_rnas_raw.ndim == 3 and before_rnas_raw.shape[-1] == 6 * 7
+                else before_rnas_raw
+            )
+            out["before_rnas_raw"] = np.asarray(before_rnas_cube, dtype=np.float64)
+        if "boundEnzymes" in before_channels:
+            out["before_bound_enzymes"] = np.asarray(
+                before_channels["boundEnzymes"], dtype=np.float64
+            )
+        return out
 
     if process_name == "MacromolecularComplexation":
         before_substrates_raw = before_channel("substrates", "before_substrates")
@@ -2607,6 +2638,59 @@ def _run_protein_translocation_tick(seed: int, tick: int, state: dict[str, Any])
     }
 
 
+def _coerce_protein_decay_matrix(
+    raw: Any,
+    n_rows: int,
+    n_comps: int,
+) -> np.ndarray:
+    """Convert raw Karr HDF5 `(n_comps, n_rows)`, `(n_rows, n_comps)`, or flat vector
+    into `(n_rows, n_comps)` float64 matrix."""
+    arr = np.asarray(raw, dtype=np.float64)
+    if arr.shape == (n_rows, n_comps):
+        return arr.copy()
+    if arr.shape == (n_comps, n_rows):
+        return arr.T.copy()
+    if arr.size == n_rows * n_comps:
+        return arr.reshape(n_comps, n_rows).T.copy()
+    raise ValueError(
+        f"Unexpected ProteinDecay raw state shape {arr.shape}; expected "
+        f"({n_comps}, {n_rows}) or ({n_rows}, {n_comps})"
+    )
+
+
+def _overlay_protein_decay_form_matrix(
+    store: dict[str, dict[str, list[float]]],
+    matrix: np.ndarray,
+    row_lookup: tuple[tuple[str, str], ...],
+) -> None:
+    """Populate nonzero rows of a `(n_rows, n_comps)` matrix into `{form_name: {wid: [6]}}`."""
+    nz_rows = np.flatnonzero(np.any(matrix != 0.0, axis=1))
+    for row_idx in nz_rows.tolist():
+        form_name, wid = row_lookup[row_idx]
+        if form_name and wid:
+            store[form_name][wid] = [float(x) for x in matrix[row_idx, :].tolist()]
+
+
+def _extract_protein_decay_form_matrix(
+    store: dict[str, dict[str, Any]],
+    n_rows: int,
+    n_comps: int,
+    form_indices: dict[str, np.ndarray],
+    base_wids: list[str],
+) -> np.ndarray:
+    """Read `{form_name: {wid: [6]}}` back into a `(n_rows, n_comps)` float64 matrix."""
+    out = np.zeros((n_rows, n_comps), dtype=np.float64)
+    for form_name, rows in form_indices.items():
+        form_store = store.get(form_name, {})
+        if not isinstance(form_store, dict):
+            continue
+        for pos, row_idx in enumerate(rows.tolist()):
+            vec = form_store.get(base_wids[pos])
+            if vec is not None:
+                out[int(row_idx), :] = vec
+    return out
+
+
 def _run_protein_decay_tick(seed: int, tick: int, state: dict[str, Any]) -> dict[str, Any]:
     """Run one OpenCell ProteinDecay tick from a prepared state snapshot."""
     process = _protein_decay_process(_sample_seed(seed, tick))
@@ -2615,7 +2699,10 @@ def _run_protein_decay_tick(seed: int, tick: int, state: dict[str, Any]) -> dict
     enzyme_wids = list(state["enzyme_wids"])
     monomer_wids = list(state["monomer_wids"])
     complex_wids = list(state["complex_wids"])
-    bound_enzymes_before = np.zeros(len(enzyme_wids), dtype=np.float64)
+    bound_enzymes_before = np.asarray(
+        state.get("oracle_before_bound_enzymes", np.zeros(len(enzyme_wids), dtype=np.float64)),
+        dtype=np.float64,
+    )
 
     overlay_observable_into_state(
         process=process,
@@ -2631,20 +2718,57 @@ def _run_protein_decay_tick(seed: int, tick: int, state: dict[str, Any]) -> dict
         vector=np.asarray(state["oracle_before_enzymes"], dtype=np.float64),
         wids=enzyme_wids,
     )
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="monomers",
-        vector=np.asarray(state["oracle_before_monomers"], dtype=np.float64),
-        wids=monomer_wids,
-    )
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="complexs",
-        vector=np.asarray(state["oracle_before_complexs"], dtype=np.float64),
-        wids=complex_wids,
-    )
+    if "oracle_before_bound_enzymes" in state:
+        overlay_observable_into_state(
+            process=process,
+            state=runtime_state,
+            observable="boundEnzymes",
+            vector=bound_enzymes_before,
+            wids=enzyme_wids,
+        )
+
+    raw_monomers = state.get("oracle_before_monomers_raw")
+    raw_complexs = state.get("oracle_before_complexs_raw")
+    raw_rnas = state.get("oracle_before_rnas_raw")
+    use_full_state = raw_monomers is not None and raw_complexs is not None
+
+    if use_full_state:
+        n_comps = int(process._state_compartment_count)
+        mono_mat = _coerce_protein_decay_matrix(
+            raw_monomers, len(process.monomer_state_wids), n_comps
+        )
+        cplx_mat = _coerce_protein_decay_matrix(
+            raw_complexs, len(process.complex_state_wids), n_comps
+        )
+        _overlay_protein_decay_form_matrix(
+            runtime_state["monomers"], mono_mat, process._monomer_row_to_form_wid
+        )
+        _overlay_protein_decay_form_matrix(
+            runtime_state["complexs"], cplx_mat, process._complex_row_to_form_wid
+        )
+        if raw_rnas is not None:
+            rna_mat = _coerce_protein_decay_matrix(raw_rnas, len(process.rna_wids), n_comps)
+            nz_rnas = np.flatnonzero(np.any(rna_mat != 0.0, axis=1))
+            for row_idx in nz_rnas.tolist():
+                runtime_state["RNAs"][process.rna_wids[row_idx]] = [
+                    float(x) for x in rna_mat[row_idx, :].tolist()
+                ]
+    else:
+        overlay_observable_into_state(
+            process=process,
+            state=runtime_state,
+            observable="monomers",
+            vector=np.asarray(state["oracle_before_monomers"], dtype=np.float64),
+            wids=monomer_wids,
+        )
+        overlay_observable_into_state(
+            process=process,
+            state=runtime_state,
+            observable="complexs",
+            vector=np.asarray(state["oracle_before_complexs"], dtype=np.float64),
+            wids=complex_wids,
+        )
+
     # Do not feed ProteinDecay's measured channels back through trace_hint:
     # ProteinDecayLightProcess.next_update has a trace-hint replay path for
     # substrates/monomers/complexs, so doing so launders the oracle directly
@@ -2653,6 +2777,49 @@ def _run_protein_decay_tick(seed: int, tick: int, state: dict[str, Any]) -> dict
     with forbid_sut_oracle_file_io():
         update = process.next_update(1.0, runtime_state)
     apply_count_update(runtime_state, update)
+
+    if use_full_state:
+        n_comps = int(process._state_compartment_count)
+        mono_after_mat = _extract_protein_decay_form_matrix(
+            runtime_state["monomers"],
+            len(process.monomer_state_wids),
+            n_comps,
+            process.monomer_form_indices,
+            process.monomer_base_wids,
+        )
+        cplx_after_mat = _extract_protein_decay_form_matrix(
+            runtime_state["complexs"],
+            len(process.complex_state_wids),
+            n_comps,
+            process.complex_form_indices,
+            process.complex_base_wids,
+        )
+        monomers_out = project_trace_matrix_to_482(mono_after_mat.T)
+        complexs_out = _project_protein_decay_complex_cube(
+            cplx_after_mat.T[np.newaxis, :, :]
+        )[0]
+    else:
+        monomers_out = np.asarray(
+            project_observable_from_state(
+                process=process,
+                state=runtime_state,
+                observable="monomers",
+                wids=monomer_wids,
+                bound_enzymes_before=bound_enzymes_before,
+            ),
+            dtype=np.float64,
+        )
+        complexs_out = np.asarray(
+            project_observable_from_state(
+                process=process,
+                state=runtime_state,
+                observable="complexs",
+                wids=complex_wids,
+                bound_enzymes_before=bound_enzymes_before,
+            ),
+            dtype=np.float64,
+        )
+
     return {
         "substrates": np.asarray(
             project_observable_from_state(
@@ -2664,26 +2831,8 @@ def _run_protein_decay_tick(seed: int, tick: int, state: dict[str, Any]) -> dict
             ),
             dtype=np.float64,
         ),
-        "monomers": np.asarray(
-            project_observable_from_state(
-                process=process,
-                state=runtime_state,
-                observable="monomers",
-                wids=monomer_wids,
-                bound_enzymes_before=bound_enzymes_before,
-            ),
-            dtype=np.float64,
-        ),
-        "complexs": np.asarray(
-            project_observable_from_state(
-                process=process,
-                state=runtime_state,
-                observable="complexs",
-                wids=complex_wids,
-                bound_enzymes_before=bound_enzymes_before,
-            ),
-            dtype=np.float64,
-        ),
+        "monomers": np.asarray(monomers_out, dtype=np.float64),
+        "complexs": np.asarray(complexs_out, dtype=np.float64),
         "sample_seed": _sample_seed(seed, tick),
     }
 
