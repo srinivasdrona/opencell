@@ -8,10 +8,10 @@ from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
-from vivarium.core.process import Process
+from vivarium.core.process import Process, Step
 
 from opencell.vivarium.karr_trna_aminoacylation import _parse_wid_array, _resolve_fixture_path
-from opencell.vivarium.protein_state import MIGRATED_WIDS, compartment_counts_schema
+from opencell.vivarium.protein_state import COMPARTMENTS, MIGRATED_WIDS, compartment_counts_schema
 
 _DEFAULT_FIXTURE_PATH = "data/karr_fixtures/per_process/ProteinProcessingI_flat.mat"
 _D2_COMPLEX_FIXTURE_PATH = "data/karr_fixtures/per_process/MacromolecularComplexation_flat.mat"
@@ -74,6 +74,16 @@ class KarrProteinProcessingIProcess(Process):
         self.substrate_wids = _parse_wid_array(fx["substrateWholeCellModelIDs"])
         self.enzyme_wids = _parse_wid_array(fx["enzymeWholeCellModelIDs"])
         self._fixture_enzyme_counts = np.asarray(fx["enzymes"][0, 0], dtype=np.float64).reshape(-1)
+        monomer_indices = np.asarray(
+            fx["enzymeMonomerLocalIndexs"][0, 0], dtype=np.int64
+        ).reshape(-1) - 1
+        monomer_compartments = np.asarray(
+            fx["enzymeMonomerCompartmentIndexs"][0, 0], dtype=np.int64
+        ).reshape(-1) - 1
+        self.enzyme_compartment_by_wid = {
+            self.enzyme_wids[i]: COMPARTMENTS[c]
+            for i, c in zip(monomer_indices, monomer_compartments, strict=True)
+        }
         self.unprocessed_monomer_wids = _parse_wid_array(fx["unprocessedMonomerWholeCellModelIDs"])
         self.processed_monomer_wids = _parse_wid_array(fx["processedMonomerWholeCellModelIDs"])
 
@@ -192,24 +202,15 @@ class KarrProteinProcessingIProcess(Process):
             },
         }
 
-    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
-        del timestep
-        dt = float(self.parameters["time_step"])
-
+    def _read_nascent_counts(self, states: dict[str, Any]) -> np.ndarray:
         protein_state = states.get("protein", {})
         unprocessed_state = protein_state.get("unprocessed_counts", {})
         if not isinstance(unprocessed_state, dict):
             unprocessed_state = {}
-        protein_counts = protein_state.get("counts", {})
-        if not isinstance(protein_counts, dict):
-            protein_counts = {}
         nascent_authority_state = protein_state.get("compartment_counts", {}).get("nascent", {})
-
-        # Design 9.3/M02: the 8 migrated terminal-organelle WIDs always read
-        # their nascent pool from the compartment authority (cytosol),
-        # independent of the legacy compat-mode decision below, which only
-        # concerns the remaining non-migrated WIDs.
-        unprocessed = np.asarray(
+        # ProteinProcessingI.m:153-165: nascent -> processed-I, cytosol.
+        # An empty explicit nonmigrated queue is not a mature-protein pool.
+        return np.asarray(
             [
                 float(nascent_authority_state.get(wid, {}).get("c", 0.0))
                 if wid in MIGRATED_WIDS
@@ -218,85 +219,104 @@ class KarrProteinProcessingIProcess(Process):
             ],
             dtype=np.float64,
         )
-        use_protein_counts_compat = False
-        if unprocessed.sum() <= 0.0 and protein_counts:
-            counts_unprocessed = np.asarray(
-                [
-                    float(nascent_authority_state.get(wid, {}).get("c", 0.0))
-                    if wid in MIGRATED_WIDS
-                    else float(protein_counts.get(wid, 0.0))
-                    for wid in self.unprocessed_monomer_wids
-                ],
-                dtype=np.float64,
-            )
-            if counts_unprocessed.sum() > 0.0:
-                unprocessed = counts_unprocessed
-                use_protein_counts_compat = True
+
+    def calculate_request(self, states: dict[str, Any]) -> dict[str, float]:
+        """ProteinProcessingI.m:218-233, before allocation or availability."""
+        request = dict.fromkeys(self.substrate_wids, 0.0)
+        nascent = self._read_nascent_counts(states)
+        if not np.any(nascent > 0):
+            return request
+        enzymes = self._read_enzyme_counts(states)
+        dt = float(self.parameters["time_step"])
+        deformylase_limit = np.ceil(
+            max(0.0, enzymes[self.enzyme_idx_deformylase]) * self.deformylase_specific_rate * dt
+        )
+        cleavage_limit = np.ceil(
+            max(0.0, enzymes[self.enzyme_idx_methionine_aminopeptidase])
+            * self.methionine_aminopeptidase_specific_rate * dt
+        )
+        request[self.substrate_wids[self.substrate_idx_water]] = float(
+            min(deformylase_limit, nascent.sum())
+            + min(cleavage_limit, nascent[self.met_cleavage_mask].sum())
+        )
+        return request
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        dt = float(self.parameters["time_step"])
+        unprocessed = self._read_nascent_counts(states)
         if unprocessed.sum() <= 0.0:
             return {}
 
         substrates = self._read_allocated_or_baseline_substrates(states)
-        enzymes = self._read_enzyme_counts(states, prefer_protein_counts=use_protein_counts_compat)
+        enzymes = self._read_enzyme_counts(states)
 
         unprocessed_pool = np.floor(np.clip(unprocessed, a_min=0.0, a_max=None)).astype(np.int64)
         substrate_pool = np.floor(np.clip(substrates, a_min=0.0, a_max=None)).astype(np.int64)
-        if not np.any(unprocessed_pool > 0) or substrate_pool[self.substrate_idx_water] <= 0:
+        if not np.any(unprocessed_pool > 0):
             return {}
 
-        deformylase_limit = int(
-            np.floor(
-                max(0.0, enzymes[self.enzyme_idx_deformylase]) * self.deformylase_specific_rate * dt
-            )
+        deformylase_limit = (
+            max(0.0, enzymes[self.enzyme_idx_deformylase]) * self.deformylase_specific_rate * dt
         )
-        methionine_aminopeptidase_limit = int(
-            np.floor(
-                max(0.0, enzymes[self.enzyme_idx_methionine_aminopeptidase])
-                * self.methionine_aminopeptidase_specific_rate
-                * dt
-            )
+        cleavage_limit = (
+            max(0.0, enzymes[self.enzyme_idx_methionine_aminopeptidase])
+            * self.methionine_aminopeptidase_specific_rate * dt
         )
         water_remaining = int(substrate_pool[self.substrate_idx_water])
+        processed_events = np.zeros_like(unprocessed_pool)
+        cleavage_count = 0
+        # ProteinProcessingI.m:243-291 scales the entire vector, not a
+        # cleavage-first capacity. Rounding includes every zero/integral row.
+        if cleavage_limit > 0 and np.any(unprocessed_pool[self.met_cleavage_mask]):
+            transformations = unprocessed_pool.astype(np.float64)
+            transformations *= min(1.0, deformylase_limit / transformations.sum())
+            cleavable_total = transformations[self.met_cleavage_mask].sum()
+            if cleavable_total > 0:
+                transformations[self.met_cleavage_mask] *= min(
+                    1.0, cleavage_limit / cleavable_total
+                )
+            transformations = self._stochastic_round(transformations)
+            cleavable_total = int(transformations[self.met_cleavage_mask].sum())
+            water_demand = int(transformations.sum()) + cleavable_total
+            if water_demand > water_remaining:
+                water_cleavage = int(self._stochastic_round(np.asarray(
+                    water_remaining * (1 + 1) * cleavable_total / water_demand
+                )))
+                water_deformylations = water_remaining - water_cleavage
+                for mask, water in (
+                    (self.met_cleavage_mask, water_cleavage // (1 + 1)),
+                    (~self.met_cleavage_mask, water_deformylations),
+                ):
+                    if np.any(transformations[mask]):
+                        transformations[mask] = np.minimum(
+                            transformations[mask],
+                            self._multinomial_allocation(water, transformations[mask]),
+                        )
+            processed_events += transformations
+            unprocessed_pool -= transformations
+            cleavage_count = int(transformations[self.met_cleavage_mask].sum())
+            total = int(transformations.sum())
+            deformylase_limit = max(0.0, deformylase_limit - total)
+            water_remaining -= total + cleavage_count
 
-        cleavage_limit = int(
-            min(
-                int(np.sum(unprocessed_pool[self.met_cleavage_mask])),
-                deformylase_limit,
-                methionine_aminopeptidase_limit,
-                water_remaining // 2,
-            )
-        )
-        cleavage_events = self._sample_weighted_events(
-            pool_counts=unprocessed_pool,
-            eligible_mask=self.met_cleavage_mask,
-            n_events=cleavage_limit,
-        )
-        cleavage_count = int(np.sum(cleavage_events))
+        # ProteinProcessingI.m:298-322 continues plain deformylation with the
+        # remaining activity/water. Clipped multinomial draws are not refilled.
+        transformations = unprocessed_pool.astype(np.float64)
+        transformations[self.met_cleavage_mask] = 0.0
+        if deformylase_limit > 0 and np.any(transformations):
+            transformations *= min(1.0, deformylase_limit / transformations.sum())
+            transformations = self._stochastic_round(transformations)
+            if transformations.sum() > water_remaining:
+                transformations = np.minimum(
+                    transformations,
+                    self._multinomial_allocation(water_remaining, transformations),
+                )
+            processed_events += transformations
 
-        if cleavage_count > 0:
-            unprocessed_pool -= cleavage_events
-            deformylase_limit -= cleavage_count
-            water_remaining -= 2 * cleavage_count
-
-        non_cleavage_mask = ~self.met_cleavage_mask
-        deformyl_only_limit = int(
-            min(
-                int(np.sum(unprocessed_pool[non_cleavage_mask])),
-                deformylase_limit,
-                water_remaining,
-            )
-        )
-        deformyl_only_events = self._sample_weighted_events(
-            pool_counts=unprocessed_pool,
-            eligible_mask=non_cleavage_mask,
-            n_events=deformyl_only_limit,
-        )
-        deformyl_only_count = int(np.sum(deformyl_only_events))
-
-        total_processed = cleavage_count + deformyl_only_count
+        total_processed = int(processed_events.sum())
         if total_processed <= 0:
             return {}
-
-        processed_events = cleavage_events + deformyl_only_events
 
         substrate_delta = np.zeros(len(self.substrate_wids), dtype=np.int64)
         substrate_delta[self.substrate_idx_water] -= total_processed + cleavage_count
@@ -348,26 +368,16 @@ class KarrProteinProcessingIProcess(Process):
                         wid: {"c": delta} for wid, delta in migrated_processed_i_deltas.items()
                     },
                 }
-            if use_protein_counts_compat:
-                compat_counts_updates = {
-                    wid: delta
-                    for wid, delta in {**unprocessed_updates, **processed_updates}.items()
-                    if wid not in MIGRATED_WIDS
-                }
-                update["protein"]["counts"] = compat_counts_updates
-
         return update
 
-    def _read_enzyme_counts(
-        self,
-        states: dict[str, Any],
-        *,
-        prefer_protein_counts: bool = False,
-    ) -> np.ndarray:
+    def _read_enzyme_counts(self, states: dict[str, Any]) -> np.ndarray:
         protein_state = states.get("protein", {})
-        enzyme_state = protein_state.get("enzyme_counts")
+        enzyme_state = states.get("protein_enzyme_counts")
         if not isinstance(enzyme_state, dict):
-            # Backward-compatibility fallback for transitional state payloads.
+            enzyme_state = protein_state.get("enzyme_counts")
+        if not isinstance(enzyme_state, dict):
+            # Standalone payloads may supply an explicit local enzyme vector;
+            # absent that vector, counts is the existing mature monomer home.
             enzyme_state = protein_state.get("counts", {})
         if not isinstance(enzyme_state, dict):
             raise KeyError("karr_protein_processing_i requires protein.enzyme_counts (or protein.counts)")
@@ -376,7 +386,11 @@ class KarrProteinProcessingIProcess(Process):
         if not isinstance(complex_state, dict):
             raise KeyError("karr_protein_processing_i requires complex.counts")
 
-        missing_protein_wids = [wid for wid in self.protein_enzyme_wids if wid not in enzyme_state]
+        mature = protein_state.get("compartment_counts", {}).get("mature", {})
+        missing_protein_wids = [
+            wid for wid in self.protein_enzyme_wids
+            if wid not in enzyme_state and wid not in mature
+        ]
         if missing_protein_wids:
             raise KeyError(
                 "karr_protein_processing_i missing protein enzyme counts for: "
@@ -390,29 +404,16 @@ class KarrProteinProcessingIProcess(Process):
                 + ", ".join(missing_complex_wids)
             )
 
-        protein_counts_state = protein_state.get("counts", {})
-        if not isinstance(protein_counts_state, dict):
-            protein_counts_state = {}
-        protein_enzyme_state_has_signal = any(
-            float(enzyme_state.get(wid, 0.0)) > 0.0 for wid in self.protein_enzyme_wids
-        )
-
         out = np.zeros(len(self.enzyme_wids), dtype=np.float64)
         for i, wid in enumerate(self.enzyme_wids):
             if self._enzyme_source_by_wid[wid] == "complex":
                 out[i] = float(complex_state[wid])
                 continue
 
-            val = float(enzyme_state.get(wid, 0.0))
-            if not protein_enzyme_state_has_signal:
-                val = float(protein_counts_state.get(wid, val))
-            if prefer_protein_counts:
-                val = float(protein_counts_state.get(wid, val))
-                if val <= 0.0 and i < self._fixture_enzyme_counts.size:
-                    # L2 replay compatibility: processed/unprocessed overlays share
-                    # WIDs and can overwrite monomer enzyme counts in protein.counts.
-                    val = float(self._fixture_enzyme_counts[i])
-            out[i] = val
+            out[i] = (
+                float(mature[wid].get(self.enzyme_compartment_by_wid[wid], 0.0))
+                if wid in mature else float(enzyme_state[wid])
+            )
         return out
 
     def _read_allocated_or_baseline_substrates(self, states: dict[str, Any]) -> np.ndarray:
@@ -426,43 +427,59 @@ class KarrProteinProcessingIProcess(Process):
             dtype=np.float64,
         )
 
-    def _sample_weighted_events(
-        self,
-        pool_counts: np.ndarray,
-        eligible_mask: np.ndarray,
-        n_events: int,
-    ) -> np.ndarray:
-        events = np.zeros_like(pool_counts, dtype=np.int64)
-        if n_events <= 0:
-            return events
+    def _stochastic_round(self, values: np.ndarray) -> np.ndarray:
+        floors = np.floor(values)
+        return floors.astype(np.int64) + (
+            self._rng.random(values.shape) < values - floors
+        ).astype(np.int64)
 
-        eligible_idx = np.flatnonzero((pool_counts > 0) & eligible_mask)
-        if eligible_idx.size == 0:
-            return events
-
-        eligible_counts = pool_counts[eligible_idx].astype(np.int64)
-        draws = int(min(n_events, int(np.sum(eligible_counts))))
-        if draws <= 0:
-            return events
-
-        if hasattr(self._rng, "multivariate_hypergeometric"):
-            sampled = self._rng.multivariate_hypergeometric(eligible_counts, draws).astype(np.int64)
-            events[eligible_idx] = sampled
-            return events
-
-        sampled = np.zeros_like(eligible_counts, dtype=np.int64)
-        remaining = eligible_counts.copy()
-        for _ in range(draws):
-            total = int(np.sum(remaining))
-            if total <= 0:
-                break
-            probs = remaining.astype(np.float64) / float(total)
-            choice = int(self._rng.choice(remaining.size, p=probs))
-            sampled[choice] += 1
-            remaining[choice] -= 1
-
-        events[eligible_idx] = sampled
-        return events
+    def _multinomial_allocation(self, n: int, weights: np.ndarray) -> np.ndarray:
+        return self._rng.multinomial(int(n), weights / weights.sum()).astype(np.int64)
 
 
-__all__ = ["KarrProteinProcessingIProcess"]
+PP1_PHASE_STORE_KEY = "_internal_protein_processing_i_phase"
+
+
+def _phase_schema() -> dict[str, Any]:
+    return {"request_ready": {"_default": False, "_updater": "set", "_emit": False}}
+
+
+class KarrProteinProcessingIRequestProcess(Process):
+    """Arm a real tick without advancing PP1 biology during construction."""
+
+    name = "karr_protein_processing_i_request"
+
+    def ports_schema(self) -> dict[str, Any]:
+        return {"phase": _phase_schema()}
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        return {"phase": {"request_ready": True}}
+
+
+class KarrProteinProcessingIEvolutionStep(KarrProteinProcessingIProcess, Step):
+    """Read live nascent and the current grant once after allocation."""
+
+    def ports_schema(self) -> dict[str, Any]:
+        schema = super().ports_schema()
+        schema["phase"] = _phase_schema()
+        # Chassis-only view: standalone registered replay payloads retain
+        # their existing explicit local enzyme-vector schema.
+        schema["protein_enzyme_counts"] = schema["protein"]["counts"]
+        return schema
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        if "phase" not in states:
+            return super().next_update(timestep, states)
+        if states["phase"].get("request_ready") is not True:
+            return {}
+        update = super().next_update(timestep, states)
+        update["phase"] = {"request_ready": False}
+        return update
+
+
+__all__ = [
+    "KarrProteinProcessingIProcess",
+    "KarrProteinProcessingIRequestProcess",
+    "KarrProteinProcessingIEvolutionStep",
+    "PP1_PHASE_STORE_KEY",
+]

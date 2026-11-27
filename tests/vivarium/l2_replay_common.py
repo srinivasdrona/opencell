@@ -571,6 +571,36 @@ def _set_enzyme_vector(
             complex_counts[wid] = val
 
 
+def _is_pp1_process(process: Any) -> bool:
+    if getattr(process, "name", None) != "karr_protein_processing_i":
+        return False
+    from opencell.vivarium.karr_protein_processing_i import KarrProteinProcessingIProcess
+
+    return isinstance(process, KarrProteinProcessingIProcess)
+
+
+def _pp1_source_count_vector(
+    process: Any, observable: str, wids: list[str], values: Any,
+) -> np.ndarray:
+    attr = {
+        "substrates": "substrate_wids",
+        "enzymes": "enzyme_wids",
+        "boundEnzymes": "enzyme_wids",
+        "monomers": "unprocessed_monomer_wids",
+        "unprocessedMonomers": "unprocessed_monomer_wids",
+        "processedMonomers": "processed_monomer_wids",
+    }[observable]
+    expected = list(getattr(process, attr))
+    vector = np.asarray(values, dtype=np.float64)
+    if list(wids) != expected or vector.shape != (len(expected),):
+        raise ValueError(f"PP1 {observable} fixture WID-order/shape mismatch")
+    if not np.all(np.isfinite(vector)) or np.any(vector < 0) or not np.array_equal(
+        np.rint(vector), vector
+    ):
+        raise ValueError(f"PP1 {observable} requires finite nonnegative integral counts")
+    return vector
+
+
 def overlay_observable_into_state(
     *,
     process: Any,
@@ -580,6 +610,43 @@ def overlay_observable_into_state(
     wids: list[str],
     store_path_override: dict[str, tuple[str, ...]] | None = None,
 ) -> None:
+    if _is_pp1_process(process) and observable in {
+        "substrates", "enzymes", "boundEnzymes",
+        "monomers", "unprocessedMonomers", "processedMonomers",
+    }:
+        from opencell.vivarium.protein_state import MIGRATED_WIDS
+
+        vector = _pp1_source_count_vector(process, observable, wids, vector)
+        if observable in {"monomers", "unprocessedMonomers", "processedMonomers"}:
+            # ProteinProcessingI.m:153-165: local nascent/processed-I, cytosol.
+            processed = observable == "processedMonomers"
+            form = "processed_i" if processed else "nascent"
+            queue = "processed_counts" if processed else "unprocessed_counts"
+            authority = _ensure_nested_mapping(
+                state, ("protein", "compartment_counts", form)
+            )
+            legacy = _ensure_nested_mapping(state, ("protein", queue))
+            for wid, count in zip(wids, vector, strict=True):
+                if wid in MIGRATED_WIDS:
+                    authority.setdefault(wid, {})["c"] = float(count)
+                else:
+                    legacy[wid] = float(count)
+            return
+        store = _ensure_nested_mapping(state, (observable,))
+        store.update(zip(wids, map(float, vector), strict=True))
+        if observable == "enzymes":
+            # Process.m:635-645: actual mature monomer and complex homes.
+            mature = _ensure_nested_mapping(state, ("protein", "compartment_counts", "mature"))
+            protein_counts = _ensure_nested_mapping(state, ("protein", "counts"))
+            complex_counts = _ensure_nested_mapping(state, ("complex", "counts"))
+            for wid, count in zip(wids, vector, strict=True):
+                if wid in process.complex_enzyme_wids:
+                    complex_counts[wid] = float(count)
+                else:
+                    mature.setdefault(wid, {})[process.enzyme_compartment_by_wid[wid]] = float(count)
+                    if wid not in MIGRATED_WIDS:
+                        protein_counts[wid] = float(count)
+        return
     store_path = observable_store_path(observable, state, store_path_override=store_path_override)
     if store_path is None:
         return
@@ -657,6 +724,22 @@ def project_observable_from_state(
     store_path_override: dict[str, tuple[str, ...]] | None = None,
     before_vector: np.ndarray | None = None,
 ) -> np.ndarray:
+    if _is_pp1_process(process) and observable in {
+        "monomers", "unprocessedMonomers", "processedMonomers",
+    }:
+        from opencell.vivarium.protein_state import MIGRATED_WIDS
+
+        processed = observable == "processedMonomers"
+        form = "processed_i" if processed else "nascent"
+        queue = "processed_counts" if processed else "unprocessed_counts"
+        authority = _get_nested_mapping(state, ("protein", "compartment_counts", form)) or {}
+        legacy = _get_nested_mapping(state, ("protein", queue)) or {}
+        values = [
+            authority.get(wid, {}).get("c", 0.0)
+            if wid in MIGRATED_WIDS else legacy.get(wid, 0.0)
+            for wid in wids
+        ]
+        return _pp1_source_count_vector(process, observable, wids, values)
     if observable == "boundEnzymes":
         store_path = observable_store_path(
             observable, state, store_path_override=store_path_override
