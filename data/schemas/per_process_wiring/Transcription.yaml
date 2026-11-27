@@ -52,15 +52,15 @@ integration_touchpoints:
       symbol: "KarrTranscriptionV3Process.next_update"
       source:
         path: "opencell/vivarium/karr_transcription_v3.py"
-        lines: "586-753"
-        note: "Canonical OC primary-source RNAP state machine, sequence-driven polymerize, water-clipped termination, and exact PPI/H2O/H/nascent-TU writeback."
+        lines: "631-822"
+        note: "Canonical OC primary-source RNAP state machine, sequence-driven polymerize, water-clipped termination, and exact PPI/H2O/H/nascent-TU/boundEnzymes writeback."
         symbol: "KarrTranscriptionV3Process.next_update"
       supporting:
         - path: "opencell/vivarium/karr_transcription.py"
           lines: "628-674"
           note: "Legacy analytical transcription wrapper retained only for legacy tests; not used by build_karr_chassis_v6 or Design-A runner."
           symbol: KarrTranscriptionProcess.next_update
-      note: "Canonical OC implements the 335-TU RNAP state machine, greedy sequence polymerization, water-clipped termination, exact integer substrate stoichiometry, and two-column chromosome-copy fold-changes."
+      note: "Canonical OC implements the 335-TU RNAP state machine, greedy sequence polymerization, water-clipped termination, exact integer substrate stoichiometry, boundEnzymes tracking, and two-column chromosome-copy fold-changes."
     status: "implemented"
     note: "Implemented via primary-source RNAP state machine on KarrTranscriptionV3Process (Transcription_flat.mat + polymerize.m)."
   calcFluxBounds:
@@ -76,7 +76,7 @@ integration_touchpoints:
       symbol: "KarrTranscriptionV3Process"
       source:
         path: "opencell/vivarium/karr_transcription_v3.py"
-        lines: "32-223"
+        lines: "333-822"
         note: "No flux-bounds method in the current OC transcription ports; allocator and per-tick update are separate. Representative OC anchor for non-implemented correspondence."
         symbol: "KarrTranscriptionV3Process"
       supporting:
@@ -145,7 +145,7 @@ consume_stoichiometry:
       symbol: evolveState
     oc_anchor:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "686-751"
+      lines: "736-803"
       note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(ATP) bounded by substrates_allocated."
       symbol: KarrTranscriptionV3Process.next_update
     kind: expression
@@ -159,7 +159,7 @@ consume_stoichiometry:
       symbol: evolveState
     oc_anchor:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "686-751"
+      lines: "736-803"
       note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(CTP) bounded by substrates_allocated."
       symbol: KarrTranscriptionV3Process.next_update
     kind: expression
@@ -173,7 +173,7 @@ consume_stoichiometry:
       symbol: evolveState
     oc_anchor:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "686-751"
+      lines: "736-803"
       note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(GTP) bounded by substrates_allocated."
       symbol: KarrTranscriptionV3Process.next_update
     kind: expression
@@ -187,7 +187,7 @@ consume_stoichiometry:
       symbol: evolveState
     oc_anchor:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "686-751"
+      lines: "736-803"
       note: "Canonical KarrTranscriptionV3Process emits integer sequence-driven -usedNTPs(UTP) bounded by substrates_allocated."
       symbol: KarrTranscriptionV3Process.next_update
     kind: expression
@@ -201,7 +201,7 @@ consume_stoichiometry:
       symbol: evolveState
     oc_anchor:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "706-751"
+      lines: "756-803"
       note: "Canonical KarrTranscriptionV3Process clips termination by allocated H2O and emits -nTrmPols."
       symbol: KarrTranscriptionV3Process.next_update
     kind: expression
@@ -216,7 +216,7 @@ produce_stoichiometry:
       symbol: evolveState
     oc_anchor:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "738-751"
+      lines: "790-803"
       note: "Canonical KarrTranscriptionV3Process emits exact integer +sum(usedNTPs) PPI."
       symbol: KarrTranscriptionV3Process.next_update
     note: "Both MATLAB and canonical KarrTranscriptionV3Process emit exact +sum(usedNTPs) PPI."
@@ -231,7 +231,7 @@ produce_stoichiometry:
       symbol: evolveState
     oc_anchor:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "747-751"
+      lines: "799-803"
       note: "Canonical KarrTranscriptionV3Process emits exact integer +nTrmPols H at water-clipped termination."
       symbol: KarrTranscriptionV3Process.next_update
     kind: expression
@@ -286,7 +286,7 @@ unit_conversion_chain:
       constants: []
       anchor:
         path: "opencell/vivarium/karr_transcription_v3.py"
-        lines: "170-223"
+        lines: "631-822"
         note: Process works directly in per-tick integer counts; no unit conversion needed.
         symbol: KarrTranscriptionV3Process.next_update
       note: Process works directly in per-tick integer counts; no unit conversion needed.
@@ -367,13 +367,13 @@ source_anchors:
       symbol: KarrTranscriptionV3Process.__init__
     v3_ports_schema:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "428-493"
-      note: "335-TU nascent RNA, 12-substrate, enzyme/RNAP, chromosome, fold-change, and allocator-budget ports."
+      lines: "428-494"
+      note: "335-TU nascent RNA, 12-substrate, enzyme/RNAP, boundEnzymes, chromosome, fold-change, and allocator-budget ports."
       symbol: KarrTranscriptionV3Process.ports_schema
     v3_next_update:
       path: "opencell/vivarium/karr_transcription_v3.py"
-      lines: "586-753"
-      note: "Primary-source RNAP state machine, sequence-driven polymerize, water-clipped termination, and exact stoichiometry."
+      lines: "631-822"
+      note: "Primary-source RNAP state machine, sequence-driven polymerize, water-clipped termination, exact stoichiometry, and boundEnzymes writeback."
       symbol: KarrTranscriptionV3Process.next_update
     request_calculator:
       path: "opencell/vivarium/karr_request_calculators.py"

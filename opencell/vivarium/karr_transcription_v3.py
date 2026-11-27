@@ -469,6 +469,14 @@ class KarrTranscriptionV3Process(Process):
                     },
                 }
             },
+            "boundEnzymes": {
+                wid: {
+                    "_default": 0.0,
+                    "_updater": "accumulate",
+                    "_emit": False,
+                }
+                for wid in self.enzyme_wids
+            },
             "tx_rate_fold_change": {
                 tu_wid: {"_default": 1.0, "_updater": "set", "_emit": False}
                 for tu_wid in self.tu_wids
@@ -505,15 +513,52 @@ class KarrTranscriptionV3Process(Process):
         return max(0, int(np.rint(self._enzyme_snapshot_by_wid.get(wid, 0.0))))
 
     def _read_rnap_active_cap(self, states: dict[str, Any]) -> int | None:
+        """Total RNAP pool (free + bound) per ``Transcription.m:627-633``."""
+        has_any_rnap_input = False
+
+        free_total = 0.0
+        enzymes = states.get("enzymes")
         complex_counts = states.get("complex", {}).get("counts", {})
-        if isinstance(complex_counts, dict) and self._fx.rnap_wid in complex_counts:
-            core = max(0.0, float(complex_counts.get(self._fx.rnap_wid, 0.0)))
-            holo = max(0.0, float(complex_counts.get(self._fx.rnap_holo_wid, 0.0)))
-            total = core + holo
-            if not np.isfinite(total):
-                return 0
-            return int(np.rint(total))
-        return None
+        if isinstance(enzymes, dict) and (
+            self._fx.rnap_wid in enzymes or self._fx.rnap_holo_wid in enzymes
+        ):
+            has_any_rnap_input = True
+            core_raw = float(enzymes.get(self._fx.rnap_wid, 0.0))
+            holo_raw = float(enzymes.get(self._fx.rnap_holo_wid, 0.0))
+            free_total = (
+                (max(0.0, core_raw) if np.isfinite(core_raw) else 0.0)
+                + (max(0.0, holo_raw) if np.isfinite(holo_raw) else 0.0)
+            )
+        elif isinstance(complex_counts, dict) and (
+            self._fx.rnap_wid in complex_counts or self._fx.rnap_holo_wid in complex_counts
+        ):
+            has_any_rnap_input = True
+            core_raw = float(complex_counts.get(self._fx.rnap_wid, 0.0))
+            holo_raw = float(complex_counts.get(self._fx.rnap_holo_wid, 0.0))
+            free_total = (
+                (max(0.0, core_raw) if np.isfinite(core_raw) else 0.0)
+                + (max(0.0, holo_raw) if np.isfinite(holo_raw) else 0.0)
+            )
+
+        bound_total = 0.0
+        bound_enzymes = states.get("boundEnzymes")
+        if isinstance(bound_enzymes, dict) and (
+            self._fx.rnap_wid in bound_enzymes or self._fx.rnap_holo_wid in bound_enzymes
+        ):
+            has_any_rnap_input = True
+            bnd_core_raw = float(bound_enzymes.get(self._fx.rnap_wid, 0.0))
+            bnd_holo_raw = float(bound_enzymes.get(self._fx.rnap_holo_wid, 0.0))
+            bound_total = (
+                (max(0.0, bnd_core_raw) if np.isfinite(bnd_core_raw) else 0.0)
+                + (max(0.0, bnd_holo_raw) if np.isfinite(bnd_holo_raw) else 0.0)
+            )
+
+        if not has_any_rnap_input:
+            return None
+        total = free_total + bound_total
+        if not np.isfinite(total):
+            return 0
+        return int(np.rint(total))
 
     def _read_fold_change_matrix(self, states: dict[str, Any]) -> np.ndarray:
         n_tu = len(self.tu_wids)
@@ -602,6 +647,12 @@ class KarrTranscriptionV3Process(Process):
         ntp_budget, water_budget = self._read_substrate_budgets(states)
 
         # Indices of RNAPs in each state BEFORE this tick's state transitions (Transcription.m:665-672).
+        bnd_pol_before = int(
+            np.sum((self._rnap_states > fx.val_active) | (self._rnap_states == fx.val_nsb))
+        )
+        bnd_holo_before = int(
+            np.sum((self._rnap_states == fx.val_sb) | (self._rnap_states == fx.val_active))
+        )
         act_pols = np.flatnonzero(self._rnap_states >= fx.val_active)
         if rnap_cap is not None and act_pols.size > rnap_cap:
             act_pols = act_pols[:rnap_cap]
@@ -639,7 +690,8 @@ class KarrTranscriptionV3Process(Process):
             n_free_sigma += n_unsb
 
         # 3. Free / NSB polymerases becoming specifically bound (Transcription.m:729-779).
-        n_available_sigma = max(0, n_free_sigma - int(np.sum(self._rnap_states == fx.val_sb)))
+        # states["enzymes"][sigma] already stores free sigma (Transcription.m:625,731).
+        n_available_sigma = max(0, n_free_sigma)
         n_try_sb = self._stochastic_round_nonnegative(
             min(
                 float(free_nsb_pols.size) * float(p_st[fx.idx_sb, fx.idx_free]),
@@ -728,7 +780,7 @@ class KarrTranscriptionV3Process(Process):
                 self._bound_tu[trm_pols] = -1
                 self._bound_chr[trm_pols] = 0
 
-        # 7. Assemble exact integer RNA and substrate deltas (Transcription.m:950-965).
+        # 7. Assemble exact integer RNA, substrate, and boundEnzymes deltas (Transcription.m:950-972).
         update: dict[str, Any] = {}
         if terminated_counts:
             update["rna"] = {
@@ -749,5 +801,22 @@ class KarrTranscriptionV3Process(Process):
                 sub_deltas[self._hydrogen_wid] = float(n_trm_pols)
             if sub_deltas:
                 update["substrates"] = sub_deltas
+
+        if isinstance(states.get("boundEnzymes"), dict):
+            bnd_pol_after = int(
+                np.sum((self._rnap_states > fx.val_active) | (self._rnap_states == fx.val_nsb))
+            )
+            bnd_holo_after = int(
+                np.sum((self._rnap_states == fx.val_sb) | (self._rnap_states == fx.val_active))
+            )
+            d_bnd_pol = bnd_pol_after - bnd_pol_before
+            d_bnd_holo = bnd_holo_after - bnd_holo_before
+            bnd_deltas: dict[str, float] = {}
+            if d_bnd_pol != 0:
+                bnd_deltas[fx.rnap_wid] = float(d_bnd_pol)
+            if d_bnd_holo != 0:
+                bnd_deltas[fx.rnap_holo_wid] = float(d_bnd_holo)
+            if bnd_deltas:
+                update["boundEnzymes"] = bnd_deltas
 
         return update
