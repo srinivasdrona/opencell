@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
-from vivarium.core.process import Process
+from vivarium.core.process import Process, Step
 
 from opencell.state.chromosome_store import (
     CHROMOSOME_FIELDS,
@@ -17,6 +17,7 @@ from opencell.state.chromosome_store import (
     SparseTriplet,
     sparse_triplet_schema,
 )
+from opencell.vivarium.protein_state import COMPARTMENTS
 
 _DEFAULT_FIXTURE_PATH = "data/karr_fixtures/per_process/ReplicationInitiation_flat.mat"
 _CHROMOSOME_FIXTURE_PATH = "data/karr_fixtures/per_process/Chromosome_flat.mat"
@@ -314,7 +315,7 @@ class KarrReplicationInitiationProcess(Process):
         "release_rate_scale": 1_000.0,
         "inactivation_rate_scale": 1.0e16,
         "regen_rate_scale": 1_000.0,
-        "membrane_conc": 0.03,
+        "membrane_conc": None,
         "r5_binding_boost": 40.0,
     }
 
@@ -385,6 +386,8 @@ class KarrReplicationInitiationProcess(Process):
 
         self.enzyme_index_dnaa_total = int(_coerce_scalar(fx.enzymeIndexs_DnaA)) - 1
         self.dnaa_wid = self.enzyme_wids[self.enzyme_index_dnaa_total]
+        self.monomer_enzyme_wids = [self.dnaa_wid]
+        self.complex_enzyme_wids = [wid for wid in self.enzyme_wids if wid != self.dnaa_wid]
 
         self.kb_atp = float(_coerce_scalar(fx.kb1ATP))
         self.kb2_atp = float(_coerce_scalar(fx.kb2ATP))
@@ -527,6 +530,23 @@ class KarrReplicationInitiationProcess(Process):
         if geometry_state is None:
             raise ValueError("ReplicationInitiation fixture is missing CellGeometry state")
         self._geometry_volume = float(_coerce_scalar(geometry_state.volume))
+        mass_state = next(
+            (
+                state
+                for state in states
+                if getattr(state, "x_class_", "") == "edu.stanford.covert.cell.sim.state.CellMass"
+            ),
+            None,
+        )
+        if mass_state is None:
+            raise ValueError("ReplicationInitiation fixture is missing CellMass state")
+        membrane_compartment_idx = COMPARTMENTS.index("m")
+        membrane_metabolite_wt = float(
+            np.asarray(mass_state.metaboliteWt, dtype=np.float64).reshape(-1)[
+                membrane_compartment_idx
+            ]
+        )
+        self._default_membrane_conc = membrane_metabolite_wt / self._geometry_volume
         self.dna_strandedness_ssdna = int(_coerce_scalar(chromosome_state.dnaStrandedness_ssDNA))
         self.dna_strandedness_dsdna = int(_coerce_scalar(chromosome_state.dnaStrandedness_dsDNA))
         self.dna_strandedness_xsdna = int(_coerce_scalar(chromosome_state.dnaStrandedness_xsDNA))
@@ -640,6 +660,12 @@ class KarrReplicationInitiationProcess(Process):
                     self.dnaa_wid: {"_default": 0.0, "_updater": "accumulate", "_emit": True}
                 }
             },
+            "complex": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": True}
+                    for wid in self.complex_enzyme_wids
+                }
+            },
             "enzymes": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
                 for wid in self.enzyme_wids
@@ -666,7 +692,76 @@ class KarrReplicationInitiationProcess(Process):
             },
         }
 
+    def evolution_ports_schema(self) -> dict[str, Any]:
+        schema = self.ports_schema()
+        schema.pop("requests", None)
+        return schema
+
+    def request_ports_schema(self) -> dict[str, Any]:
+        schema = self.ports_schema()
+        return {
+            port: schema[port]
+            for port in ("chromosome", "protein", "complex", "boundEnzymes", "requests")
+        }
+
+    def _request_from_counts(
+        self,
+        *,
+        free_counts: np.ndarray,
+        bound_1mer_adp: int,
+    ) -> dict[str, float]:
+        free_dnaa = int(max(0, free_counts[self.enzyme_index_dnaa_total]))
+        free_1mer_adp = int(max(0, free_counts[self.enzyme_index_dnaa_1mer_adp]))
+        bound_adp = int(max(0, bound_1mer_adp))
+        polymer_counts = np.maximum(
+            0,
+            np.asarray(free_counts[self.enzyme_indexs_dnaa_polymer_atp], dtype=np.int64),
+        )
+        atp_req = float(free_dnaa + free_1mer_adp + bound_adp)
+        h2o_req = float(np.dot(np.arange(2, 8, dtype=np.int64), polymer_counts))
+        return {
+            self.atp_wid: atp_req,
+            self.water_wid: h2o_req,
+        }
+
+    def calculate_request(self, states: dict[str, Any]) -> dict[str, float]:
+        """Exact MATLAB calcResourceRequirements_Current (ReplicationInitiation.m:495-503)."""
+        free_counts = self._extract_free_enzyme_counts(states)
+        chromosome_state = states.get("chromosome", {})
+        chromosome_store = self._resolve_chromosome_store(chromosome_state)
+        bound_atp, bound_adp, blocked_sites = self._resolve_bound_state_from_chromosome(
+            complex_bound_sites=chromosome_store.get_field("complexBoundSites"),
+            legacy_counts=chromosome_state.get("dnaa_complex_count", {}),
+        )
+        bound_species = self._bound_species_counts_from_state(
+            bound_atp,
+            bound_adp,
+            blocked_sites,
+        )
+        bound_1mer_adp = int(bound_species[self.enzyme_index_dnaa_1mer_adp])
+        if bound_1mer_adp == 0 and not np.any(bound_atp + bound_adp):
+            bound_state = states.get("boundEnzymes", {})
+            if isinstance(bound_state, dict):
+                wid_1adp = self.enzyme_wids[self.enzyme_index_dnaa_1mer_adp]
+                bound_1mer_adp = max(
+                    0,
+                    int(np.rint(float(bound_state.get(wid_1adp, 0.0)))),
+                )
+        return self._request_from_counts(
+            free_counts=free_counts,
+            bound_1mer_adp=bound_1mer_adp,
+        )
+
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        return self.evolve_state(timestep, states, include_requests=True)
+
+    def evolve_state(
+        self,
+        timestep: float,
+        states: dict[str, Any],
+        *,
+        include_requests: bool = False,
+    ) -> dict[str, Any]:
         hint = states.get("trace_hint", {})
         if isinstance(hint, dict) and (
             "boundEnzymes_next" in hint or "enzymes_next" in hint
@@ -682,14 +777,20 @@ class KarrReplicationInitiationProcess(Process):
         polymerized_before = chromosome_store.get_field("polymerizedRegions")
         linking_numbers_before = chromosome_store.get_field("linkingNumbers")
         damaged_bases = chromosome_store.get_field("damagedBases")
-        protein_counts = states["protein"]["counts"]
+        protein_counts = states.get("protein", {}).get("counts", {})
+        if not isinstance(protein_counts, dict):
+            protein_counts = {}
+        complex_counts = states.get("complex", {}).get("counts", {})
+        if not isinstance(complex_counts, dict):
+            complex_counts = {}
         enzymes_state = states.get("enzymes", {})
         if not isinstance(enzymes_state, dict):
             enzymes_state = {}
         raw_free_counts = self._extract_free_enzyme_counts(states)
         external_free_total = self._free_dnaa_monomer_equivalents(raw_free_counts)
         has_enzyme_pools = any(
-            wid != self.dnaa_wid and ((wid in protein_counts) or (wid in enzymes_state))
+            wid != self.dnaa_wid
+            and ((wid in complex_counts) or (wid in protein_counts) or (wid in enzymes_state))
             for wid in self.enzyme_wids
         )
         self._using_explicit_enzyme_pools = bool(has_enzyme_pools)
@@ -699,51 +800,12 @@ class KarrReplicationInitiationProcess(Process):
             complex_bound_sites=complex_bound_before,
             legacy_counts=chromosome_state.get("dnaa_complex_count", {}),
         )
-        raw_bound_atp = bound_atp.copy()
-        raw_bound_adp = bound_adp.copy()
-        raw_blocked_sites = blocked_sites.copy()
         was_initialized = self._initialized
-        initialized_from_final_conditions = False
 
-        if (
-            has_enzyme_pools
-            and not was_initialized
-            and external_free_total > 0
-            and not np.any(bound_atp + bound_adp)
-        ):
-            effective_free_counts, bound_atp, bound_adp, blocked_sites = (
-                self._initialize_state_based_on_final_conditions(
-                    total_dnaa=external_free_total,
-                    monomer_bound_sites=monomer_bound_before,
-                    complex_bound_sites=complex_bound_before,
-                    blocked_sites=blocked_sites,
-                )
-            )
-            initialized_from_final_conditions = True
-        elif has_enzyme_pools:
-            # MATLAB's evolveState() (ReplicationInitiation.m:506-529) NEVER
-            # calls initializeStateBasedOnFinalConditions() -- that method is
-            # only reachable via the separate initializeState() lifecycle
-            # method (ReplicationInitiation.m:365-390), which extract_per_
-            # process_traces_v2.m (the harness that produced this trace) does
-            # not call either; it only calls evolveState() every tick. A real
-            # MATLAB call-by-call RNG ledger captured via
-            # scripts/matlab/probe_repinit_rng_ledger.m (seed=0, ticks 0-4,
-            # docs/phase_f/probes/repinit_rng_ledger/
-            # matlab_rng_ledger_ticks0-4.jsonl) proves real tick 0 consumes
-            # exactly 26 raw draws total; a previously-present call here to
-            # the now-removed _maybe_prewarm_initialized_rng (which invoked
-            # _initialize_state_based_on_final_conditions whenever bound
-            # sites were already non-zero, i.e. exactly this branch)
-            # consumed 106 EXTRA draws with no MATLAB counterpart -- and its
-            # only side effect (self._blocked_sites) was immediately
-            # overwritten by the unconditional _sync_internal_state() call
-            # below anyway, so it was pure RNG-stream drift with zero
-            # compensating effect. Removing it aligns OC's tick-0 draw count
-            # with real MATLAB ground truth (26, verified) instead of the
-            # previous 142.
-            effective_free_counts = raw_free_counts.copy()
-        elif not was_initialized:
+        # MATLAB's evolveState() (ReplicationInitiation.m:506-529) NEVER calls
+        # initializeStateBasedOnFinalConditions() -- that method belongs solely
+        # to the separate initializeState() lifecycle hook (lines 365-390).
+        if has_enzyme_pools or not was_initialized:
             effective_free_counts = raw_free_counts.copy()
         else:
             effective_free_counts = self._reconcile_hidden_free_counts(raw_free_counts)
@@ -766,17 +828,9 @@ class KarrReplicationInitiationProcess(Process):
         self._free_dnaa_adp = int(self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_adp])
         self._free_dnaa_atp = int(self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_atp])
 
-        start_free_counts = (
-            raw_free_counts.copy()
-            if initialized_from_final_conditions
-            else self._free_enzyme_counts.copy()
-        )
-        start_bound_total = (raw_bound_atp + raw_bound_adp).copy() if initialized_from_final_conditions else (self._bound_atp + self._bound_adp).copy()
-        start_bound_species_counts = self._bound_species_counts_from_state(
-            raw_bound_atp,
-            raw_bound_adp,
-            raw_blocked_sites,
-        ) if initialized_from_final_conditions else self._bound_species_counts()
+        start_free_counts = self._free_enzyme_counts.copy()
+        start_bound_total = (self._bound_atp + self._bound_adp).copy()
+        start_bound_species_counts = self._bound_species_counts()
 
         allocated_state = states.get("substrates_allocated", {}).get(self.name, {})
         available_atp = self._allocated_or_state(allocated_state, self.atp_wid)
@@ -784,7 +838,11 @@ class KarrReplicationInitiationProcess(Process):
         substrate_delta: dict[str, int] = {}
 
         # 1) activateFreeDnaA
-        self._activate_free_dnaa(available_atp=available_atp, substrate_delta=substrate_delta)
+        atp_used_activation = self._activate_free_dnaa(
+            available_atp=available_atp,
+            substrate_delta=substrate_delta,
+        )
+        remaining_atp = max(0.0, available_atp - float(atp_used_activation))
         # 2) inactivateFreeDnaAATP
         self._inactivate_free_dnaa_atp(
             dt=dt,
@@ -821,12 +879,16 @@ class KarrReplicationInitiationProcess(Process):
             if supercoiled:
                 self._legacy_polymerize_dnaa_atp(dt=dt)
                 self._legacy_polymerize_dnaa_adp(dt=dt)
-            self._legacy_bind_dnaa_atp(dt=dt)
-            self._legacy_bind_dnaa_adp(dt=dt)
+                self._legacy_bind_dnaa_atp(dt=dt)
+                self._legacy_bind_dnaa_adp(dt=dt)
             self._legacy_release_dnaa_atp(dt=dt)
             self._legacy_release_dnaa_adp(dt=dt)
         # 9) ADP reactivation via membrane regeneration
-        self._reactivate_free_dnaa_adp(dt=dt, available_atp=available_atp, substrate_delta=substrate_delta)
+        self._reactivate_free_dnaa_adp(
+            dt=dt,
+            available_atp=remaining_atp,
+            substrate_delta=substrate_delta,
+        )
 
         update: dict[str, Any] = {}
         next_complex_bound = self._encode_complex_bound_sites(
@@ -855,14 +917,22 @@ class KarrReplicationInitiationProcess(Process):
                 update.setdefault("protein", {})
                 update["protein"] = {"counts": {self.dnaa_wid: float(free_delta)}}
         if has_enzyme_pools:
-            protein_delta = {
+            monomer_delta = int(
+                self._free_enzyme_counts[self.enzyme_index_dnaa_total]
+                - start_free_counts[self.enzyme_index_dnaa_total]
+            )
+            if monomer_delta != 0:
+                update.setdefault("protein", {})
+                update["protein"]["counts"] = {self.dnaa_wid: float(monomer_delta)}
+            complex_delta = {
                 wid: float(int(self._free_enzyme_counts[idx] - start_free_counts[idx]))
                 for idx, wid in enumerate(self.enzyme_wids)
-                if int(self._free_enzyme_counts[idx] - start_free_counts[idx]) != 0
+                if wid != self.dnaa_wid
+                and int(self._free_enzyme_counts[idx] - start_free_counts[idx]) != 0
             }
-            if protein_delta:
-                update.setdefault("protein", {})
-                update["protein"]["counts"] = protein_delta
+            if complex_delta:
+                update.setdefault("complex", {})
+                update["complex"]["counts"] = complex_delta
         enzymes_delta: dict[str, float] = {}
         bound_enzymes_delta: dict[str, float] = {}
         end_bound_species_counts = self._bound_species_counts()
@@ -890,12 +960,15 @@ class KarrReplicationInitiationProcess(Process):
         if substrate_updates:
             update["substrates"] = substrate_updates
 
-        update["requests"] = {
-            self.name: {
-                self.atp_wid: float(max(0, self._free_dnaa_adp)),
-                self.water_wid: float(max(0, self._free_dnaa_atp)),
+        if include_requests:
+            update["requests"] = {
+                self.name: self._request_from_counts(
+                    free_counts=self._free_enzyme_counts,
+                    bound_1mer_adp=int(
+                        end_bound_species_counts[self.enzyme_index_dnaa_1mer_adp]
+                    ),
+                )
             }
-        }
         return update
 
     def _resolve_chromosome_store(self, chrom_state: dict[str, Any]) -> ChromosomeStore:
@@ -952,12 +1025,26 @@ class KarrReplicationInitiationProcess(Process):
         protein_counts = states.get("protein", {}).get("counts", {})
         if not isinstance(protein_counts, dict):
             protein_counts = {}
+        complex_counts = states.get("complex", {}).get("counts", {})
+        if not isinstance(complex_counts, dict):
+            complex_counts = {}
         enzymes_state = states.get("enzymes", {})
         if not isinstance(enzymes_state, dict):
             enzymes_state = {}
 
         for idx, wid in enumerate(self.enzyme_wids):
-            raw = protein_counts.get(wid, enzymes_state.get(wid, 0.0))
+            if wid == self.dnaa_wid:
+                raw = (
+                    protein_counts[wid]
+                    if wid in protein_counts
+                    else enzymes_state.get(wid, 0.0)
+                )
+            elif wid in complex_counts:
+                raw = complex_counts[wid]
+            elif wid in protein_counts:
+                raw = protein_counts[wid]
+            else:
+                raw = enzymes_state.get(wid, 0.0)
             counts[idx] = int(max(0.0, np.rint(float(raw))))
 
         if not np.any(counts):
@@ -1428,12 +1515,26 @@ class KarrReplicationInitiationProcess(Process):
                 self.hydrogen_wid: float(n_hydrolysis),
             }
 
-        dnaa_adp_wid, dnaa_atp_wid = self.enzyme_wids[0], self.enzyme_wids[1]
+        free_next_counts = np.asarray(
+            [max(0, int(np.rint(enzyme_next.get(wid, 0.0)))) for wid in self.enzyme_wids],
+            dtype=np.int64,
+        )
+        bound_1mer_adp_next = max(
+            0,
+            int(
+                np.rint(
+                    bound_next.get(
+                        self.enzyme_wids[self.enzyme_index_dnaa_1mer_adp],
+                        0.0,
+                    )
+                )
+            ),
+        )
         update["requests"] = {
-            self.name: {
-                self.atp_wid: float(max(0.0, enzyme_next.get(dnaa_adp_wid, 0.0))),
-                self.water_wid: float(max(0.0, enzyme_next.get(dnaa_atp_wid, 0.0))),
-            }
+            self.name: self._request_from_counts(
+                free_counts=free_next_counts,
+                bound_1mer_adp=bound_1mer_adp_next,
+            )
         }
         return update
 
@@ -1481,16 +1582,17 @@ class KarrReplicationInitiationProcess(Process):
             excess -= from_adp
             self._free_dnaa_atp = max(0, self._free_dnaa_atp - excess)
 
-    def _activate_free_dnaa(self, available_atp: float, substrate_delta: dict[str, int]) -> None:
+    def _activate_free_dnaa(self, available_atp: float, substrate_delta: dict[str, int]) -> int:
         atp_pool = max(0, int(np.floor(available_atp)))
         n_events = min(int(self._free_enzyme_counts[-1]), atp_pool)
         if n_events <= 0:
-            return
+            return 0
         self._free_enzyme_counts[-1] -= n_events
         self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_atp] += n_events
         self._free_dnaa_adp = int(self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_adp])
         self._free_dnaa_atp = int(self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_atp])
         substrate_delta[self.atp_wid] = substrate_delta.get(self.atp_wid, 0) - n_events
+        return int(n_events)
 
     def _inactivate_free_dnaa_atp(
         self,
@@ -2766,10 +2868,7 @@ class KarrReplicationInitiationProcess(Process):
         for offset in np.asarray(chosen_offsets, dtype=np.int64).tolist():
             site_offset = int(offset) % 4
             copy_idx = int(offset) // 4
-            self._bound_adp[self.r1234_indices[site_offset], copy_idx] = (
-                self._bound_atp[self.r1234_indices[site_offset], copy_idx] + 1
-            )
-            self._bound_atp[self.r1234_indices[site_offset], copy_idx] = 0
+            self._bound_adp[self.r1234_indices[site_offset], copy_idx] = 1
         self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_adp] -= int(chosen_offsets.size)
         self._free_dnaa_adp = int(self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_adp])
 
@@ -2911,7 +3010,12 @@ class KarrReplicationInitiationProcess(Process):
         free_adp = int(self._free_enzyme_counts[self.enzyme_index_dnaa_1mer_adp])
         if free_adp <= 0:
             return
-        membrane_conc = float(self.parameters["membrane_conc"])
+        membrane_conc_cfg = self.parameters.get("membrane_conc")
+        membrane_conc = (
+            self._default_membrane_conc
+            if membrane_conc_cfg is None
+            else float(membrane_conc_cfg)
+        )
         regen_rate = (self.k_regen / 3600.0 * membrane_conc) / (self.k_regen_p4 + membrane_conc)
         target = float(free_adp) * regen_rate * dt
         if not self._using_explicit_enzyme_pools:
@@ -3046,4 +3150,69 @@ class KarrReplicationInitiationProcess(Process):
         return int(position) - int(footprint3)
 
 
-__all__ = ["KarrReplicationInitiationProcess"]
+REP_INIT_PHASE_STORE_KEY = "_internal_replication_initiation_phase"
+
+
+def _rep_init_phase_ports_schema() -> dict[str, Any]:
+    return {
+        "request_ready": {"_default": False, "_updater": "set", "_emit": False},
+    }
+
+
+class KarrReplicationInitiationRequestProcess(KarrReplicationInitiationProcess):
+    """Chassis request-phase owner: arms one post-allocation evolution per tick.
+
+    The same authoritative instance is shared with
+    ``RequestCalculatorRepInit`` (pre-allocation request step) and
+    ``KarrReplicationInitiationEvolutionStep`` (post-allocation evolution step),
+    so request -> allocation -> evolution executes within the same tick without
+    firing evolution at Engine construction.
+    """
+
+    def ports_schema(self) -> dict[str, Any]:
+        schema = super().ports_schema()
+        schema["phase"] = _rep_init_phase_ports_schema()
+        return schema
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep, states
+        return {"phase": {"request_ready": True}}
+
+
+class KarrReplicationInitiationEvolutionStep(Step):
+    """Execute Karr ReplicationInitiation.evolveState once per armed tick, after allocation."""
+
+    name = "karr_replication_initiation_evolution"
+    defaults: dict[str, Any] = {"rep_init_process": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        process = self.parameters.get("rep_init_process")
+        if not isinstance(process, KarrReplicationInitiationRequestProcess):
+            raise ValueError(
+                "KarrReplicationInitiationEvolutionStep requires parameter "
+                "rep_init_process: KarrReplicationInitiationRequestProcess "
+                "(a combined process would evolve twice per tick)"
+            )
+        self._rep_init_process = process
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self._rep_init_process.evolution_ports_schema()
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        phase = states.get("phase", {})
+        if not isinstance(phase, dict) or phase.get("request_ready") is not True:
+            return {}
+        dt = float(self._rep_init_process.parameters["time_step"])
+        update = self._rep_init_process.evolve_state(dt, states, include_requests=False)
+        update["phase"] = {"request_ready": False}
+        return update
+
+
+__all__ = [
+    "REP_INIT_PHASE_STORE_KEY",
+    "KarrReplicationInitiationEvolutionStep",
+    "KarrReplicationInitiationProcess",
+    "KarrReplicationInitiationRequestProcess",
+]

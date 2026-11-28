@@ -17,24 +17,32 @@ integration_touchpoints:
       source:
         path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/ReplicationInitiation.m"
         lines: "495-503"
-        note: "Allocator-facing resource demand: ATP for activation plus H2O for polymer hydrolysis."
+        note: "Allocator-facing resource demand: ATP for activation/regeneration plus H2O for polymer hydrolysis."
         symbol: "calcResourceRequirements_Current"
       note: "Per-tick resource request vector for the shared metabolite allocator."
     oc:
       symbol: "KarrReplicationInitiationProcess.next_update"
       source:
         path: "opencell/vivarium/karr_replication_initiation.py"
-        lines: "527-743"
-        note: "Main update path emits the request dict and reads from substrates_allocated[self.name]."
+        lines: "755-756"
+        note: "Standalone next_update emits exact calcResourceRequirements_Current requests; chassis uses dedicated pre-allocation RequestCalculatorRepInit."
         symbol: "KarrReplicationInitiationProcess.next_update"
       supporting:
         - path: "opencell/vivarium/karr_replication_initiation.py"
-          lines: "1349-1439"
-          note: "Trace-hint replay branch emits the same request keys."
+          lines: "727-753"
+          note: "Exact MATLAB calcResourceRequirements_Current formula (ATP = free DnaA + free 1mer_ADP + bound 1mer_ADP; H2O = (2:7) * free polymer_ATP)."
+          symbol: KarrReplicationInitiationProcess.calculate_request
+        - path: "opencell/vivarium/karr_request_calculators.py"
+          lines: "982-988"
+          note: "Dedicated pre-allocation Step executing before karr_allocation_step in the same tick."
+          symbol: RequestCalculatorRepInit.next_update
+        - path: "opencell/vivarium/karr_replication_initiation.py"
+          lines: "1436-1539"
+          note: "Trace-hint replay branch emits the same exact request formula."
           symbol: KarrReplicationInitiationProcess._next_update_from_trace_hint
-      note: "No dedicated request-calculator module exists in the OC port."
+      note: "Dedicated RequestCalculatorRepInit delegates to calculate_request before karr_allocation_step in the same tick."
     status: "implemented"
-    note: "Equivalent request semantics are embedded in next_update rather than a standalone calculator."
+    note: "Exact MATLAB request formula executes before allocation in the same tick via RequestCalculatorRepInit -> karr_allocation_step -> KarrReplicationInitiationEvolutionStep."
   evolveState:
     matlab:
       symbol: "evolveState"
@@ -47,21 +55,33 @@ integration_touchpoints:
       symbol: "KarrReplicationInitiationProcess.next_update"
       source:
         path: "opencell/vivarium/karr_replication_initiation.py"
-        lines: "527-743"
-        note: "Per-tick update path with allocated substrate reads and chromosome/protein writeback."
+        lines: "755-756"
+        note: "Standalone entry point delegating to evolve_state with allocated substrate reads and chromosome/protein/complex writeback."
         symbol: "KarrReplicationInitiationProcess.next_update"
       supporting:
         - path: "opencell/vivarium/karr_replication_initiation.py"
-          lines: "1484-1546"
-          note: "ATP activation and water-limited hydrolysis deltas."
+          lines: "758-972"
+          note: "Core post-allocation evolution sequence matching MATLAB step order with shared single ATP budget and canonical complex.counts writeback."
+          symbol: KarrReplicationInitiationProcess.evolve_state
+        - path: "opencell/vivarium/karr_replication_initiation.py"
+          lines: "3202-3210"
+          note: "Post-allocation chassis EvolutionStep running after karr_allocation_step in the same tick."
+          symbol: KarrReplicationInitiationEvolutionStep.next_update
+        - path: "opencell/vivarium/karr_replication_initiation.py"
+          lines: "1585-1647"
+          note: "ATP activation and water-limited polymer hydrolysis deltas."
           symbol: KarrReplicationInitiationProcess._activate_free_dnaa
         - path: "opencell/vivarium/karr_replication_initiation.py"
-          lines: "2571-2662"
+          lines: "2693-2783"
           note: "Aggregate binding+polymerization helper (source-faithful, ordered R1-4/R5/9mer/8mer bind then polymerize), matching MATLAB's combined bindProteinToChromosome + polymerize semantics."
           symbol: KarrReplicationInitiationProcess._bind_and_polymerize_dnaa_atp
-      note: "Replay-friendly trace-hint handling keeps the wiring aligned with the MATLAB step order."
+        - path: "opencell/vivarium/karr_replication_initiation.py"
+          lines: "3003-3035"
+          note: "Membrane-lipid reactivation helper consuming remaining allocated ATP and emitting ADP 1:1 using fixture-derived membraneConc."
+          symbol: KarrReplicationInitiationProcess._reactivate_free_dnaa_adp
+      note: "Same-tick post-allocation evolution via KarrReplicationInitiationEvolutionStep -> evolve_state; standalone next_update preserves direct API."
     status: "implemented"
-    note: "The MATLAB evolveState sequence is preserved, but the OC port is reorganized around next_update and trace hints."
+    note: "The MATLAB evolveState sequence and same-tick allocation order are preserved."
   calcFluxBounds:
     matlab:
       symbol: "ReplicationInitiation"
@@ -75,7 +95,7 @@ integration_touchpoints:
       symbol: "KarrReplicationInitiationProcess"
       source:
         path: "opencell/vivarium/karr_replication_initiation.py"
-        lines: "212-2611"
+        lines: "301-3150"
         note: "No LP-bound builder or flux-bound helper exists in this module. Representative OC anchor for non-implemented correspondence."
         symbol: "KarrReplicationInitiationProcess"
       note: OC does not implement this Karr method.
@@ -85,33 +105,33 @@ allocator:
   mode:
     karr: "allocation"
     oc_current: "allocation"
-    note: "Both sides treat ATP and H2O as allocator-mediated inputs; the OC port reads from substrates_allocated[self.name]."
+    note: "Both sides treat ATP and H2O as allocator-mediated inputs; RequestCalculatorRepInit runs before karr_allocation_step and KarrReplicationInitiationEvolutionStep consumes substrates_allocated[self.name] in the same tick."
   request_formula:
     matlab: "result(ATP) = free DnaA + DnaA-ADP + bound DnaA-ADP; result(H2O) = (2:7) * DnaA_polymer_ATP"
-    oc: "update['requests'][self.name][ATP] = max(0, free_dnaa_adp); update['requests'][self.name][H2O] = max(0, free_dnaa_atp)"
-    note: "The OC request is emitted inside next_update; there is no separate request-calculator file."
+    oc: "result[ATP] = free DnaA (MG_469_MONOMER) + free 1mer_ADP + bound 1mer_ADP; result[H2O] = (2:7) * free polymer_ATP (via RequestCalculatorRepInit -> KarrReplicationInitiationProcess.calculate_request)"
+    note: "Exact MATLAB formula executes before karr_allocation_step via RequestCalculatorRepInit and post-allocation evolution runs in the same tick via KarrReplicationInitiationEvolutionStep."
   requests:
     - wid: "ATP"
       compartment: "cytosol"
       source: "karr"
-      note: "Allocator request for free-DnaA activation and maintenance demand."
+      note: "Allocator request for free-DnaA activation and DnaA-ADP reactivation demand."
     - wid: "H2O"
       compartment: "cytosol"
       source: "karr"
-      note: "Allocator request for polymer hydrolysis."
+      note: "Allocator request for free DnaA-ATP polymer hydrolysis ((2:7) * polymer_ATP)."
   bypasses:
     - wid: "ADP"
       compartment: "cytosol"
       source: "oc"
-      note: "Written directly to substrates as a hydrolysis product."
+      note: "Written directly to substrates as a membrane-regeneration reactivation product (ATP -> ADP in _reactivate_free_dnaa_adp)."
     - wid: "PI"
       compartment: "cytosol"
       source: "oc"
-      note: "Written directly to substrates as a hydrolysis product."
+      note: "Written directly to substrates as a polymer-hydrolysis product."
     - wid: "H"
       compartment: "cytosol"
       source: "oc"
-      note: "Written directly to substrates as a hydrolysis product."
+      note: "Written directly to substrates as a polymer-hydrolysis product."
 consume_stoichiometry:
   - wid: "ATP"
     compartment: "cytosol"
@@ -123,13 +143,13 @@ consume_stoichiometry:
       symbol: calcResourceRequirements_Current
     oc_anchor:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "1484-1494"
-      note: "Activation helper subtracts allocated ATP."
+      lines: "1585-1595"
+      note: "Activation helper subtracts allocated ATP and returns consumed count to decrement the shared ATP budget before reactivation."
       symbol: KarrReplicationInitiationProcess._activate_free_dnaa
     kind: expression
   - wid: "ATP"
     compartment: "cytosol"
-    formula_or_constant: "nReactivations = stochasticRound(min(this.substrates(this.substrateIndexs_atp), this.enzymes(this.enzymeIndexs_DnaAADP)) * this.reactivationRate); ATP consumed = nReactivations"
+    formula_or_constant: "nReactivations = min(remaining_atp, free_1mer_adp, stochasticRound(free_1mer_adp * (k_Regen/3600 * membraneConc)/(K_Regen_P4 + membraneConc) * dt)); ATP consumed = nReactivations"
     matlab_anchor:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/ReplicationInitiation.m"
       lines: "865-883"
@@ -137,14 +157,14 @@ consume_stoichiometry:
       symbol: releaseDnaAAxP
     oc_anchor:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "2884-2912"
-      note: "Reactivation helper updates protein pools only and does not emit ATP substrate decrement."
+      lines: "3003-3035"
+      note: "Reactivation helper consumes remaining allocated ATP 1:1 with ADP production using fixture-derived membraneConc."
       symbol: KarrReplicationInitiationProcess._reactivate_free_dnaa_adp
-    note: "MATLAB decrements ATP in reactivation; OC does not. See known_deviations."
+    note: "Both MATLAB and OC decrement remaining allocated ATP 1:1 during membrane-lipid reactivation."
     kind: expression
   - wid: "H2O"
     compartment: "cytosol"
-    formula_or_constant: "MATLAB: nDissociatingMonomers = (2:7) * nDissociatingPolymers with water clipping; OC: hydrolysis events are sampled from free DnaA-ATP and then clipped to available H2O (non-equivalent formula family)."
+    formula_or_constant: "nDissociatingMonomers = (2:7) * nDissociatingPolymers with iterative whole-polymer clipping to available H2O."
     matlab_anchor:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/ReplicationInitiation.m"
       lines: "560-581"
@@ -152,15 +172,15 @@ consume_stoichiometry:
       symbol: calcResourceRequirements_Current
     oc_anchor:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "1495-1546"
-      note: "Hydrolysis helper uses free-DnaA-ATP binomial dissociation with H2O clipping; this is not MATLAB's polymer-indexed formula."
+      lines: "1597-1647"
+      note: "Hydrolysis helper computes exact polymer-indexed (2:7) * polymer_counts with iterative whole-polymer water clipping."
       symbol: KarrReplicationInitiationProcess._inactivate_free_dnaa_atp
-    note: "MATLAB enforces polymer-indexed hydrolysis demand; OC uses free-pool event sampling instead (CODE_DEVIATES)."
+    note: "Both MATLAB and OC enforce exact polymer-indexed hydrolysis demand with whole-polymer water clipping."
     kind: expression
 produce_stoichiometry:
   - wid: "ADP"
     compartment: "cytosol"
-    formula_or_constant: "MATLAB: ADP produced = nReactivations in reactivateFreeDnaAADP (ATP -> ADP); OC: ADP produced = nDissociatingMonomers in hydrolysis helper."
+    formula_or_constant: "nReactivations in reactivateFreeDnaAADP / _reactivate_free_dnaa_adp (ATP -> ADP 1:1)"
     matlab_anchor:
       path: "data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/ReplicationInitiation.m"
       lines: "865-883"
@@ -168,10 +188,10 @@ produce_stoichiometry:
       symbol: releaseDnaAAxP
     oc_anchor:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "1495-1546"
-      note: "Hydrolysis product written directly to substrates; OC reactivation helper does not emit substrate ADP."
-      symbol: KarrReplicationInitiationProcess._inactivate_free_dnaa_atp
-    note: "MATLAB ADP production is reactivation-coupled; OC ADP production is hydrolysis-coupled. See known_deviations."
+      lines: "3003-3035"
+      note: "Reactivation helper writes substrate ADP 1:1 with ATP consumption."
+      symbol: KarrReplicationInitiationProcess._reactivate_free_dnaa_adp
+    note: "Both MATLAB and OC produce substrate ADP exclusively during reactivation (1:1 ATP -> ADP)."
     kind: expression
   - wid: "PI"
     compartment: "cytosol"
@@ -183,8 +203,8 @@ produce_stoichiometry:
       symbol: calcResourceRequirements_Current
     oc_anchor:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "1495-1546"
-      note: "Hydrolysis product written directly to substrates."
+      lines: "1597-1647"
+      note: "Polymer-hydrolysis product written directly to substrates."
       symbol: KarrReplicationInitiationProcess._inactivate_free_dnaa_atp
     kind: expression
   - wid: "H"
@@ -197,8 +217,8 @@ produce_stoichiometry:
       symbol: calcResourceRequirements_Current
     oc_anchor:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "1495-1546"
-      note: "Hydrolysis product written directly to substrates."
+      lines: "1597-1647"
+      note: "Polymer-hydrolysis product written directly to substrates."
       symbol: KarrReplicationInitiationProcess._inactivate_free_dnaa_atp
     kind: expression
 stoichiometry_oracle:
@@ -221,17 +241,17 @@ compartment_routing:
     consume_compartment:
     produce_compartment: "cytosol"
     mismatch: false
-    note: "Direct cytosolic hydrolysis product."
+    note: "Direct cytosolic reactivation product (ATP -> ADP)."
   - wid: "PI"
     consume_compartment:
     produce_compartment: "cytosol"
     mismatch: false
-    note: "Direct cytosolic hydrolysis product."
+    note: "Direct cytosolic polymer-hydrolysis product."
   - wid: "H"
     consume_compartment:
     produce_compartment: "cytosol"
     mismatch: false
-    note: "Direct cytosolic hydrolysis product."
+    note: "Direct cytosolic polymer-hydrolysis product."
 unit_conversion_chain:
   source_units: "molecules/tick"
   target_units: "molecules/tick"
@@ -242,9 +262,9 @@ unit_conversion_chain:
       constants: []
       anchor:
         path: "opencell/vivarium/karr_replication_initiation.py"
-        lines: "527-743"
+        lines: "758-972"
         note: Process works directly in per-tick integer counts; no unit conversion needed.
-        symbol: KarrReplicationInitiationProcess.next_update
+        symbol: KarrReplicationInitiationProcess.evolve_state
       note: Process works directly in per-tick integer counts; no unit conversion needed.
   note: "This process does not require unit conversion (per-tick integer counts throughout)."
 dependencies:
@@ -303,47 +323,57 @@ source_anchors:
   oc_blocks:
     process_bootstrap:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "212-466"
-      note: "Class definition, fixture load, and default chromosome bootstrap."
+      lines: "301-628"
+      note: "Class definition, fixture load (including CellMass membraneConc), and default chromosome bootstrap."
       symbol: KarrReplicationInitiationProcess
     ports_schema:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "610-668"
-      note: "Ports including requests and substrates_allocated."
+      lines: "630-693"
+      note: "Ports including canonical protein.counts (MG_469_MONOMER), complex.counts (14 MG_469_*MER_* complexes), requests, and substrates_allocated."
       symbol: KarrReplicationInitiationProcess.ports_schema
+    request_calculator:
+      path: "opencell/vivarium/karr_request_calculators.py"
+      lines: "960-988"
+      note: "Dedicated pre-allocation RequestCalculatorRepInit step delegating to calculate_request."
+      symbol: RequestCalculatorRepInit
     next_update:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "527-743"
-      note: "Main per-tick update path and request emission."
-      symbol: KarrReplicationInitiationProcess.next_update
+      lines: "758-972"
+      note: "Core post-allocation evolution path with shared ATP budget, supercoil-gated binding/polymerization, and canonical complex.counts writeback."
+      symbol: KarrReplicationInitiationProcess.evolve_state
+    chassis_evolution_step:
+      path: "opencell/vivarium/karr_replication_initiation.py"
+      lines: "3162-3210"
+      note: "Same-tick chassis RequestProcess + EvolutionStep handshake."
+      symbol: KarrReplicationInitiationEvolutionStep
     chromosome_helpers:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "745-1179"
+      lines: "974-1420"
       note: "Chromosome-store resolution, hemimethylation checks, and complex encoding."
       symbol: KarrReplicationInitiationProcess._resolve_chromosome_store
     trace_hint_update:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "1349-1439"
-      note: "Replay-friendly trace-hint path and request emission."
+      lines: "1436-1539"
+      note: "Replay-friendly trace-hint path and exact request emission."
       symbol: KarrReplicationInitiationProcess._next_update_from_trace_hint
     substrate_activation_hydrolysis:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "1484-1546"
-      note: "ATP activation and water-limited hydrolysis deltas."
+      lines: "1585-1647"
+      note: "ATP activation and water-limited polymer hydrolysis deltas."
       symbol: KarrReplicationInitiationProcess._activate_free_dnaa
     binding_polymerization:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "2571-2662"
-      note: "OriC polymerization and free-site binding, via the source-faithful aggregate bind+polymerize helper (ordered R1-4/R5/9mer/8mer)."
+      lines: "2693-2873"
+      note: "OriC polymerization and free-site binding (ATP and ADP-capped), via source-faithful aggregate bind+polymerize helpers."
       symbol: KarrReplicationInitiationProcess._bind_and_polymerize_dnaa_atp
     release_reactivation:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "2844-2912"
-      note: "Release (aggregate ATP/ADP semantics) and membrane-regeneration helpers."
+      lines: "2963-3035"
+      note: "Release (aggregate ATP/ADP semantics) and fixture-membraneConc reactivation helpers."
       symbol: KarrReplicationInitiationProcess._release_dnaa_axp
     initiation_trigger:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "2981-2992"
+      lines: "3085-3095"
       note: "Replication initiation predicate."
       symbol: KarrReplicationInitiationProcess._check_initiation_trigger
 provenance:
@@ -352,22 +382,24 @@ provenance:
   kb_version: "unknown"
   extraction_date_utc: "2026-06-30"
   notes: >-
-    last_audited=2026-06-29; audited_by=gpt-5.4-mini (codex; row authored Day-43 EOD);
-    oc_commit_sha=61a5a06e8031af3159dffa436655ade330be1fd9;
+    last_audited=2026-11-28; audited_by=tranche3-rep-init-doer;
     matlab_files_referenced=[data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/ReplicationInitiation.m,
     data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/@Simulation/evolveState.m,
     data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/@Simulation/initializeState.m];
-    oc_files_referenced=[opencell/vivarium/karr_replication_initiation.py];
+    oc_files_referenced=[opencell/vivarium/karr_replication_initiation.py,
+    opencell/vivarium/karr_request_calculators.py,
+    opencell/vivarium/karr_composite.py];
     fixture_files=[data/karr_fixtures/per_process/ReplicationInitiation_flat.mat];
     kb_version=unknown;
-    note=The current worktree was sparse for the raw MATLAB tree, so the M-file anchors were cross-checked against the full E:/opencell checkout.
-  last_audited: '2026-06-29'
-  audited_by: gpt-5.4-mini + parallel codex fleet (Day-43 EOD batch)
+    note=Reconciled RI-S3-02, RI-S4-01, RI-S4-02, RI-S4-03, and RI-S6-02 with exact AST line spans.
+  last_audited: '2026-11-28'
+  audited_by: tranche3-rep-init-doer
   oc_commit_sha: 61a5a06
   matlab_files_referenced:
     - data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/ReplicationInitiation.m
   oc_files_referenced:
     - opencell/vivarium/karr_replication_initiation.py
+    - opencell/vivarium/karr_request_calculators.py
 deviations:
   lp_bounds_source:
     karr: "unknown"
@@ -379,15 +411,12 @@ deviations:
       symbol: calcResourceRequirements_Current
     oc_anchor:
       path: "opencell/vivarium/karr_replication_initiation.py"
-      lines: "527-743"
-      note: "No LP-bound helper exists in the OC port; request/update logic lives directly in next_update."
-      symbol: KarrReplicationInitiationProcess.next_update
+      lines: "758-972"
+      note: "No LP-bound helper exists in the OC port; post-allocation evolution lives in evolve_state."
+      symbol: KarrReplicationInitiationProcess.evolve_state
   shared_pool_projection_merges_compartments: false
   known_deviations:
-    - "OC emits and consumes allocator state inside next_update instead of a dedicated request-calculator class."
-    - "OC's _initialize_state_based_on_final_conditions (karr_replication_initiation.py:951-1072) now ports MATLAB's initializeStateBasedOnFinalConditions (ReplicationInitiation.m:393-417) faithfully for the prewarm/init path (oriC gating, 9mer/8mer split, ordered R1-4/R5/9mer/8mer binding); MATLAB's separate theory-based steady-state solve (initializeStateBasedOnTheory / cubic-root helper, ReplicationInitiation.m:426-492) is still not reproduced."
+    - "OC's _initialize_state_based_on_final_conditions (karr_replication_initiation.py:1157-1288) ports MATLAB's initializeStateBasedOnFinalConditions (ReplicationInitiation.m:393-417) for standalone init tests and is not invoked during evolveState; MATLAB's separate theory-based steady-state solve (initializeStateBasedOnTheory / cubic-root helper, ReplicationInitiation.m:426-492) is still not reproduced."
     - "MATLAB's calcFluxBounds slot is absent for this process, so the schema-required row entry is marked not_implemented."
     - This process does not have Karr's calcFluxBounds method; it does not participate in FBA.
-    - "MATLAB reactivation consumes ATP and produces ADP (ATP -> ADP), but OC reactivation updates protein pools only and emits no ATP/ADP substrate deltas."
-    - "MATLAB hydrolysis water demand is polymer-indexed ((2:7) * nDissociatingPolymers), while OC hydrolysis water demand is driven by free-DnaA-ATP event sampling with clipping."
-  note: "The port keeps substrate wiring explicit and compartment-local; no compartment-flattening projection is involved."
+  note: "The port keeps substrate wiring explicit and compartment-local; RI-S3-02, RI-S4-01, RI-S4-02, RI-S4-03, and RI-S6-02 are reconciled."

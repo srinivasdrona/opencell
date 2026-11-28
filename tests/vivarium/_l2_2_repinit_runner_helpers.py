@@ -91,8 +91,29 @@ __all__ = [
 
 class RepInitTraceIdentityError(ValueError):
     """Raised when a ReplicationInitiation L2.2 seed trace's filename token,
-    metadata/n_ticks, catalog M_ticks, or per-channel tick dimension do not
-    all mutually agree. Never silently truncated/coerced/waived."""
+    metadata/n_ticks, catalog M_ticks, per-channel tick dimension, 1-based
+    metadata/rng_seed identity, cross-seed channel schema, or load-time
+    source hash integrity fail validation. Never silently truncated, coerced,
+    or waived."""
+
+
+def _read_metadata_int(handle: h5py.File, key: str, *, path: Path) -> int:
+    if "metadata" not in handle or key not in handle["metadata"]:
+        raise RepInitTraceIdentityError(f"{path} is missing metadata/{key}.")
+    values = np.asarray(handle["metadata"][key][()]).reshape(-1)
+    if values.size == 0:
+        raise RepInitTraceIdentityError(f"{path}: metadata/{key} is empty.")
+    try:
+        raw_val = float(values[0])
+    except (TypeError, ValueError) as exc:
+        raise RepInitTraceIdentityError(
+            f"{path}: metadata/{key} must be an integer; got {values[0]!r}."
+        ) from exc
+    if not np.isfinite(raw_val) or not raw_val.is_integer():
+        raise RepInitTraceIdentityError(
+            f"{path}: metadata/{key} must be an integer; got {values[0]!r}."
+        )
+    return int(raw_val)
 
 
 def _catalog_entry() -> dict[str, Any]:
@@ -199,16 +220,153 @@ def repinit_v2_seed_mat_path(seed: int) -> Path:
     return path
 
 
+def _load_repinit_seeded_mat_channels(
+    seed_paths: list[Path],
+    *,
+    catalog_m: int,
+) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], int]:
+    """Load ReplicationInitiation's verified seed traces with load-time source
+    hash capture, cross-seed schema preflight, fail-closed 1-based
+    ``metadata/rng_seed == seed + 1`` identity enforcement (per
+    ``REPINIT_SEED_MANIFEST.json``), observable/tick consistency checks, and
+    end-of-load source hash re-verification."""
+    import _l2_2_design_a_runner_helpers as _shared
+
+    input_sources = [_shared.capture_input_source(path) for path in seed_paths]
+    try:
+        _shared._seed_schema_preflight(seed_paths, process_name=_PROCESS_NAME)
+    except ValueError as exc:
+        raise RepInitTraceIdentityError(str(exc)) from exc
+
+    before_by_channel: dict[str, list[np.ndarray]] = {}
+    after_by_channel: dict[str, list[np.ndarray]] = {}
+    before_keys_expected: tuple[str, ...] | None = None
+    after_keys_expected: tuple[str, ...] | None = None
+    n_ticks_expected: int | None = None
+    seen_rng_seeds: dict[int, Path] = {}
+
+    for seed, (source, seed_path) in enumerate(zip(input_sources, seed_paths, strict=True)):
+        expected_rng_seed = seed + 1
+        with h5py.File(seed_path, "r") as handle:
+            metadata_n_ticks = _read_metadata_int(handle, "n_ticks", path=seed_path)
+            if metadata_n_ticks != catalog_m:
+                raise RepInitTraceIdentityError(
+                    f"{seed_path}: metadata/n_ticks={metadata_n_ticks} does not equal "
+                    f"catalog M_ticks={catalog_m}."
+                )
+
+            embedded_seed = _read_metadata_int(handle, "rng_seed", path=seed_path)
+            if embedded_seed in seen_rng_seeds:
+                raise RepInitTraceIdentityError(
+                    f"Duplicate metadata/rng_seed={embedded_seed} in {seed_path} "
+                    f"(already seen in {seen_rng_seeds[embedded_seed]}; "
+                    f"expected 1-based rng_seed={expected_rng_seed} for seed {seed})."
+                )
+            if embedded_seed != expected_rng_seed:
+                raise RepInitTraceIdentityError(
+                    f"Input seed identity mismatch in {seed_path}: "
+                    f"metadata/rng_seed={embedded_seed} != {expected_rng_seed} "
+                    f"(expected 1-based seed+1 for 0-based seed {seed})."
+                )
+            seen_rng_seeds[embedded_seed] = seed_path
+            source["seed"] = seed
+            source["rng_seed"] = embedded_seed
+
+            if "states_before" not in handle or "states_after" not in handle:
+                raise RepInitTraceIdentityError(
+                    f"Missing states_before/states_after groups in {seed_path}."
+                )
+
+            before_group = handle["states_before"]
+            after_group = handle["states_after"]
+            before_keys = tuple(sorted(str(key) for key in before_group))
+            after_keys = tuple(sorted(str(key) for key in after_group))
+            if before_keys_expected is None:
+                before_keys_expected = before_keys
+                after_keys_expected = after_keys
+            elif before_keys != before_keys_expected or after_keys != after_keys_expected:
+                raise RepInitTraceIdentityError(
+                    "Observable schema drift across ensemble seeds: "
+                    f"{seed_path} before={before_keys} after={after_keys}; "
+                    f"expected before={before_keys_expected} after={after_keys_expected}"
+                )
+
+            for section_name, group, keys, target in (
+                ("states_before", before_group, before_keys, before_by_channel),
+                ("states_after", after_group, after_keys, after_by_channel),
+            ):
+                for channel in keys:
+                    # Chromosome is a structured sparse-triple group loaded
+                    # separately via `load_chromosome_oracle_for_process`;
+                    # still re-check its tick dimension here.
+                    if channel == "chromosome":
+                        tick_dim = _channel_tick_dimension(group[channel])
+                        if tick_dim != catalog_m:
+                            raise RepInitTraceIdentityError(
+                                f"{seed_path}: channel {section_name}/{channel} tick dimension "
+                                f"{tick_dim} does not equal catalog M_ticks={catalog_m}."
+                            )
+                        continue
+                    try:
+                        matrix = _shared._matlab_channel_matrix(handle, group[channel])
+                    except ValueError as exc:
+                        raise RepInitTraceIdentityError(
+                            f"{seed_path} ({section_name}/{channel}): {exc}"
+                        ) from exc
+                    if matrix.shape[0] != catalog_m:
+                        raise RepInitTraceIdentityError(
+                            f"Channel tick-count drift in {seed_path} channel "
+                            f"{section_name}/{channel!r}: {matrix.shape[0]} vs "
+                            f"catalog M_ticks={catalog_m}"
+                        )
+                    if n_ticks_expected is None:
+                        n_ticks_expected = int(matrix.shape[0])
+                    elif matrix.shape[0] != n_ticks_expected:
+                        raise RepInitTraceIdentityError(
+                            f"Channel tick-count drift in {seed_path} channel "
+                            f"{section_name}/{channel!r}: {matrix.shape[0]} vs "
+                            f"expected {n_ticks_expected}"
+                        )
+                    target.setdefault(channel, []).append(matrix)
+
+    try:
+        before_stacked = {
+            channel: np.asarray(np.stack(matrices, axis=0), dtype=np.float64)
+            for channel, matrices in before_by_channel.items()
+        }
+        after_stacked = {
+            channel: np.asarray(np.stack(matrices, axis=0), dtype=np.float64)
+            for channel, matrices in after_by_channel.items()
+        }
+    except ValueError as exc:
+        raise RepInitTraceIdentityError(
+            f"Channel width/shape drift while stacking {_PROCESS_NAME} ensemble seeds: {exc}"
+        ) from exc
+
+    try:
+        _shared.verify_input_sources(input_sources)
+    except ValueError as exc:
+        raise RepInitTraceIdentityError(str(exc)) from exc
+
+    return _shared._LoadedChannels(before_stacked, input_sources), after_stacked, int(n_ticks_expected or 0)
+
+
 def load_replication_initiation_v2_ensemble() -> dict[str, Any]:
     """Load ReplicationInitiation's genuine N=`catalog N_seeds`/
-    M=`catalog M_ticks` L2.2 ensemble oracle, with every seed's identity
-    independently verified by `repinit_v2_seed_mat_path` before any channel
-    is stacked. Reuses the shared, process-agnostic stacking/formatting
-    helpers (`_load_seeded_mat_channels`/`_format_ensemble_oracle`) via a
-    deferred import -- `_l2_2_design_a_runner_helpers.py` imports THIS
-    module's `load_replication_initiation_v2_ensemble` at module scope (to
-    bind `_load_replication_initiation_v2_ensemble`), so importing it back
-    at our own module scope would be a circular import whose success
+    M=`catalog M_ticks` L2.2 ensemble oracle, with every seed's tick identity
+    verified by `repinit_v2_seed_mat_path`, load-time source hashes captured
+    and re-verified via `_shared.capture_input_source` /
+    `_shared.verify_input_sources`, cross-seed channel schema verified via
+    `_shared._seed_schema_preflight`, and ReplicationInitiation's documented
+    1-based `metadata/rng_seed == seed + 1` contract enforced fail-closed
+    while keeping 0-based `seed_ids` (`0..N-1`) for
+    `load_chromosome_oracle_for_process`.
+
+    Reuses the shared, process-agnostic helpers from
+    `_l2_2_design_a_runner_helpers` via a deferred import -- that module
+    imports THIS module's `load_replication_initiation_v2_ensemble` at module
+    scope (to bind `_load_replication_initiation_v2_ensemble`), so importing
+    it back at our own module scope would be a circular import whose success
     depends on which module a caller happens to import first; resolving it
     lazily here sidesteps that entirely (mirrors
     `_l2_2_dnas_runner_helpers.run_dna_supercoiling_tick`'s identical
@@ -217,9 +375,15 @@ def load_replication_initiation_v2_ensemble() -> dict[str, Any]:
 
     catalog_m = _catalog_m_ticks()
     n_seeds = _catalog_n_seeds()
+    if n_seeds <= 0:
+        raise RepInitTraceIdentityError(
+            f"PROCESS_CATALOG.yaml's {_PROCESS_NAME!r} entry must have N_seeds >= 1 "
+            f"(got {n_seeds})."
+        )
     seed_paths = [repinit_v2_seed_mat_path(seed) for seed in range(n_seeds)]
-    before_channels, after_channels, n_ticks_loaded = _shared._load_seeded_mat_channels(
-        seed_paths, process_name=_PROCESS_NAME
+    before_channels, after_channels, n_ticks_loaded = _load_repinit_seeded_mat_channels(
+        seed_paths,
+        catalog_m=catalog_m,
     )
     if n_ticks_loaded != catalog_m:
         raise RepInitTraceIdentityError(

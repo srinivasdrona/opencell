@@ -91,13 +91,18 @@ from opencell.vivarium.karr_protein_processing_ii import (
 )
 from opencell.vivarium.karr_protein_translocation import KarrProteinTranslocationProcess
 from opencell.vivarium.karr_replication import KarrReplicationProcess
-from opencell.vivarium.karr_replication_initiation import KarrReplicationInitiationProcess
+from opencell.vivarium.karr_replication_initiation import (
+    REP_INIT_PHASE_STORE_KEY,
+    KarrReplicationInitiationEvolutionStep,
+    KarrReplicationInitiationRequestProcess,
+)
 from opencell.vivarium.karr_request_calculators import (
     RequestCalculatorD2,
     RequestCalculatorMetabolism,
     RequestCalculatorPD,
     RequestCalculatorProteinPathway,
     RequestCalculatorPTransloc,
+    RequestCalculatorRepInit,
     RequestCalculatorRibAsm,
     RequestCalculatorRNAPathway,
     RequestCalculatorTranscription,
@@ -283,6 +288,13 @@ class _CallableInitialStateDict(dict):
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         return self._bound_method(*args, **kwargs)
+
+
+class _StateDictWithGetValue(dict):
+    """A ``dict`` exposing ``get_value()`` for Engine/Composite state parity."""
+
+    def get_value(self) -> dict[str, Any]:
+        return self
 
 
 def _seed_condensation_enzyme_state(
@@ -2011,7 +2023,10 @@ def build_karr_chassis_v5(
     p_trans_proc = KarrProteinTranslocationProcess({"time_step": time_step_s})
     p_activation_proc = KarrProteinActivationProcess({"time_step": time_step_s})
 
-    rep_init_proc = KarrReplicationInitiationProcess({"time_step": time_step_s})
+    rep_init_proc = KarrReplicationInitiationRequestProcess({"time_step": time_step_s})
+    rep_init_evolution_step = KarrReplicationInitiationEvolutionStep(
+        {"rep_init_process": rep_init_proc}
+    )
     rep_proc = KarrReplicationProcess({"time_step": time_step_s})
     supercoil_proc = KarrDNASupercoilingProcess(
         {
@@ -2177,6 +2192,7 @@ def build_karr_chassis_v5(
     req_protein_translocation = RequestCalculatorPTransloc(
         {"protein_translocation_proc": p_trans_proc}
     )
+    req_rep_init = RequestCalculatorRepInit({"rep_init_proc": rep_init_proc})
     protein_flat_projection_pre, protein_flat_projection_post = (
         _new_protein_flat_projection_steps()
     )
@@ -2320,6 +2336,8 @@ def build_karr_chassis_v5(
         complex_counts.setdefault(wid, count)
     for wid in p_fold_proc.complex_enzyme_wids:
         complex_counts.setdefault(wid, float(p_fold_proc.enzyme_initial_counts_by_wid.get(wid, 0.0)))
+    for wid in rep_init_proc.complex_enzyme_wids:
+        complex_counts.setdefault(wid, 0.0)
     _seed_required_complex_wids(
         complex_counts=complex_counts,
         required_wids=p_mod_proc.complex_enzyme_wids,
@@ -2531,9 +2549,21 @@ def build_karr_chassis_v5(
         "karr_replication_initiation": {
             "chromosome": ("chromosome",),
             "protein": ("protein",),
+            "complex": ("complex",),
+            "boundEnzymes": ("boundEnzymes",),
             "substrates": ("substrates",),
-            "requests": ("requests",),
+            "requests": ("_internal_requests_rep_init",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (REP_INIT_PHASE_STORE_KEY,),
+        },
+        "karr_replication_initiation_evolution": {
+            "chromosome": ("chromosome",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "boundEnzymes": ("boundEnzymes",),
+            "substrates": ("substrates",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (REP_INIT_PHASE_STORE_KEY,),
         },
         "karr_replication": {
             "chromosome": ("chromosome",),
@@ -2663,6 +2693,13 @@ def build_karr_chassis_v5(
             "complex": ("complex",),
             "requests": ("requests",),
         },
+        "request_calculator_rep_init": {
+            "chromosome": ("chromosome",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "boundEnzymes": ("boundEnzymes",),
+            "requests": ("requests",),
+        },
         "karr_allocation_step": {
             "substrates": ("substrates",),
             "requests": ("requests",),
@@ -2709,6 +2746,7 @@ def build_karr_chassis_v5(
         "boundEnzymes": bound_enzymes_init,
         PHASE_STORE_KEY: {"request_ready": False},
         PP2_PHASE_STORE_KEY: {"request_ready": False},
+        REP_INIT_PHASE_STORE_KEY: {"request_ready": False},
         "chromosome": {
             **supercoil_init["chromosome"],
             "_shared_rand_stream_state": _seeded_chromosome_rand_stream_state(0),
@@ -2798,9 +2836,11 @@ def build_karr_chassis_v5(
             "request_calculator_metabolism": req_metabolism,
             "request_calculator_transcription": req_transcription,
             "request_calculator_translation": req_translation,
+            "request_calculator_rep_init": req_rep_init,
             "karr_allocation_step": allocation_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
+            "karr_replication_initiation_evolution": rep_init_evolution_step,
             "karr_chromosome_condensation_evolution": condensation_evolution_step,
             "karr_chromosome_segregation_evolution": segregation_evolution_step,
             "cell_cycle_coordinator": coordinator_step,
@@ -2823,6 +2863,7 @@ def build_karr_chassis_v5(
             "request_calculator_metabolism": [],
             "request_calculator_transcription": [],
             "request_calculator_translation": [],
+            "request_calculator_rep_init": [],
             "karr_allocation_step": [
                 ("request_calculator_d2",),
                 ("request_calculator_pd",),
@@ -2834,7 +2875,9 @@ def build_karr_chassis_v5(
                 ("request_calculator_metabolism",),
                 ("request_calculator_transcription",),
                 ("request_calculator_translation",),
+                ("request_calculator_rep_init",),
             ],
+            "karr_replication_initiation_evolution": [("karr_allocation_step",)],
             "karr_chromosome_condensation_evolution": [("karr_allocation_step",)],
             "karr_protein_processing_i": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
@@ -2846,6 +2889,7 @@ def build_karr_chassis_v5(
                 ("karr_protein_processing_i",),
                 ("karr_allocation_step",),
                 ("karr_protein_modification_evolution",),
+                ("karr_replication_initiation_evolution",),
                 ("karr_chromosome_condensation_evolution",),
                 ("karr_chromosome_segregation_evolution",),
                 ("karr_protein_processing_ii_evolution",),
@@ -3007,6 +3051,7 @@ def build_karr_chassis_v6(
         "phenotype_observables": ("phenotype_observables",),
     }
     flow["karr_observability_step"] = [
+        ("karr_replication_initiation_evolution",),
         ("karr_chromosome_condensation_evolution",),
         ("karr_chromosome_segregation_evolution",),
         ("protein_flat_projection_post",),
@@ -3030,6 +3075,7 @@ def build_karr_chassis_v6(
     # v4/v5) while preserving every pre-existing `composite.initial_state()`
     # CALL site's exact behavior (see `_CallableInitialStateDict`).
     composite.initial_state = _CallableInitialStateDict(initial_state, composite.initial_state)
+    composite.state = _StateDictWithGetValue(composite.state)
     return composite
 
 __all__ = [
