@@ -990,7 +990,7 @@ def build_karr_chassis_v3(
         (m2_proc.name, list(m2_proc.allocation_substrate_wids)),
         (m3_proc.name, list(m3_proc.allocation_substrate_wids)),
         ("karr_macromolecular_complexation", list(d2_proc.substrate_wids)),
-        ("karr_protein_decay_light", ["ATP", "H2O"]),
+        ("karr_protein_decay_light", list(decay_proc.allocation_substrate_wids)),
         (p_trans_proc.name, list(p_trans_proc.allocation_substrate_wids)),
     ]
     if m1_proc.allocation_substrate_wids:
@@ -1073,7 +1073,7 @@ def build_karr_chassis_v3(
             "protein": ("protein",),
             "rna": ("rna",),
             "requests": ("_internal_requests",),
-            "substrates_allocated": ("_internal_substrates_allocated",),
+            "substrates_allocated": ("substrates_allocated",),
         },
         "karr_protein_translocation": {
             "substrates": ("substrates",),
@@ -1351,7 +1351,7 @@ def build_karr_chassis_v4(
         (m2_proc.name, list(m2_proc.allocation_substrate_wids)),
         (m3_proc.name, list(m3_proc.allocation_substrate_wids)),
         ("karr_macromolecular_complexation", list(d2_proc.substrate_wids)),
-        ("karr_protein_decay_light", ["ATP", "H2O"]),
+        ("karr_protein_decay_light", list(decay_proc.allocation_substrate_wids)),
         (
             ribasm_proc.name,
             [ribasm_proc.substrate_wid_gtp, ribasm_proc.substrate_wid_h2o],
@@ -1591,7 +1591,7 @@ def build_karr_chassis_v4(
             "protein": ("protein",),
             "rna": ("rna",),
             "requests": ("_internal_requests_pd",),
-            "substrates_allocated": ("_internal_substrates_allocated_pd",),
+            "substrates_allocated": ("substrates_allocated",),
         },
         "karr_trna_aminoacylation": {
             "substrates": ("substrates",),
@@ -2111,7 +2111,7 @@ def build_karr_chassis_v5(
                 (m2_proc.name, list(m2_proc.allocation_substrate_wids)),
                 (m3_proc.name, list(m3_proc.allocation_substrate_wids)),
                 ("karr_macromolecular_complexation", list(d2_proc.substrate_wids)),
-                ("karr_protein_decay_light", ["ATP", "H2O"]),
+                ("karr_protein_decay_light", list(decay_proc.allocation_substrate_wids)),
                 (
                     ribasm_proc.name,
                     [ribasm_proc.substrate_wid_gtp, ribasm_proc.substrate_wid_h2o],
@@ -2422,7 +2422,7 @@ def build_karr_chassis_v5(
             "protein": ("protein",),
             "rna": ("rna",),
             "requests": ("_internal_requests_pd",),
-            "substrates_allocated": ("_internal_substrates_allocated_pd",),
+            "substrates_allocated": ("substrates_allocated",),
         },
         "karr_trna_aminoacylation": {
             "substrates": ("substrates",),

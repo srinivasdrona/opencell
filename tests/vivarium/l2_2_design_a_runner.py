@@ -931,6 +931,17 @@ def run_design_a(
         sample_process=sample_process,
     )
     wids_by_channel = _observable_wids(process, sample_process)
+    protein_decay_before_raw: dict[str, np.ndarray] = {}
+    if process == "ProteinDecay":
+        for raw_key, sample_key in (
+            ("before_monomers_raw", "oracle_before_monomers_raw"),
+            ("before_complexs_raw", "oracle_before_complexs_raw"),
+            ("before_rnas_raw", "oracle_before_rnas_raw"),
+        ):
+            if raw_key in oracle:
+                protein_decay_before_raw[sample_key] = _normalize_seed_axis(
+                    oracle[raw_key], seed_indices, m_ticks
+                )
     metabolism_before_cube: np.ndarray | None = None
     metabolism_after_cube: np.ndarray | None = None
     if effective_metric_type == "fva_feasibility":
@@ -1088,12 +1099,15 @@ def run_design_a(
                     {
                         "monomer_wids": wids_by_channel["monomers"],
                         "complex_wids": wids_by_channel["complexs"],
+                        "rna_wids": [str(x) for x in getattr(sample_process, "rna_wids", ())],
                         "oracle_before_monomers": before_vectors["monomers"][seed_index, tick],
                         "oracle_before_complexs": before_vectors["complexs"][seed_index, tick],
                         "oracle_after_monomers": after_vectors["monomers"][seed_index, tick],
                         "oracle_after_complexs": after_vectors["complexs"][seed_index, tick],
                     }
                 )
+                for sample_key, raw_tensor in protein_decay_before_raw.items():
+                    sample_state[sample_key] = raw_tensor[seed_index, tick]
             if process == "MacromolecularComplexation":
                 sample_state.update(
                     {
