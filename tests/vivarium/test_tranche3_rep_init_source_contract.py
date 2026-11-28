@@ -408,20 +408,28 @@ def test_chassis_same_tick_request_allocation_evolve_no_one_tick_lag(
     mini_engine.update(1.0)
     after = mini_engine.state.get_value()
 
-    # Exact tick-1 contract: req(ATP)=6, req(H2O)=14 -> grant -> activate 6 + hydrolyze 2x7mer.
+    # Exact tick-1 contract under MATLAB @Simulation/evolveState.m:35-37 (A1 uncapped
+    # proportional share for sole consumer against oversupplied pool=500.0):
+    #   req(ATP)=6, req(H2O)=14 -> alloc(ATP)=500, alloc(H2O)=500 ->
+    #   step 1 activates 6 MG_469_MONOMER (-6 ATP),
+    #   step 2 hydrolyzes 2x7mer (-14 H2O, +14 PI, +14 H, +14 1mer_ADP),
+    #   step 9 reactivates n_regen = stochasticRound(14 * regen_rate) in {0, 1}
+    #   using remaining_atp = 494 (-n_regen ATP, +n_regen ADP).
     assert float(after["requests"]["karr_replication_initiation"]["ATP"]) == pytest.approx(6.0, abs=0.0)
     assert float(after["requests"]["karr_replication_initiation"]["H2O"]) == pytest.approx(14.0, abs=0.0)
-    assert float(after["substrates_allocated"]["karr_replication_initiation"]["ATP"]) == pytest.approx(6.0, abs=0.0)
-    assert float(after["substrates_allocated"]["karr_replication_initiation"]["H2O"]) == pytest.approx(14.0, abs=0.0)
-    assert float(after["substrates"]["ATP"]) == pytest.approx(494.0, abs=0.0)
+    assert float(after["substrates_allocated"]["karr_replication_initiation"]["ATP"]) == pytest.approx(500.0, abs=0.0)
+    assert float(after["substrates_allocated"]["karr_replication_initiation"]["H2O"]) == pytest.approx(500.0, abs=0.0)
+    n_regen = int(np.rint(float(after["substrates"]["ADP"])))
+    assert n_regen in (0, 1), f"Expected step-9 stochasticRound(~0.486) in {{0, 1}}, got ADP={after['substrates']['ADP']}"
+    assert float(after["substrates"]["ATP"]) == pytest.approx(494.0 - n_regen, abs=0.0)
     assert float(after["substrates"]["H2O"]) == pytest.approx(486.0, abs=0.0)
     assert float(after["substrates"]["PI"]) == pytest.approx(14.0, abs=0.0)
     assert float(after["substrates"]["H"]) == pytest.approx(14.0, abs=0.0)
-    assert float(after["substrates"]["ADP"]) == pytest.approx(0.0, abs=0.0)
+    assert float(after["substrates"]["ADP"]) == pytest.approx(float(n_regen), abs=0.0)
     assert float(after["protein"]["counts"][base_proc.dnaa_wid]) == pytest.approx(0.0, abs=0.0)
     assert float(after["complex"]["counts"]["MG_469_7MER_ATP"]) == pytest.approx(0.0, abs=0.0)
-    assert float(after["complex"]["counts"]["MG_469_1MER_ATP"]) == pytest.approx(6.0, abs=0.0)
-    assert float(after["complex"]["counts"]["MG_469_1MER_ADP"]) == pytest.approx(14.0, abs=0.0)
+    assert float(after["complex"]["counts"]["MG_469_1MER_ATP"]) == pytest.approx(6.0 + n_regen, abs=0.0)
+    assert float(after["complex"]["counts"]["MG_469_1MER_ADP"]) == pytest.approx(14.0 - n_regen, abs=0.0)
 
 
 def test_zero_grant_anti_oracle_control_no_spontaneous_activation_hydrolysis_or_init() -> None:
