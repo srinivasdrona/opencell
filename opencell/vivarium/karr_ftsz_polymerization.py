@@ -305,7 +305,7 @@ class KarrFtsZPolymerizationProcess(Process):
         Computes the GTP requirement strictly from current (pre-evolution)
         FtsZ + FtsZ_GDP counts and sets all other local substrates to 0.0.
         """
-        current_counts, _, _ = self._enzyme_counts_and_surface_from_state(states)
+        current_counts, _ = self._enzyme_counts_and_owner_from_state(states)
         request_gtp = float(
             max(
                 0,
@@ -325,9 +325,7 @@ class KarrFtsZPolymerizationProcess(Process):
             self._species_counts = self._initial_enzyme_counts.astype(np.int64).copy()
             self._initialized = True
 
-        current_counts, has_flat_enzymes, has_canonical = (
-            self._enzyme_counts_and_surface_from_state(states)
-        )
+        current_counts, owner = self._enzyme_counts_and_owner_from_state(states)
         self._species_counts = current_counts.copy()
 
         if not np.any(current_counts):
@@ -395,7 +393,7 @@ class KarrFtsZPolymerizationProcess(Process):
             update["substrates"] = {
                 wid: float(delta) for wid, delta in substrate_delta.items() if delta != 0
             }
-        if has_canonical:
+        if owner == "canonical":
             protein_deltas = {
                 wid: float(enzyme_delta[wid])
                 for wid in self.monomer_enzyme_wids
@@ -408,7 +406,7 @@ class KarrFtsZPolymerizationProcess(Process):
             }
             update["protein"] = {"counts": protein_deltas}
             update["complex"] = {"counts": complex_deltas}
-        if enzyme_delta and (has_flat_enzymes or not has_canonical):
+        elif enzyme_delta:
             update["enzymes"] = {wid: float(delta) for wid, delta in enzyme_delta.items()}
         return update
 
@@ -417,7 +415,7 @@ class KarrFtsZPolymerizationProcess(Process):
             self._species_counts = self._initial_enzyme_counts.astype(np.int64).copy()
             self._initialized = True
 
-        current_counts, _, _ = self._enzyme_counts_and_surface_from_state(states)
+        current_counts, _ = self._enzyme_counts_and_owner_from_state(states)
         if not np.any(current_counts):
             self._species_counts = current_counts.copy()
             return {}
@@ -665,9 +663,16 @@ class KarrFtsZPolymerizationProcess(Process):
             )
         return self._validated_volume_l(float(geometry["volume"]))
 
-    def _enzyme_counts_and_surface_from_state(
+    def _enzyme_counts_and_owner_from_state(
         self, states: dict[str, Any]
-    ) -> tuple[np.ndarray, bool, bool]:
+    ) -> tuple[np.ndarray, str]:
+        """Resolve current enzyme counts and their single active owner surface.
+
+        Returns `(counts, owner)` where `owner` is `"canonical"`, `"flat"`, or
+        `"internal"`. Callers emit deltas only to the active owner surface so an
+        unseeded default-zero shadow store in a live Vivarium Engine is never
+        driven negative or allowed to shadow subsequent ticks.
+        """
         enzyme_state = states.get("enzymes", {})
         has_flat = isinstance(enzyme_state, dict) and bool(enzyme_state)
 
@@ -688,7 +693,7 @@ class KarrFtsZPolymerizationProcess(Process):
         has_canonical = has_protein or has_complex
 
         if not has_flat and not has_canonical:
-            return self._species_counts.astype(np.int64).copy(), False, False
+            return self._species_counts.astype(np.int64).copy(), "internal"
 
         canonical_counts = np.zeros(len(self.enzyme_wids), dtype=np.int64)
         if has_canonical:
@@ -704,19 +709,19 @@ class KarrFtsZPolymerizationProcess(Process):
                 )
 
         if not has_flat:
-            return canonical_counts, False, True
+            return canonical_counts, "canonical"
 
         flat_counts = np.zeros(len(self.enzyme_wids), dtype=np.int64)
         for idx, wid in enumerate(self.enzyme_wids):
             flat_counts[idx] = _clamp_to_nonnegative_int(float(enzyme_state.get(wid, 0.0)))
 
         if has_canonical and not np.any(flat_counts) and np.any(canonical_counts):
-            return canonical_counts, True, True
-        return flat_counts, True, has_canonical
+            return canonical_counts, "canonical"
+        return flat_counts, "flat"
 
     def _enzyme_counts_from_state(self, states: dict[str, Any]) -> tuple[np.ndarray, bool]:
-        counts, has_flat, has_canonical = self._enzyme_counts_and_surface_from_state(states)
-        return counts, (has_flat or has_canonical)
+        counts, owner = self._enzyme_counts_and_owner_from_state(states)
+        return counts, owner != "internal"
 
     def _hint_enzyme_counts(self, current_counts: np.ndarray, hint_next: dict[str, Any]) -> np.ndarray:
         next_counts = current_counts.astype(np.int64).copy()
