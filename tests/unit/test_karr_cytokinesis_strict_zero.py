@@ -17,11 +17,20 @@ class _GuardedSubstrates(dict[str, float]):
 
 
 def test_karr_cytokinesis_strict_zero_no_global_fallback() -> None:
-    process = KarrCytokinesisProcess({"active_division_rate_per_s": 0.2, "progress_per_gtp": 0.1})
+    process = KarrCytokinesisProcess(
+        {
+            "rate_filament_binding_membrane": 0.0,
+            "rate_filament_dissociation": 0.0,
+            "rate_ftsz_gtp_hydrolysis": 1.0,
+        }
+    )
 
+    num_edges = process.calc_num_edges(
+        process.initial_pinched_diameter, process.default_filament_length_nm
+    )
     substrate_values = {wid: 0.0 for wid in process._substrate_wids}
-    substrate_values[process.gtp_wid] = 10_000.0
-    guarded_substrates = _GuardedSubstrates(substrate_values, process.gtp_wid)
+    substrate_values[process.water_wid] = 10_000.0
+    guarded_substrates = _GuardedSubstrates(substrate_values, process.water_wid)
 
     state = {
         "cell": {
@@ -29,13 +38,35 @@ def test_karr_cytokinesis_strict_zero_no_global_fallback() -> None:
             "division_progress": 0.0,
             "division_complete": False,
         },
-        "chromosome": {"segregation_progress": 1.0},
+        "chromosome": {"segregation_progress": 1.0, "segregated": True},
+        "geometry": {
+            "width": process.initial_width,
+            "pinchedDiameter": process.initial_pinched_diameter,
+            "pinched": False,
+        },
+        "ftsZRing": {
+            "numEdges": num_edges,
+            "numEdgesOneStraight": 0,
+            "numEdgesTwoStraight": num_edges,
+            "numEdgesTwoBent": 0,
+            "numResidualBent": 0,
+            "numFtsZSubunitsPerFilament": process.num_ftsz_subunits_per_filament,
+            "filamentLengthInNm": process.default_filament_length_nm,
+        },
+        "enzymes": {wid: 0.0 for wid in process.fixture_enzyme_wids},
+        "boundEnzymes": {
+            process.fixture_enzyme_wids[process.enzyme_index_ftsz_gtp_polymer]: float(
+                2 * num_edges
+            ),
+        },
         "substrates": guarded_substrates,
-        "requests": {process.name: {process.gtp_wid: 0.0}},
-        "substrates_allocated": {process.name: {process.gtp_wid: 0.0}},
+        "requests": {process.name: {process.water_wid: 0.0}},
+        "substrates_allocated": {process.name: {process.water_wid: 0.0}},
     }
 
     update = process.next_update(1.0, state)
 
     assert abs(float(update.get("cell", {}).get("division_progress", 0.0))) <= 1.0e-12
-    assert abs(float(update.get("substrates", {}).get(process.gtp_wid, 0.0))) <= 1.0e-12
+    assert abs(float(update.get("substrates", {}).get(process.water_wid, 0.0))) <= 1.0e-12
+    assert update["ftsZRing"]["numEdgesTwoStraight"] == num_edges
+    assert update["ftsZRing"]["numEdgesTwoBent"] == 0

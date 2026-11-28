@@ -46,7 +46,7 @@ def _allocated_counts(
     process: KarrCytokinesisProcess,
     overrides: dict[str, float] | None = None,
 ) -> dict[str, float]:
-    counts = {process.gtp_wid: 0.0, process.water_wid: 0.0}
+    counts = {process.water_wid: 0.0}
     if overrides:
         counts.update({wid: float(value) for wid, value in overrides.items()})
     return counts
@@ -127,7 +127,6 @@ def _base_state(
         "boundEnzymes": _enzyme_counts(process, bound_enzymes),
         "requests": {
             process.name: {
-                process.gtp_wid: 0.0,
                 process.water_wid: 0.0,
             }
         },
@@ -239,7 +238,8 @@ def test_process_instantiates_with_faithful_surface() -> None:
     assert "ftsZRing" in schema
     assert "segregated" in schema["chromosome"]
     assert process.water_wid in schema["requests"][process.name]
-    assert process.gtp_wid in schema["requests"][process.name]
+    assert "GTP" not in schema["requests"][process.name]
+    assert "GTP" not in schema["substrates_allocated"][process.name]
     assert schema["cell"]["division_progress"]["_updater"] == "accumulate"
     assert schema["geometry"]["pinchedDiameter"]["_updater"] == "set"
     assert schema["ftsZRing"]["numEdgesTwoBent"]["_updater"] == "set"

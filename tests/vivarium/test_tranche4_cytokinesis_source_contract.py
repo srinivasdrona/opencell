@@ -605,8 +605,15 @@ def test_chassis_allocates_h2o_not_gtp_and_runs_same_tick_request_grant_evolve(
     engine.update(1.0)
     after = engine.state.get_value()
 
+    # MATLAB @Simulation/evolveState.m:35-37 (and A1-uncapped KarrAllocationStep):
+    # allocations = fix(requirements * (pool / max(1, total_demand))).
+    # Sole demander requesting 396 against a 1000 pool receives floor(396*(1000/396))=999,
+    # while consuming only its exact hydrolysis stoichiometry (396 H2O -> 604 remaining).
+    expected_alloc_h2o = float(
+        math.floor(expected_req_h2o * (1000.0 / max(1.0, expected_req_h2o)))
+    )
     assert after["requests"][KarrCytokinesisProcess.name] == {"H2O": expected_req_h2o}
-    assert after["substrates_allocated"][KarrCytokinesisProcess.name] == {"H2O": expected_req_h2o}
+    assert after["substrates_allocated"][KarrCytokinesisProcess.name] == {"H2O": expected_alloc_h2o}
     assert after["substrates"]["H2O"] == pytest.approx(1000.0 - expected_hydrolysis_h2o, abs=0.0)
     assert after["substrates"]["PI"] == pytest.approx(expected_hydrolysis_h2o, abs=0.0)
     assert after["substrates"]["H"] == pytest.approx(expected_hydrolysis_h2o, abs=0.0)
