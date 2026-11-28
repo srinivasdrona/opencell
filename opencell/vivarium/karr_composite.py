@@ -1932,7 +1932,9 @@ def build_karr_chassis_v5(
     p_activation_proc = KarrProteinActivationProcess({"time_step": time_step_s})
 
     rep_init_proc = KarrReplicationInitiationProcess({"time_step": time_step_s})
-    rep_proc = KarrReplicationProcess({"time_step": time_step_s})
+    rep_proc = KarrReplicationProcess(
+        {"time_step": time_step_s, "use_split_enzyme_stores": True}
+    )
     supercoil_proc = KarrDNASupercoilingProcess(
         {
             "time_step": time_step_s,

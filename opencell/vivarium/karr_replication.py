@@ -201,10 +201,12 @@ class KarrReplicationProcess(Process):
         "time_step": 1.0,
         "fork_polymerization_rate_bp_per_s": None,
         "helicase_atp_per_bp": 1.0,
+        "use_split_enzyme_stores": False,
     }
 
     def __init__(self, parameters: dict[str, Any] | None = None) -> None:
         super().__init__(parameters)
+        self.use_split_enzyme_stores = bool(self.parameters.get("use_split_enzyme_stores", False))
         self._load_fixtures(
             fixture_path=self.parameters["fixture_path"],
             chromosome_fixture_path=self.parameters["chromosome_fixture_path"],
@@ -2968,27 +2970,11 @@ class KarrReplicationProcess(Process):
                 },
             }
         )
-        return {
+        schema: dict[str, Any] = {
             "chromosome": chromosome_schema,
             "substrates": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": True}
                 for wid in self.substrate_wids
-            },
-            "enzymes": {
-                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
-                for wid in self.enzyme_wids
-            },
-            "protein": {
-                "counts": {
-                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
-                    for wid in self.monomer_enzyme_wids
-                }
-            },
-            "complex": {
-                "counts": {
-                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
-                    for wid in self.complex_enzyme_wids
-                }
             },
             "boundEnzymes": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
@@ -3006,6 +2992,25 @@ class KarrReplicationProcess(Process):
                 }
             },
         }
+        if self.use_split_enzyme_stores:
+            schema["protein"] = {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.monomer_enzyme_wids
+                }
+            }
+            schema["complex"] = {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.complex_enzyme_wids
+                }
+            }
+        else:
+            schema["enzymes"] = {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self.enzyme_wids
+            }
+        return schema
 
     def _zero_requests(self) -> dict[str, float]:
         return {wid: 0.0 for wid in [*self.dntp_wids, self.atp_wid, self.h2o_wid, self.nad_wid]}
@@ -3908,7 +3913,9 @@ class KarrReplicationProcess(Process):
             if isinstance(complex_state, dict) and isinstance(complex_state.get("counts"), dict)
             else {}
         )
-        use_split_enzyme_stores = (not enzymes_now_dict) and (bool(protein_counts) or bool(complex_counts))
+        use_split_enzyme_stores = self.use_split_enzyme_stores or (
+            (not enzymes_now_dict) and (bool(protein_counts) or bool(complex_counts))
+        )
         if use_split_enzyme_stores:
             monomer_set = set(self.monomer_enzyme_wids)
             enzymes_now: dict[str, float] = {
