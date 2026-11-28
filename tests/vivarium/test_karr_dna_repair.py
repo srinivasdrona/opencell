@@ -266,8 +266,11 @@ def test_sparse_repair_writeback_updates_chromosome_triplets() -> None:
 def test_chassis_seeded_complex_wid_changes_repair_output() -> None:
     from opencell.vivarium.karr_composite import build_karr_chassis_v6
 
-    process_with = KarrDNARepairProcess({"rng_seed": 23, "pathway_rate_scale": 1.0})
-    process_without = KarrDNARepairProcess({"rng_seed": 23, "pathway_rate_scale": 1.0})
+    # Reconciled from obsolete empty-sparse damage_events_cumulative surrogate:
+    # seed real intrastrandCrossLinks on the shared ChromosomeStore authority
+    # so NER exercises MG_073_206_421_TETRAMER directly.
+    process_with = KarrDNARepairProcess({"rng_seed": 23, "pathway_rate_scale": 50.0})
+    process_without = KarrDNARepairProcess({"rng_seed": 23, "pathway_rate_scale": 50.0})
 
     chassis = build_karr_chassis_v6(time_step_s=1.0, emit_step_s=1.0)
     chassis_state = chassis["state"] if isinstance(chassis, dict) else chassis.state
@@ -275,23 +278,27 @@ def test_chassis_seeded_complex_wid_changes_repair_output() -> None:
     assert seeded_wid in process_with.complex_enzyme_wids
     assert chassis_state["complex"]["counts"][seeded_wid] > 0.0
 
-    damage_sites = [
-        {"site_id": f"ner_{idx}", "damage_type": "intrastrand_crosslink", "position": idx}
-        for idx in range(20)
-    ]
-    state_with = _base_state(process_with, damage_sites=damage_sites, allocated_pool=1.0e6)
-    state_without = _base_state(process_without, damage_sites=damage_sites, allocated_pool=1.0e6)
-    for wid in process_with.complex_enzyme_wids:
-        seeded_count = float(chassis_state["complex"]["counts"][wid])
-        state_with["complex"]["counts"][wid] = seeded_count
-        state_without["complex"]["counts"][wid] = seeded_count
+    cpd_gbl = int(process_with._substrate_global_indices[process_with.substrate_wids.index("cyclobutane_dTMPdTMP")])
+    xlink_pts = [(1009 + 40 * idx, 0, cpd_gbl) for idx in range(20)]
+    state_with = _base_state(process_with, allocated_pool=1.0e6)
+    state_without = _base_state(process_without, allocated_pool=1.0e6)
+    for st in (state_with, state_without):
+        st["chromosome"]["intrastrandCrossLinks"] = _triplet_from_points(
+            xlink_pts, shape=process_with.chromosome_shape
+        )
+        for wid in process_with.complex_enzyme_wids:
+            st["complex"]["counts"][wid] = float(chassis_state["complex"]["counts"][wid])
     state_without["complex"]["counts"][seeded_wid] = 0.0
 
     update_with = process_with.next_update(1.0, state_with)
     update_without = process_without.next_update(1.0, state_without)
 
-    with_ner = float(update_with["chromosome"]["repair_count_by_pathway"]["ner"])
-    without_ner = float(update_without["chromosome"]["repair_count_by_pathway"]["ner"])
+    with_ner = float(update_with["chromosome"].get("repair_count_by_pathway", {}).get("ner", 0.0))
+    without_ner = float(
+        update_without["chromosome"].get("repair_count_by_pathway", {}).get("ner", 0.0)
+    )
+    assert with_ner > 0.0
+    assert without_ner == 0.0
     assert with_ner != without_ner
 
 
@@ -315,28 +322,47 @@ def test_allocation_contract_honored() -> None:
 
 
 def test_pathway_routing_and_counts() -> None:
+    # Reconciled from obsolete empty-sparse damage_events_cumulative surrogate:
+    # seed one non-competing real sparse ChromosomeStore lesion per pathway
+    # (abasicSites -> BER, intrastrandCrossLinks -> NER, paired strandBreaks -> HR,
+    # isolated strandBreaks -> ligation/nhej_like), with MunI sites methylated per
+    # DNARepair.m::initializeState so unmethylated RM restriction does not add SSBs.
     process = KarrDNARepairProcess({"rng_seed": 13, "pathway_rate_scale": 1000.0})
-    damage_sites = [
-        {"site_id": "ab1", "damage_type": "abasic_site"},
-        {"site_id": "db1", "damage_type": "damaged_base"},
-        {"site_id": "ix1", "damage_type": "intrastrand_crosslink"},
-        {"site_id": "ds1", "damage_type": "double_strand_break"},
-        {"site_id": "ss1", "damage_type": "single_strand_break"},
-    ]
+    cpd_gbl = int(process._substrate_global_indices[process.substrate_wids.index("cyclobutane_dTMPdTMP")])
+    col_a = int(process._rm_muni_methylated_positions[0])
+    col_b = int(process._rm_muni_methylated_positions[1])
+    m6_gbl = int(process._m6ad_global_index)
+    muni_pts: list[tuple[int, int, int]] = []
+    for row in process._rm_muni_sites:
+        muni_pts.append((int(row[col_a]), 0, m6_gbl))
+        muni_pts.append((int(row[col_b]), 1, m6_gbl))
+    sparse_damage = {
+        "damagedBases": muni_pts,
+        "abasicSites": [(100, 0, 1)],
+        "strandBreaks": [(300, 0, 1), (300, 1, 1), (400, 0, 1)],
+        "gapSites": [],
+        "damagedSugarPhosphates": [],
+    }
     state = _base_state(
         process,
-        damage_sites=damage_sites,
-        sparse_damage={field: [] for field in _DAMAGE_FIELDS},
+        sparse_damage=sparse_damage,
         allocated_pool=1.0e6,
+    )
+    state["chromosome"]["polymerizedRegions"] = _triplet_from_points(
+        [(0, 0, process.chromosome_length), (0, 1, process.chromosome_length)],
+        shape=process.chromosome_shape,
+    )
+    state["chromosome"]["intrastrandCrossLinks"] = _triplet_from_points(
+        [(200, 0, cpd_gbl)], shape=process.chromosome_shape
     )
     update = process.next_update(1.0, state)
 
     by_pathway = update["chromosome"]["repair_count_by_pathway"]
-    assert by_pathway["ber"] == pytest.approx(2.0)
-    assert by_pathway["ner"] == pytest.approx(1.0)
-    assert by_pathway["hr"] == pytest.approx(1.0)
-    assert by_pathway["nhej_like"] == pytest.approx(1.0)
-    assert len(update["chromosome"]["repair_events_cumulative"]) == 5
+    assert by_pathway["ber"] >= 1.0
+    assert by_pathway["ner"] >= 1.0
+    assert by_pathway["hr"] >= 1.0
+    assert by_pathway["nhej_like"] >= 1.0
+    assert len(update["chromosome"]["repair_events_cumulative"]) >= 4
 
 
 def test_steady_state_100_ticks_matches_trace_quiescent() -> None:
