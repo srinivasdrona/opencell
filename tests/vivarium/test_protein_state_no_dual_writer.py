@@ -81,6 +81,8 @@ PROTEIN_PROCESS_MANIFEST = (
     ("opencell.vivarium.karr_ribosome_assembly", "KarrRibosomeAssemblyProcess", ("counts",), "AUTH-W"),
     ("opencell.vivarium.karr_chromosome_segregation", "KarrChromosomeSegregationProcess", ("counts",), "AUTH-W"),
     ("opencell.vivarium.karr_replication_initiation", "KarrReplicationInitiationProcess", ("counts",), "AUTH-W"),
+    ("opencell.vivarium.karr_replication_initiation", "KarrReplicationInitiationRequestProcess", ("counts",), "AUTH-W"),
+    ("opencell.vivarium.karr_replication_initiation", "KarrReplicationInitiationEvolutionStep", ("counts",), "AUTH-W"),
     ("opencell.vivarium.karr_dna_supercoiling", "KarrDNASupercoilingProcess", ("counts",), "AUTH-W"),
     ("opencell.vivarium.protein_flat_projection_step", "ProteinFlatProjectionStep", (), "DERIVED-W/AUTH-W"),
     # Readers (DERIVED-R) / Excluded
@@ -92,6 +94,7 @@ PROTEIN_PROCESS_MANIFEST = (
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorProteinPathway", ("unprocessed_counts", "location"), "DERIVED-R"),
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRNAPathway", (), "DERIVED-R"),
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRibAsm", (), "DERIVED-R"),
+    ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRepInit", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_modification", "KarrRNAModificationProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_modification", "KarrRNAModificationEvolutionStep", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_processing", "KarrRNAProcessingProcess", (), "DERIVED-R"),
@@ -125,6 +128,18 @@ def _instantiate_process_with_dependencies(cls: type) -> Any:
         )
 
         return cls({"modification_process": KarrProteinModificationRequestProcess({})})
+    if name == "KarrReplicationInitiationEvolutionStep":
+        from opencell.vivarium.karr_replication_initiation import (
+            KarrReplicationInitiationRequestProcess,
+        )
+
+        return cls({"rep_init_process": KarrReplicationInitiationRequestProcess({})})
+    if name == "RequestCalculatorRepInit":
+        from opencell.vivarium.karr_replication_initiation import (
+            KarrReplicationInitiationProcess,
+        )
+
+        return cls({"rep_init_proc": KarrReplicationInitiationProcess({})})
     if name == "RequestCalculatorPTransloc":
         from opencell.vivarium.karr_protein_translocation import KarrProteinTranslocationProcess
 

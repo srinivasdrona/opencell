@@ -957,6 +957,37 @@ class RequestCalculatorMetabolism(Step):
         return total_mmol * 1e-3 * float(AVOGADRO)
 
 
+class RequestCalculatorRepInit(Step):
+    """Compute ReplicationInitiation ATP/H2O requests via exact MATLAB formula."""
+
+    name = "request_calculator_rep_init"
+    defaults: dict[str, Any] = {"rep_init_proc": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        from opencell.vivarium.karr_replication_initiation import (
+            KarrReplicationInitiationProcess,
+        )
+
+        _require_process_dependencies(
+            type(self).__name__,
+            self.parameters,
+            {"rep_init_proc": KarrReplicationInitiationProcess},
+        )
+        self._rep_init_proc = self.parameters["rep_init_proc"]
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self._rep_init_proc.request_ports_schema()
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        return {
+            "requests": {
+                self._rep_init_proc.name: self._rep_init_proc.calculate_request(states)
+            }
+        }
+
+
 __all__ = [
     "RequestCalculatorD2",
     "RequestCalculatorPD",
@@ -968,4 +999,5 @@ __all__ = [
     "RequestCalculatorTranslation",
     "RequestCalculatorPTransloc",
     "RequestCalculatorMetabolism",
+    "RequestCalculatorRepInit",
 ]

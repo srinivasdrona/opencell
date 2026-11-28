@@ -712,3 +712,152 @@ def test_chromosome_site_selection_uses_separate_stream_from_process_rng() -> No
         "draw exclusively from the separate _chromosome_rng stream"
     )
     assert p._chromosome_rng._state != chromosome_rng_state_before
+
+
+@pytest.mark.parametrize(
+    ("pool_atp", "pool_h2o", "expected_alloc_atp", "expected_alloc_h2o", "expected_adp"),
+    [
+        # Exact-supply: allocation == request, step 1 exhausts all 6 ATP so step 9 does 0 reactivations.
+        (6.0, 14.0, 6.0, 14.0, 0.0),
+        # Oversupply (@Simulation/evolveState.m:36-37 uncapped proportional share for sole consumer):
+        # alloc=500 -> step 1 uses 6 ATP, step 2 hydrolyzes 2x7mer -> 14 1mer_ADP,
+        # step 9 (rng_seed=0, membraneConc=18.7834 g/L) reactivates 1 1mer_ADP (ATP->ADP).
+        (500.0, 500.0, 500.0, 500.0, 1.0),
+    ],
+    ids=["exact_supply", "matlab_uncapped_oversupply"],
+)
+def test_same_tick_request_allocation_evolution_handshake(
+    pool_atp: float,
+    pool_h2o: float,
+    expected_alloc_atp: float,
+    expected_alloc_h2o: float,
+    expected_adp: float,
+) -> None:
+    """Verify RequestCalculatorRepInit -> KarrAllocationStep -> KarrReplicationInitiationEvolutionStep
+    executes in tick 1 (no 1-tick lag, no evolution at Engine construction) under both
+    exact-supply and MATLAB @Simulation/evolveState.m:36-37 uncapped oversupply."""
+    from vivarium.core.engine import Engine
+
+    from opencell.vivarium.karr_allocation_step import KarrAllocationStep
+    from opencell.vivarium.karr_replication_initiation import (
+        REP_INIT_PHASE_STORE_KEY,
+        KarrReplicationInitiationEvolutionStep,
+        KarrReplicationInitiationRequestProcess,
+    )
+    from opencell.vivarium.karr_request_calculators import RequestCalculatorRepInit
+
+    rep_proc = KarrReplicationInitiationRequestProcess({"rng_seed": 0, "time_step": 1.0})
+    req_step = RequestCalculatorRepInit({"rep_init_proc": rep_proc})
+    alloc_step = KarrAllocationStep(
+        {
+            "consumer_processes": [("karr_replication_initiation", ["ATP", "H2O"])],
+            "substrate_wids": ["ATP", "ADP", "PI", "H2O", "H"],
+        }
+    )
+    evo_step = KarrReplicationInitiationEvolutionStep({"rep_init_process": rep_proc})
+
+    chrom_init = rep_proc.build_default_chromosome_state(
+        replication_state="idle",
+        supercoiled=False,
+    )
+    initial_state: dict[str, Any] = {
+        "chromosome": chrom_init,
+        "protein": {"counts": {rep_proc.dnaa_wid: 6.0}},
+        "complex": {
+            "counts": {
+                wid: (2.0 if wid == "MG_469_7MER_ATP" else 0.0)
+                for wid in rep_proc.complex_enzyme_wids
+            }
+        },
+        "boundEnzymes": {wid: 0.0 for wid in rep_proc.enzyme_wids},
+        "substrates": {
+            "ATP": pool_atp,
+            "ADP": 0.0,
+            "PI": 0.0,
+            "H2O": pool_h2o,
+            "H": 0.0,
+        },
+        "requests": {"karr_replication_initiation": {"ATP": 0.0, "H2O": 0.0}},
+        "substrates_allocated": {"karr_replication_initiation": {"ATP": 0.0, "H2O": 0.0}},
+        REP_INIT_PHASE_STORE_KEY: {"request_ready": False},
+    }
+
+    engine = Engine(
+        processes={"karr_replication_initiation": rep_proc},
+        steps={
+            "request_calculator_rep_init": req_step,
+            "karr_allocation_step": alloc_step,
+            "karr_replication_initiation_evolution": evo_step,
+        },
+        flow={
+            "request_calculator_rep_init": [],
+            "karr_allocation_step": [("request_calculator_rep_init",)],
+            "karr_replication_initiation_evolution": [("karr_allocation_step",)],
+        },
+        topology={
+            "karr_replication_initiation": {
+                "chromosome": ("chromosome",),
+                "protein": ("protein",),
+                "complex": ("complex",),
+                "boundEnzymes": ("boundEnzymes",),
+                "substrates": ("substrates",),
+                "requests": ("_internal_requests_rep_init",),
+                "substrates_allocated": ("substrates_allocated",),
+                "phase": (REP_INIT_PHASE_STORE_KEY,),
+            },
+            "request_calculator_rep_init": {
+                "chromosome": ("chromosome",),
+                "protein": ("protein",),
+                "complex": ("complex",),
+                "boundEnzymes": ("boundEnzymes",),
+                "requests": ("requests",),
+            },
+            "karr_allocation_step": {
+                "substrates": ("substrates",),
+                "requests": ("requests",),
+                "substrates_allocated": ("substrates_allocated",),
+            },
+            "karr_replication_initiation_evolution": {
+                "chromosome": ("chromosome",),
+                "protein": ("protein",),
+                "complex": ("complex",),
+                "boundEnzymes": ("boundEnzymes",),
+                "substrates": ("substrates",),
+                "substrates_allocated": ("substrates_allocated",),
+                "phase": (REP_INIT_PHASE_STORE_KEY,),
+            },
+        },
+        initial_state=initial_state,
+        display_info=False,
+    )
+
+    # Engine construction must NOT run evolution (phase.request_ready == False).
+    at_init = engine.state.get_value()
+    assert float(at_init["protein"]["counts"][rep_proc.dnaa_wid]) == pytest.approx(6.0, abs=0.0)
+    assert float(at_init["complex"]["counts"]["MG_469_7MER_ATP"]) == pytest.approx(2.0, abs=0.0)
+
+    engine.update(1.0)
+    after = engine.state.get_value()
+
+    assert float(after["requests"]["karr_replication_initiation"]["ATP"]) == pytest.approx(6.0, abs=0.0)
+    assert float(after["requests"]["karr_replication_initiation"]["H2O"]) == pytest.approx(14.0, abs=0.0)
+    assert float(after["substrates_allocated"]["karr_replication_initiation"]["ATP"]) == pytest.approx(
+        expected_alloc_atp, abs=0.0
+    )
+    assert float(after["substrates_allocated"]["karr_replication_initiation"]["H2O"]) == pytest.approx(
+        expected_alloc_h2o, abs=0.0
+    )
+    assert float(after["substrates"]["ATP"]) == pytest.approx(pool_atp - 6.0 - expected_adp, abs=0.0)
+    assert float(after["substrates"]["ADP"]) == pytest.approx(expected_adp, abs=0.0)
+    assert float(after["substrates"]["H2O"]) == pytest.approx(pool_h2o - 14.0, abs=0.0)
+    assert float(after["substrates"]["PI"]) == pytest.approx(14.0, abs=0.0)
+    assert float(after["substrates"]["H"]) == pytest.approx(14.0, abs=0.0)
+    assert float(after["protein"]["counts"][rep_proc.dnaa_wid]) == pytest.approx(0.0, abs=0.0)
+    assert float(after["complex"]["counts"]["MG_469_7MER_ATP"]) == pytest.approx(0.0, abs=0.0)
+    assert float(after["complex"]["counts"]["MG_469_1MER_ATP"]) == pytest.approx(
+        6.0 + expected_adp, abs=0.0
+    )
+    assert float(after["complex"]["counts"]["MG_469_1MER_ADP"]) == pytest.approx(
+        14.0 - expected_adp, abs=0.0
+    )
+    assert after[REP_INIT_PHASE_STORE_KEY]["request_ready"] is False
