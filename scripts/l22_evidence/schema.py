@@ -780,7 +780,7 @@ SHARED_MASS_CONSTRUCTOR_FILES = {
         for name in (
             "Rna", "ProteinMonomer", "ProteinComplex", "ProteinActivation",
             "ProteinProcessingI", "ProteinProcessingII", "ProteinModification",
-            "ProteinTranslocation", "TerminalOrganelleAssembly",
+            "ProteinTranslocation", "TerminalOrganelleAssembly", "DNADamage",
         )
     },
 }

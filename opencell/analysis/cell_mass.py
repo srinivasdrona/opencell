@@ -302,8 +302,29 @@ class CellMassProjection:
         if complex_owners and len(set(complex_owners.values())) != 1:
             raise RuntimeError("ProteinActivation complex compartment axes disagree.")
         complex_compartments = next(iter(complex_owners.values()), ())
+        substrate_mw = _load_substrate_mw(m1)
+        dna_damage_fx = _protein_fixture("DNADamage", source_hashes)
+        dna_damage_wids = _fixture_wids(dna_damage_fx, "substrateWholeCellModelIDs")
+        dna_damage_mw = np.asarray(
+            dna_damage_fx["substrateMolecularWeights"], dtype=float
+        ).reshape(-1)
+        dna_damage_sm = np.asarray(
+            dna_damage_fx["reactionSmallMoleculeStoichiometryMatrix"], dtype=float
+        )
+        if len(dna_damage_wids) != dna_damage_mw.size or not np.all(
+            np.isfinite(dna_damage_mw) & (dna_damage_mw >= 0)
+        ):
+            raise RuntimeError("DNADamage substrate weights do not match its source rows.")
+        if dna_damage_sm.ndim != 2 or dna_damage_sm.shape[0] != len(dna_damage_wids):
+            raise RuntimeError(
+                "DNADamage small-molecule stoichiometry rows do not match substrate WIDs."
+            )
+        for row_idx in np.flatnonzero(np.any(dna_damage_sm != 0.0, axis=1)).tolist():
+            wid = dna_damage_wids[int(row_idx)]
+            if wid not in substrate_mw:
+                substrate_mw[wid] = float(dna_damage_mw[int(row_idx)])
         return cls(
-            substrate_mw=_load_substrate_mw(m1),
+            substrate_mw=substrate_mw,
             rna_mw_by_store=load_rna_form_mw(m2),
             protein_mw=_load_protein_mw(m3),
             migrated_wids=migrated,

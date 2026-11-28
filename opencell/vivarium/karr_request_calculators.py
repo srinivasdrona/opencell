@@ -957,8 +957,70 @@ class RequestCalculatorMetabolism(Step):
         return total_mmol * 1e-3 * float(AVOGADRO)
 
 
+class RequestCalculatorDNADamage(Step):
+    """Compute pre-allocation DNADamage substrate requests via Karr's
+    ``calcResourceRequirements_Current`` before ``KarrAllocationStep`` runs.
+
+    Primary source: ``@Simulation/evolveState.m:28-38, 63-70`` and
+    ``DNADamage.m:469-488``.
+    """
+
+    name = "request_calculator_dna_damage"
+    defaults: dict[str, Any] = {"dna_damage_proc": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        from opencell.vivarium.karr_dna_damage import KarrDNADamageProcess
+
+        _require_process_dependencies(
+            type(self).__name__,
+            self.parameters,
+            {"dna_damage_proc": KarrDNADamageProcess},
+        )
+        self._dna_damage_proc = self.parameters["dna_damage_proc"]
+
+    def ports_schema(self) -> dict[str, Any]:
+        from opencell.state.chromosome_store import sparse_triplet_schema
+        from opencell.vivarium.karr_dna_damage import _SPARSE_DAMAGE_FIELDS
+
+        shape = self._dna_damage_proc.chromosome_shape
+        chromosome_schema = {
+            field: sparse_triplet_schema(shape, emit=True)
+            for field in _SPARSE_DAMAGE_FIELDS
+        }
+        chromosome_schema["polymerizedRegions"] = sparse_triplet_schema(shape, emit=False)
+        return {
+            "chromosome": chromosome_schema,
+            "substrates": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._dna_damage_proc.substrate_wids
+            },
+            "requests": {
+                self._dna_damage_proc.name: {
+                    wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                    for wid in self._dna_damage_proc.allocation_substrate_wids
+                }
+            },
+        }
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        requirements = self._dna_damage_proc.calcResourceRequirements_Current(states)
+        return {
+            "requests": {
+                self._dna_damage_proc.name: {
+                    self._dna_damage_proc.substrate_wids[idx]: float(requirements[idx])
+                    for idx in self._dna_damage_proc._allocation_substrate_indices
+                    if 0 <= int(idx) < len(self._dna_damage_proc.substrate_wids)
+                    and int(idx) < requirements.size
+                }
+            }
+        }
+
+
 __all__ = [
     "RequestCalculatorD2",
+    "RequestCalculatorDNADamage",
     "RequestCalculatorPD",
     "RequestCalculatorRibAsm",
     "RequestCalculatorTRNA",

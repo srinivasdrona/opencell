@@ -88,6 +88,7 @@ from opencell.vivarium.karr_replication import KarrReplicationProcess
 from opencell.vivarium.karr_replication_initiation import KarrReplicationInitiationProcess
 from opencell.vivarium.karr_request_calculators import (
     RequestCalculatorD2,
+    RequestCalculatorDNADamage,
     RequestCalculatorMetabolism,
     RequestCalculatorPD,
     RequestCalculatorProteinPathway,
@@ -2097,6 +2098,7 @@ def build_karr_chassis_v5(
     req_protein_translocation = RequestCalculatorPTransloc(
         {"protein_translocation_proc": p_trans_proc}
     )
+    req_dna_damage = RequestCalculatorDNADamage({"dna_damage_proc": dna_damage_proc})
     protein_flat_projection_pre, protein_flat_projection_post = (
         _new_protein_flat_projection_steps()
     )
@@ -2114,6 +2116,8 @@ def build_karr_chassis_v5(
     initial_substrates: dict[str, float] = {sid: 0.0 for sid in allocation_substrates}
     for sid in m1_sub_ids:
         initial_substrates[sid] = karr_initial_counts.get(sid, _M1_SUBSTRATE_DEFAULT)
+    for wid in (*dna_damage_proc.active_small_molecule_wids, *dna_damage_proc.radiation_substrate_wids):
+        initial_substrates.setdefault(wid, 0.0)
     for wid, cnt in prot_init.items():
         if wid in initial_substrates:
             initial_substrates[wid] = max(initial_substrates[wid], cnt)
@@ -2563,6 +2567,11 @@ def build_karr_chassis_v5(
             "complex": ("complex",),
             "requests": ("requests",),
         },
+        "request_calculator_dna_damage": {
+            "chromosome": ("chromosome",),
+            "substrates": ("substrates",),
+            "requests": ("requests",),
+        },
         "karr_allocation_step": {
             "substrates": ("substrates",),
             "requests": ("requests",),
@@ -2697,6 +2706,7 @@ def build_karr_chassis_v5(
             "request_calculator_metabolism": req_metabolism,
             "request_calculator_transcription": req_transcription,
             "request_calculator_translation": req_translation,
+            "request_calculator_dna_damage": req_dna_damage,
             "karr_allocation_step": allocation_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
@@ -2721,6 +2731,7 @@ def build_karr_chassis_v5(
             "request_calculator_metabolism": [],
             "request_calculator_transcription": [],
             "request_calculator_translation": [],
+            "request_calculator_dna_damage": [],
             "karr_allocation_step": [
                 ("request_calculator_d2",),
                 ("request_calculator_pd",),
@@ -2732,6 +2743,7 @@ def build_karr_chassis_v5(
                 ("request_calculator_metabolism",),
                 ("request_calculator_transcription",),
                 ("request_calculator_translation",),
+                ("request_calculator_dna_damage",),
             ],
             "karr_chromosome_condensation_evolution": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
