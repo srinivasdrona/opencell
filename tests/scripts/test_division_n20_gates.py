@@ -488,7 +488,6 @@ def _synthetic_full_replay_grid(seed: int = 7, n_ticks: int = 3) -> WindowGrid:
         "boundEnzymes": {wid: 0.0 for wid in enzyme_wids},
         "substrates_allocated": {
             process.name: {
-                process.gtp_wid: 0.0,
                 process.water_wid: 1_000_000.0,
             }
         },
@@ -706,7 +705,7 @@ def test_cytokinesis_full_replay_constant_sut_is_detected():
     def constant_runner(process, _states):
         return {
             "requests": {
-                process.name: {process.gtp_wid: 0.0, process.water_wid: 0.0}
+                process.name: {process.water_wid: 0.0}
             },
             "geometry": {
                 "pinchedDiameter": 0.0,
