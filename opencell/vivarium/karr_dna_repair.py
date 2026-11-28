@@ -22,7 +22,7 @@ from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
-from vivarium.core.process import Process
+from vivarium.core.process import Process, Step
 
 from opencell.state.chromosome_store import (
     CHROMOSOME_FIELDS,
@@ -64,6 +64,11 @@ _RM_DERIVED_FIELDS = (
 )
 _UNSEEDED_RAND_STREAM_STATE = np.array([-1, -1], dtype=np.int64)
 _BASE_TO_CODE = {ord("A"): 0, ord("C"): 1, ord("G"): 2, ord("T"): 3}
+DNA_REPAIR_PHASE_STORE_KEY = "_internal_dna_repair_phase"
+
+
+def _phase_ports_schema() -> dict[str, Any]:
+    return {"request_ready": {"_default": False, "_updater": "set", "_emit": False}}
 
 
 @dataclass(frozen=True)
@@ -168,6 +173,7 @@ class KarrDNARepairProcess(Process):
         "time_step": 1.0,
         "chromosome_length_bp": float(ChromosomeStore.DEFAULT_SEQUENCE_LEN),
         "pathway_rate_scale": 1.0,
+        "defer_evolution_to_step": False,
     }
 
     def __init__(self, parameters: dict[str, Any] | None = None) -> None:
@@ -493,7 +499,48 @@ class KarrDNARepairProcess(Process):
                     wid: {"_default": 0.0, "_emit": False} for wid in self.tracked_substrates
                 }
             },
+            **(
+                {"phase": _phase_ports_schema()}
+                if bool(self.parameters.get("defer_evolution_to_step", False))
+                else {}
+            ),
         }
+
+    def evolution_ports_schema(self) -> dict[str, Any]:
+        """Port schema for post-allocation KarrDNARepairEvolutionStep."""
+        base = self.ports_schema()
+        return {
+            "chromosome": base["chromosome"],
+            "monomer_enzymes": {
+                wid: {
+                    "_default": self.enzyme_defaults.get(wid, 0.0),
+                    "_updater": "accumulate",
+                    "_emit": False,
+                }
+                for wid in self.protein_enzyme_wids
+            },
+            "complex_enzymes": {
+                wid: {
+                    "_default": self.enzyme_defaults.get(wid, 0.0),
+                    "_updater": "accumulate",
+                    "_emit": False,
+                }
+                for wid in self.complex_enzyme_wids
+            },
+            "boundEnzymes": base["boundEnzymes"],
+            "substrates": base["substrates"],
+            "substrates_allocated": base["substrates_allocated"],
+            "phase": _phase_ports_schema(),
+        }
+
+    def calc_resource_requirements_current(
+        self,
+        states: dict[str, Any],
+        *,
+        dt: float | None = None,
+    ) -> dict[str, float]:
+        """Snake-case alias of literal MATLAB calcResourceRequirements_Current."""
+        return self.calcResourceRequirements_Current(states, dt=dt)
 
     def calcResourceRequirements_Current(  # noqa: N802
         self,
@@ -599,6 +646,21 @@ class KarrDNARepairProcess(Process):
         }
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        if bool(self.parameters.get("defer_evolution_to_step", False)):
+            if states.get("phase", {}).get("request_ready") is True:
+                update = self.evolve_state(timestep, states)
+                update["phase"] = {"request_ready": False}
+                return update
+            return {"phase": {"request_ready": True}}
+        return self.evolve_state(timestep, states)
+
+    def evolve_state(
+        self,
+        timestep: float,
+        states: dict[str, Any],
+        *,
+        include_requests: bool = True,
+    ) -> dict[str, Any]:
         dt = float(timestep) if timestep > 0 else float(self.parameters["time_step"])
         chrom_state = states.get("chromosome", {})
 
@@ -877,9 +939,12 @@ class KarrDNARepairProcess(Process):
         }
 
         update: dict[str, Any] = {
-            "requests": {self.name: {wid: float(requests[wid]) for wid in self.tracked_substrates}},
             "chromosome": chromosome_update,
         }
+        if include_requests:
+            update["requests"] = {
+                self.name: {wid: float(requests[wid]) for wid in self.tracked_substrates}
+            }
         if enzyme_delta:
             update["enzymes"] = enzyme_delta
         if bound_delta:
@@ -2602,8 +2667,12 @@ class KarrDNARepairProcess(Process):
     # ---- Enzyme state readers & read-only sparse site projection ----
 
     def _enzyme_counts(self, states: dict[str, Any]) -> dict[str, float]:
-        protein_counts = states.get("protein", {}).get("counts", {})
-        complex_counts = states.get("complex", {}).get("counts", {})
+        if "monomer_enzymes" in states and "complex_enzymes" in states:
+            protein_counts = states["monomer_enzymes"]
+            complex_counts = states["complex_enzymes"]
+        else:
+            protein_counts = states.get("protein", {}).get("counts", {})
+            complex_counts = states.get("complex", {}).get("counts", {})
         if not isinstance(protein_counts, dict):
             protein_counts = {}
         if not isinstance(complex_counts, dict):
@@ -2719,4 +2788,44 @@ class KarrDNARepairProcess(Process):
         return out
 
 
-__all__ = ["KarrDNARepairProcess"]
+class KarrDNARepairEvolutionStep(Step):
+    """Execute Karr DNARepair.evolveState once per armed tick, after allocation."""
+
+    name = "karr_dna_repair_evolution"
+    defaults: dict[str, Any] = {"dna_repair_process": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        process = self.parameters.get("dna_repair_process")
+        if not isinstance(process, KarrDNARepairProcess) or not bool(
+            process.parameters.get("defer_evolution_to_step", False)
+        ):
+            raise ValueError(
+                "KarrDNARepairEvolutionStep requires dna_repair_process: "
+                "KarrDNARepairProcess(defer_evolution_to_step=True)"
+            )
+        self._dna_repair_process = process
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self._dna_repair_process.evolution_ports_schema()
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        phase = states.get("phase", {})
+        if not isinstance(phase, dict) or phase.get("request_ready") is not True:
+            return {}
+        dt = (
+            float(timestep)
+            if float(timestep) > 0.0
+            else float(self._dna_repair_process.parameters["time_step"])
+        )
+        update = self._dna_repair_process.evolve_state(dt, states, include_requests=False)
+        update.pop("enzymes", None)
+        update["phase"] = {"request_ready": False}
+        return update
+
+
+__all__ = [
+    "DNA_REPAIR_PHASE_STORE_KEY",
+    "KarrDNARepairEvolutionStep",
+    "KarrDNARepairProcess",
+]

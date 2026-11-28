@@ -58,7 +58,11 @@ from opencell.vivarium.karr_chromosome_segregation import (
 )
 from opencell.vivarium.karr_cytokinesis import KarrCytokinesisProcess
 from opencell.vivarium.karr_dna_damage import KarrDNADamageProcess
-from opencell.vivarium.karr_dna_repair import KarrDNARepairProcess
+from opencell.vivarium.karr_dna_repair import (
+    DNA_REPAIR_PHASE_STORE_KEY,
+    KarrDNARepairEvolutionStep,
+    KarrDNARepairProcess,
+)
 from opencell.vivarium.karr_dna_supercoiling import KarrDNASupercoilingProcess
 from opencell.vivarium.karr_ftsz_polymerization import KarrFtsZPolymerizationProcess
 from opencell.vivarium.karr_host_interaction import KarrHostInteractionProcess
@@ -88,6 +92,7 @@ from opencell.vivarium.karr_replication import KarrReplicationProcess
 from opencell.vivarium.karr_replication_initiation import KarrReplicationInitiationProcess
 from opencell.vivarium.karr_request_calculators import (
     RequestCalculatorD2,
+    RequestCalculatorDNARepair,
     RequestCalculatorMetabolism,
     RequestCalculatorPD,
     RequestCalculatorProteinPathway,
@@ -1957,7 +1962,12 @@ def build_karr_chassis_v5(
         {"segregation_process": segregation_proc}
     )
     dna_damage_proc = KarrDNADamageProcess({"time_step": time_step_s})
-    dna_repair_proc = KarrDNARepairProcess({"time_step": time_step_s})
+    dna_repair_proc = KarrDNARepairProcess(
+        {"time_step": time_step_s, "defer_evolution_to_step": True}
+    )
+    dna_repair_evolution_step = KarrDNARepairEvolutionStep(
+        {"dna_repair_process": dna_repair_proc}
+    )
     # Geometry.volume is shared into FtsZ below, but this chassis currently
     # has no source-faithful dynamic volume producer. The store starts from
     # FtsZ's fitted fixture default; only the isolated replay gate overlays
@@ -2097,6 +2107,7 @@ def build_karr_chassis_v5(
     req_protein_translocation = RequestCalculatorPTransloc(
         {"protein_translocation_proc": p_trans_proc}
     )
+    req_dna_repair = RequestCalculatorDNARepair({"dna_repair_proc": dna_repair_proc})
     protein_flat_projection_pre, protein_flat_projection_post = (
         _new_protein_flat_projection_steps()
     )
@@ -2496,6 +2507,22 @@ def build_karr_chassis_v5(
             "substrates": ("substrates",),
             "requests": ("requests",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (DNA_REPAIR_PHASE_STORE_KEY,),
+        },
+        "request_calculator_dna_repair": {
+            "chromosome": ("chromosome",),
+            "monomer_enzymes": ("protein", "counts"),
+            "complex_enzymes": ("complex", "counts"),
+            "requests": ("requests",),
+        },
+        "karr_dna_repair_evolution": {
+            "chromosome": ("chromosome",),
+            "monomer_enzymes": ("protein", "counts"),
+            "complex_enzymes": ("complex", "counts"),
+            "boundEnzymes": ("boundEnzymes",),
+            "substrates": ("substrates",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (DNA_REPAIR_PHASE_STORE_KEY,),
         },
         "karr_ftsz_polymerization": {
             "cell": ("cell",),
@@ -2609,6 +2636,7 @@ def build_karr_chassis_v5(
         "boundEnzymes": bound_enzymes_init,
         PHASE_STORE_KEY: {"request_ready": False},
         PP2_PHASE_STORE_KEY: {"request_ready": False},
+        DNA_REPAIR_PHASE_STORE_KEY: {"request_ready": False},
         "chromosome": {
             **supercoil_init["chromosome"],
             "_shared_rand_stream_state": _seeded_chromosome_rand_stream_state(0),
@@ -2697,11 +2725,13 @@ def build_karr_chassis_v5(
             "request_calculator_metabolism": req_metabolism,
             "request_calculator_transcription": req_transcription,
             "request_calculator_translation": req_translation,
+            "request_calculator_dna_repair": req_dna_repair,
             "karr_allocation_step": allocation_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
             "karr_chromosome_condensation_evolution": condensation_evolution_step,
             "karr_chromosome_segregation_evolution": segregation_evolution_step,
+            "karr_dna_repair_evolution": dna_repair_evolution_step,
             "cell_cycle_coordinator": coordinator_step,
             "protein_flat_projection_pre": protein_flat_projection_pre,
             "protein_flat_projection_post": protein_flat_projection_post,
@@ -2721,6 +2751,7 @@ def build_karr_chassis_v5(
             "request_calculator_metabolism": [],
             "request_calculator_transcription": [],
             "request_calculator_translation": [],
+            "request_calculator_dna_repair": [("protein_flat_projection_pre",)],
             "karr_allocation_step": [
                 ("request_calculator_d2",),
                 ("request_calculator_pd",),
@@ -2732,11 +2763,13 @@ def build_karr_chassis_v5(
                 ("request_calculator_metabolism",),
                 ("request_calculator_transcription",),
                 ("request_calculator_translation",),
+                ("request_calculator_dna_repair",),
             ],
             "karr_chromosome_condensation_evolution": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
             "karr_chromosome_segregation_evolution": [("karr_allocation_step",)],
+            "karr_dna_repair_evolution": [("karr_allocation_step",)],
             "cell_cycle_coordinator": [("karr_chromosome_segregation_evolution",)],
             "protein_flat_projection_pre": [],
             "protein_flat_projection_post": [
@@ -2745,6 +2778,7 @@ def build_karr_chassis_v5(
                 ("karr_chromosome_condensation_evolution",),
                 ("karr_chromosome_segregation_evolution",),
                 ("karr_protein_processing_ii_evolution",),
+                ("karr_dna_repair_evolution",),
             ],
         },
         topology=topology,
