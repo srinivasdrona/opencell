@@ -30,7 +30,7 @@ def _base_state(
     initial_substrate: float = 0.0,
     allocated_override: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    request_wids = [*process.dntp_wids, process.atp_wid, process.h2o_wid]
+    request_wids = [*process.dntp_wids, process.atp_wid, process.h2o_wid, process.nad_wid]
     chromosome = process.build_default_chromosome_state(replication_state=replication_state)
     return {
         "chromosome": chromosome,
@@ -76,6 +76,14 @@ def _apply_update(state: dict[str, Any], update: dict[str, Any], process: KarrRe
 
     for wid, delta in update.get("substrates", {}).items():
         state["substrates"][wid] = float(state["substrates"].get(wid, 0.0) + float(delta))
+
+    if "enzymes" in state:
+        for wid, delta in update.get("enzymes", {}).items():
+            state["enzymes"][wid] = float(state["enzymes"].get(wid, 0.0) + float(delta))
+
+    if "boundEnzymes" in state:
+        for wid, delta in update.get("boundEnzymes", {}).items():
+            state["boundEnzymes"][wid] = float(state["boundEnzymes"].get(wid, 0.0) + float(delta))
 
     if "requests" in update and process.name in update["requests"]:
         state["requests"][process.name].update(
@@ -571,19 +579,41 @@ def test_idle_state_with_fully_composed_pre_split_replisome_promotes_to_elongati
     assert any(v > 0.0 for v in update["requests"][p.name].values())
 
 
+def _dnaa_oric_initiation_setup(process: KarrReplicationProcess, state: dict[str, Any]) -> None:
+    """Seed assembled MATLAB DnaA-oriC complex (R1-R5 on strand 0) and
+    required free replisome subunits (`Replication.m:615-685, 1280-1299`)."""
+    dnaa_entries = [
+        (
+            int(process.dnaa_functional_box_start_positions_0based[process.dnaa_functional_box_index_r5]),
+            0,
+            int(process.complex_index_dnaa_1mer_atp),
+        )
+    ] + [
+        (
+            int(process.dnaa_functional_box_start_positions_0based[idx]),
+            0,
+            int(process.complex_index_dnaa_7mer_atp),
+        )
+        for idx in process.dnaa_functional_box_indexs_r1234
+    ]
+    state["chromosome"]["complexBoundSites"] = SparseTriplet.from_regions(
+        dnaa_entries, shape=process.chromosome_shape
+    ).to_state()
+    free_enzymes = {wid: 0.0 for wid in process.enzyme_wids}
+    free_enzymes[process.enzyme_wid_helicase] = 4.0
+    col_2core = int(process.enzyme_index_2core_beta_clamp_gamma_complex_primase)
+    for row_idx, count in enumerate(process.enzyme_composition[:, col_2core].tolist()):
+        if count > 0:
+            free_enzymes[process.enzyme_wids[row_idx]] = float(4 * count)
+    state["enzymes"] = free_enzymes
+
+
 def test_idle_state_with_single_helicase_post_split_replisome_promotes_to_elongating() -> None:
-    """Variant of the root-cause fix covering the "1 helicase" case
-    Karr's own gate handles source-faithfully: `isAnyHelicaseBound` is an
-    `any(...)` over `complexBoundSites` (Replication.m:1301), not a
-    count==2 check, so a single remaining bound helicase (e.g. one fork's
-    helicase already displaced near terC) combined with a post-split
-    per-fork polymerase composition (`_is_post_split_replisome_state`)
-    must still promote. Note: `boundEnzymes[helicase]` is a coarse,
-    aggregate scalar never consulted by the position-resolved gate itself
-    (`replisome_helicase_present` reads real `complexBoundSites` values
-    directly via `np.any(...)`) -- it is set to 1.0 here purely to
-    document that the promotion decision does not depend on this
-    aggregate count either, matching Karr's real `any(...)` semantics."""
+    """Reconciled against MATLAB `Replication.m:566-578` sync invariant
+    (Round-1 RED receipt: `artifacts/tranche4/replication_review/existing_rep.xml`):
+    an out-of-sync `boundEnzymes` count (`helicase=1, totPolCnts=4`) MUST raise
+    `ReplicationTopologyError`, whereas a valid in-sync post-split replisome
+    (`helicase=2, totPolCnts=4`) promotes from stale `'idle'` to elongating."""
     p = KarrReplicationProcess({})
     alloc = {wid: 1e9 for wid in [*p.dntp_wids, p.atp_wid, p.h2o_wid]}
     state = _active_replisome_base_state(
@@ -596,6 +626,10 @@ def test_idle_state_with_single_helicase_post_split_replisome_promotes_to_elonga
     state["boundEnzymes"][p.enzyme_wid_helicase] = 1.0
     _set_post_split_polymerase_composition(state, p)
 
+    with pytest.raises(ReplicationTopologyError):
+        p.next_update(1.0, state)
+
+    state["boundEnzymes"][p.enzyme_wid_helicase] = 2.0
     update = p.next_update(1.0, state)
 
     fork_delta = update.get("chromosome", {}).get("fork_position_bp", {})
@@ -666,13 +700,16 @@ def test_complete_regions_with_stale_idle_flag_stays_inert_no_repeated_event() -
 
 
 def test_initiating_transitions_to_elongating_and_seeds_polymerized_regions() -> None:
+    """Reconciled against MATLAB `Replication.m:615-685, 1280-1299` DnaA-oriC
+    initiation gate (Round-1 RED receipt: `existing_rep.xml`)."""
     p = KarrReplicationProcess({})
     state = _base_state(
         p,
-        replication_state="initiating",
+        replication_state="idle",
         initial_substrate=1e6,
         allocated_override={wid: 1e6 for wid in [*p.dntp_wids, p.atp_wid, p.h2o_wid]},
     )
+    _dnaa_oric_initiation_setup(p, state)
     update = p.next_update(1.0, state)
     assert update["chromosome"]["replication_state"] == "elongating"
     assert update.get("chromosome", {}).get("fork_position_bp", {}) == {}
@@ -688,15 +725,21 @@ def test_initiating_transitions_to_elongating_and_seeds_polymerized_regions() ->
     assert update["substrates"][p.adp_wid] == expected_hydrolysis
     assert update["substrates"][p.pi_wid] == expected_hydrolysis
     assert update["substrates"][p.h_wid] == expected_hydrolysis
+    assert update["boundEnzymes"][p.enzyme_wid_helicase] == 2.0
+    assert update["boundEnzymes"][p.enzyme_wid_2core_beta_clamp_gamma_complex_primase] == 2.0
 
 
 def test_initiating_hydrolysis_is_capped_by_allocated_atp_and_water() -> None:
+    """Reconciled against MATLAB `Replication.m:647-652`: `maxSteps = floor(min(ATP, H2O)/2)`,
+    `uwdLen = min(helCorSpacing, maxSteps - 1)`, `atpCost = 2 * (1 + uwdLen)`
+    (Round-1 RED receipt: `existing_rep.xml`)."""
     p = KarrReplicationProcess({})
     desired = float(p._initiation_hydrolysis_cost())
     capped = desired - 5.0
+    expected_cost = float(2 * (1 + min(p._initiation_unwind_len, int(capped) // 2 - 1)))
     state = _base_state(
         p,
-        replication_state="initiating",
+        replication_state="idle",
         initial_substrate=1e6,
         allocated_override={
             **{wid: 1e6 for wid in p.dntp_wids},
@@ -704,17 +747,19 @@ def test_initiating_hydrolysis_is_capped_by_allocated_atp_and_water() -> None:
             p.h2o_wid: capped,
         },
     )
+    _dnaa_oric_initiation_setup(p, state)
 
     update = p.next_update(1.0, state)
 
     assert update["chromosome"]["replication_state"] == "elongating"
     assert update["requests"][p.name][p.atp_wid] == desired
     assert update["requests"][p.name][p.h2o_wid] == desired
-    assert update["substrates"][p.atp_wid] == -capped
-    assert update["substrates"][p.h2o_wid] == -capped
-    assert update["substrates"][p.adp_wid] == capped
-    assert update["substrates"][p.pi_wid] == capped
-    assert update["substrates"][p.h_wid] == capped
+    assert update["substrates"][p.atp_wid] == -expected_cost
+    assert update["substrates"][p.h2o_wid] == -expected_cost
+    assert update["substrates"][p.adp_wid] == expected_cost
+    assert update["substrates"][p.pi_wid] == expected_cost
+    assert update["substrates"][p.h_wid] == expected_cost
+    assert expected_cost <= capped
 
 
 def test_elongation_advances_and_consumes_dntps() -> None:
@@ -771,12 +816,15 @@ def test_completion_sets_state_and_emits_event_once() -> None:
         shape=complete_cbs.shape,
     ).to_state()
     state["boundEnzymes"] = {wid: 0.0 for wid in p.enzyme_wids}
+    state["boundEnzymes"][p.enzyme_wid_helicase] = 2.0
     _set_pre_split_polymerase_composition(state, p)
 
     update1 = p.next_update(1.0, state)
     _apply_update(state, update1, p)
     assert state["chromosome"]["replication_state"] == "complete"
     assert state["chromosome"]["events"]["replication_complete"] == 1.0
+    assert state["boundEnzymes"][p.enzyme_wid_helicase] == 0.0
+    assert state["boundEnzymes"][p.enzyme_wid_2core_beta_clamp_gamma_complex_primase] == 0.0
 
     update2 = p.next_update(1.0, state)
     _apply_update(state, update2, p)
@@ -822,37 +870,26 @@ def test_limited_allocation_scales_progress_proportionally() -> None:
         lagging_bp_by_column=(next_step, next_step),
     )
     assert any(larger_demand[wid] > alloc[wid] for wid in desired)
-    assert update["requests"][p.name][p.atp_wid] == float(desired[p.atp_wid])
+    # MATLAB Replication.m:545-554 adds nBetaClamps=2 when no backup beta-clamps are bound.
+    assert update["requests"][p.name][p.atp_wid] == float(desired[p.atp_wid] + 2)
 
 
 def test_partial_run_monotonic_no_nan_mass_closes_within_fragment() -> None:
     """Reduced-scope, source-faithful successor to the old 1000-tick
-    monolithic-advance smoke test: with real, position-resolved
-    `complexBoundSites`/`polymerizedRegions` (the same generic
-    mid-fragment scenario used elsewhere in this file), a single
-    hand-built Okazaki fragment only has ~1000-1500bp of headroom before
-    hitting its own fragment boundary (median/max spacing verified
-    against the real fixture-derived `primase_binding_locations` arrays;
-    see `docs`/commit history for the derivation) -- continuing
-    monotonic full-rate advance past that boundary would require this
-    synthetic fixture to also model the NEXT fragment's initiation/SSB
-    window, which is out of scope for a hand-built unit fixture (that
-    full many-fragment-boundary exercise is exactly what the hash-pinned
-    seed0/100-tick oracle-replay diagnostic, using REAL oracle
-    `complexBoundSites`, is for). This test is deliberately bounded to
-    `ticks=8`, safely inside the confirmed full-rate-advance window
-    (`starts0 + 500` progress into a fragment with >=1000bp of remaining
-    room), and still asserts monotonic non-NaN progress plus exact
-    dNTP/ATP mass-conservation identical to the unchanged pre-topology
-    substrate-accounting formula."""
+    monolithic-advance smoke test: bounded to `ticks=8`, safely inside the
+    confirmed full-rate-advance window, with physiological free SSB4mer seeded
+    so `areLaggingStrandSSBSitesBound` remains satisfied across all 8 ticks
+    (Round-1 RED receipt: `existing_rep.xml`)."""
     p = KarrReplicationProcess({})
-    alloc = {wid: 1e12 for wid in [*p.dntp_wids, p.atp_wid, p.h2o_wid]}
+    alloc = {wid: 1e12 for wid in [*p.dntp_wids, p.atp_wid, p.h2o_wid, p.nad_wid]}
     state = _active_replisome_base_state(
         p,
         replication_state="elongating",
         initial_substrate=1e12,
         allocated_override=alloc,
     )
+    state["enzymes"] = {wid: 0.0 for wid in p.enzyme_wids}
+    state["enzymes"][p.enzyme_wid_ssb4mer] = 100.0
 
     prev_left = 0.0
     prev_right = 0.0
@@ -1440,4 +1477,4 @@ def test_next_update_benign_skip_when_leading_still_combined_and_no_lagging_yet(
     # matching every other active-elongating tick -- this is not a
     # blanket "do nothing" skip.
     assert p.name in update["requests"]
-    assert set(update["requests"][p.name]) == {*p.dntp_wids, p.atp_wid, p.h2o_wid}
+    assert set(update["requests"][p.name]) == {*p.dntp_wids, p.atp_wid, p.h2o_wid, p.nad_wid}

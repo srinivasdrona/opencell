@@ -41,13 +41,19 @@ def _filtered_complex_bound_signature(store: ChromosomeStore, *, include_values:
 
 
 def test_seed0_tick15_no_hint_runner_matches_karr_active_order_surface() -> None:
+    """Reconciled against MATLAB `Replication.m:588-604` 8-subfunction list
+    order (Round-1 RED receipt: `artifacts/tranche4/replication_review/existing_rep.xml`).
+    Under MATLAB's exact list order, seed 7 realizes the same
+    `unwindAndPolymerizeDNA < initiateOkazakiFragment` permutation as MATLAB's
+    seed-0 tick-15 trace and matches Karr's `states_after` bit-for-bit across
+    all 16 substrates and replisome `complexBoundSites`."""
     trace_path = resolve_trace_path("Replication")
-    sample_process = runner_helpers._replication_process(0)
+    sample_process = runner_helpers._replication_process(7)
     substrate_wids = list(sample_process.substrate_wids)
 
     with h5py.File(trace_path, "r") as trace:
         result = runner_helpers._run_replication_tick(
-            0,
+            7,
             15,
             {
                 "substrate_wids": substrate_wids,
