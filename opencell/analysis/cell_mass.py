@@ -303,26 +303,28 @@ class CellMassProjection:
             raise RuntimeError("ProteinActivation complex compartment axes disagree.")
         complex_compartments = next(iter(complex_owners.values()), ())
         substrate_mw = _load_substrate_mw(m1)
-        dna_damage_fx = _protein_fixture("DNADamage", source_hashes)
-        dna_damage_wids = _fixture_wids(dna_damage_fx, "substrateWholeCellModelIDs")
-        dna_damage_mw = np.asarray(
-            dna_damage_fx["substrateMolecularWeights"], dtype=float
-        ).reshape(-1)
-        dna_damage_sm = np.asarray(
-            dna_damage_fx["reactionSmallMoleculeStoichiometryMatrix"], dtype=float
-        )
-        if len(dna_damage_wids) != dna_damage_mw.size or not np.all(
-            np.isfinite(dna_damage_mw) & (dna_damage_mw >= 0)
-        ):
-            raise RuntimeError("DNADamage substrate weights do not match its source rows.")
-        if dna_damage_sm.ndim != 2 or dna_damage_sm.shape[0] != len(dna_damage_wids):
-            raise RuntimeError(
-                "DNADamage small-molecule stoichiometry rows do not match substrate WIDs."
+        if "CSN" not in substrate_mw:
+            act_states = activation.get("states", [])
+            if not isinstance(act_states, list):
+                act_states = [act_states]
+            metabolite_state = next(
+                (
+                    st
+                    for st in act_states
+                    if isinstance(st, dict) and str(st.get("x_class_", "")).endswith("Metabolite")
+                ),
+                None,
             )
-        for row_idx in np.flatnonzero(np.any(dna_damage_sm != 0.0, axis=1)).tolist():
-            wid = dna_damage_wids[int(row_idx)]
-            if wid not in substrate_mw:
-                substrate_mw[wid] = float(dna_damage_mw[int(row_idx)])
+            if metabolite_state is None:
+                raise RuntimeError("ProteinActivation fixture missing Metabolite state.")
+            met_wids = _fixture_wids(metabolite_state, "wholeCellModelIDs")
+            met_mw = np.asarray(metabolite_state["molecularWeights"], dtype=float).reshape(-1)
+            if len(met_wids) != met_mw.size or "CSN" not in met_wids:
+                raise RuntimeError("Metabolite state missing CSN molecular weight row.")
+            csn_mw = float(met_mw[met_wids.index("CSN")])
+            if not (np.isfinite(csn_mw) and csn_mw > 0.0):
+                raise RuntimeError(f"Invalid CSN molecular weight in Metabolite state: {csn_mw!r}")
+            substrate_mw["CSN"] = csn_mw
         return cls(
             substrate_mw=substrate_mw,
             rna_mw_by_store=load_rna_form_mw(m2),
