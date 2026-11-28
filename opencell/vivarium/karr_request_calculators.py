@@ -957,8 +957,60 @@ class RequestCalculatorMetabolism(Step):
         return total_mmol * 1e-3 * float(AVOGADRO)
 
 
+class RequestCalculatorFtsZ(Step):
+    """Compute FtsZPolymerization current-state GTP requirement before allocation.
+
+    Literal port of Karr `FtsZPolymerization.calcResourceRequirements_Current`
+    (`FtsZPolymerization.m:189-193`): requests `FtsZ + FtsZ_GDP` from current
+    canonical `protein.counts` + `complex.counts` without peeking at next counts.
+    """
+
+    name = "request_calculator_ftsz"
+    defaults: dict[str, Any] = {"ftsz_proc": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        from opencell.vivarium.karr_ftsz_polymerization import (
+            KarrFtsZPolymerizationProcess,
+        )
+
+        _require_process_dependencies(
+            type(self).__name__,
+            self.parameters,
+            {"ftsz_proc": KarrFtsZPolymerizationProcess},
+        )
+        self._ftsz_proc = self.parameters["ftsz_proc"]
+
+    def ports_schema(self) -> dict[str, Any]:
+        return {
+            "protein": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self._ftsz_proc.monomer_enzyme_wids
+                }
+            },
+            "complex": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self._ftsz_proc.complex_enzyme_wids
+                }
+            },
+            "requests": {
+                self._ftsz_proc.name: {
+                    wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                    for wid in self._ftsz_proc.substrate_wids
+                }
+            },
+        }
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        return {"requests": {self._ftsz_proc.name: self._ftsz_proc.calculate_request(states)}}
+
+
 __all__ = [
     "RequestCalculatorD2",
+    "RequestCalculatorFtsZ",
     "RequestCalculatorPD",
     "RequestCalculatorRibAsm",
     "RequestCalculatorTRNA",

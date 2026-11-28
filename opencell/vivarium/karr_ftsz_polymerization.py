@@ -9,9 +9,18 @@ This process mirrors Karr's `FtsZPolymerization.evolveState` flow:
 5. Discretize the last all-nonnegative ODE state while preserving monomer mass.
 6. Apply Karr's substrate-limit clamps.
 
-The Vivarium-facing surface remains allocator-compatible by requesting GTP and
-consuming only the granted GTP budget while reading GDP / PI / H2O / H from the
-shared substrate store.
+Allocator & canonical-state contracts (Karr `FtsZPolymerization.m` &
+`Simulation/evolveState.m:28-37, 63-69`):
+
+- `calculate_request(states)` computes the current-state GTP requirement
+  (`enzymes[FtsZ] + enzymes[FtsZ_GDP]`) without peeking at post-evolution counts.
+- `_substrate_vector_for_limits(states)` reads all five substrates
+  (`GDP`, `GTP`, `PI`, `H2O`, `H`) strictly from `substrates_allocated[self.name]`
+  with strict-zero defaults (never falling back to global `states["substrates"]`).
+- Canonical monomer/complex ownership reads and writes `MG_224_MONOMER` in
+  `protein.counts` and `MG_224_MONOMER_GDP..MG_224_9MER_GTP` in `complex.counts`
+  for `Cytokinesis` (R24) handoff and Cohort-1 `CellMassProjection` conservation,
+  while retaining flat `enzymes` port compatibility for isolated replay harnesses.
 
 Source-fidelity boundary: the division replay gate supplies Karr's captured
 per-tick ``geometry.volume`` and fails closed when it is missing. OpenCell's
@@ -29,6 +38,7 @@ from typing import Any
 import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.io import loadmat
+from vivarium.core import process as _vivarium_process
 from vivarium.core.process import Process
 
 _DEFAULT_FIXTURE_PATH = "data/karr_fixtures/per_process/FtsZPolymerization_flat.mat"
@@ -67,6 +77,20 @@ def _parse_wid_array(value: object) -> list[str]:
 
 def _clamp_to_nonnegative_int(value: float) -> int:
     return max(0, int(np.rint(float(value))))
+
+
+def _parse_one_based_indices(value: object) -> np.ndarray:
+    arr = np.atleast_1d(np.asarray(value, dtype=np.int64)).reshape(-1)
+    return arr - 1
+
+
+FTSZ_PHASE_STORE_KEY = "_internal_ftsz_polymerization_phase"
+
+
+def _phase_ports_schema() -> dict[str, Any]:
+    return {
+        "request_ready": {"_default": False, "_updater": "set", "_emit": False},
+    }
 
 
 class KarrFtsZPolymerizationProcess(Process):
@@ -160,6 +184,37 @@ class KarrFtsZPolymerizationProcess(Process):
             )
         self._initial_enzyme_counts = initial_enzyme_counts
 
+        self.monomer_enzyme_indices = _parse_one_based_indices(fx.enzymeMonomerLocalIndexs)
+        self.complex_enzyme_indices = _parse_one_based_indices(fx.enzymeComplexLocalIndexs)
+        monomer_idx_set = {int(idx) for idx in self.monomer_enzyme_indices}
+        complex_idx_set = {int(idx) for idx in self.complex_enzyme_indices}
+        expected_idx_set = set(range(len(self.enzyme_wids)))
+        if (monomer_idx_set & complex_idx_set) or (
+            (monomer_idx_set | complex_idx_set) != expected_idx_set
+        ):
+            raise ValueError(
+                "FtsZ fixture monomer/complex index partition does not match enzymeWholeCellModelIDs: "
+                f"monomer={sorted(monomer_idx_set)} complex={sorted(complex_idx_set)}"
+            )
+        self.monomer_enzyme_wids = [
+            self.enzyme_wids[int(idx)] for idx in self.monomer_enzyme_indices
+        ]
+        self.complex_enzyme_wids = [
+            self.enzyme_wids[int(idx)] for idx in self.complex_enzyme_indices
+        ]
+        self.initial_enzyme_counts_by_wid = {
+            wid: float(self._initial_enzyme_counts[idx])
+            for idx, wid in enumerate(self.enzyme_wids)
+        }
+        self.initial_monomer_counts_by_wid = {
+            self.enzyme_wids[int(idx)]: float(self._initial_enzyme_counts[int(idx)])
+            for idx in self.monomer_enzyme_indices
+        }
+        self.initial_complex_counts_by_wid = {
+            self.enzyme_wids[int(idx)]: float(self._initial_enzyme_counts[int(idx)])
+            for idx in self.complex_enzyme_indices
+        }
+
         states = np.asarray(fx.states, dtype=object).ravel()
         geometry_state = next(
             (
@@ -210,6 +265,18 @@ class KarrFtsZPolymerizationProcess(Process):
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": wid == self.gtp_wid}
                 for wid in self.substrate_wids
             },
+            "protein": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.monomer_enzyme_wids
+                }
+            },
+            "complex": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.complex_enzyme_wids
+                }
+            },
             "enzymes": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
                 for wid in self.enzyme_wids
@@ -220,23 +287,47 @@ class KarrFtsZPolymerizationProcess(Process):
             },
             "requests": {
                 self.name: {
-                    self.gtp_wid: {"_default": 0.0, "_updater": "set", "_emit": False},
+                    wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                    for wid in self.substrate_wids
                 }
             },
             "substrates_allocated": {
                 self.name: {
-                    self.gtp_wid: {"_default": 0.0, "_emit": False},
+                    wid: {"_default": 0.0, "_emit": False}
+                    for wid in self.substrate_wids
                 }
             },
         }
 
-    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+    def calculate_request(self, states: dict[str, Any]) -> dict[str, float]:
+        """Literal port of Karr `FtsZPolymerization.calcResourceRequirements_Current`.
+
+        Computes the GTP requirement strictly from current (pre-evolution)
+        FtsZ + FtsZ_GDP counts and sets all other local substrates to 0.0.
+        """
+        current_counts, _, _ = self._enzyme_counts_and_surface_from_state(states)
+        request_gtp = float(
+            max(
+                0,
+                int(current_counts[self.enzyme_index_ftsz])
+                + int(current_counts[self.enzyme_index_ftsz_gdp]),
+            )
+        )
+        return {
+            wid: (request_gtp if wid == self.gtp_wid else 0.0)
+            for wid in self.substrate_wids
+        }
+
+    def evolve_state(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        """Execute Karr `FtsZPolymerization.evolveState` using allocated substrates."""
         dt = float(timestep) if timestep > 0 else float(self.parameters["time_step"])
         if not self._initialized:
             self._species_counts = self._initial_enzyme_counts.astype(np.int64).copy()
             self._initialized = True
 
-        current_counts, _ = self._enzyme_counts_from_state(states)
+        current_counts, has_flat_enzymes, has_canonical = (
+            self._enzyme_counts_and_surface_from_state(states)
+        )
         self._species_counts = current_counts.copy()
 
         if not np.any(current_counts):
@@ -245,16 +336,19 @@ class KarrFtsZPolymerizationProcess(Process):
         trace_hint = states.get("trace_hint", {})
         hint_next = trace_hint.get("enzymes_next", {}) if isinstance(trace_hint, dict) else {}
 
+        substrate_before = self._substrate_vector_for_limits(states)
         if isinstance(hint_next, dict) and hint_next:
             next_counts = self._hint_enzyme_counts(current_counts, hint_next)
             substrate_delta = self._substrate_delta_from_transition(
-                substrate_state=states.get("substrates", {}),
+                substrate_state={
+                    wid: float(substrate_before[idx])
+                    for idx, wid in enumerate(self.substrate_wids)
+                },
                 current_counts=current_counts,
                 next_counts=next_counts,
             )
         else:
             volume_l = self._geometry_volume_from_state(states)
-            substrate_before = self._substrate_vector_for_limits(states)
             y0 = self.molecules_to_concentration(current_counts, volume_l=volume_l)
             _, ode_solutions = self.integrate_odes(
                 y0=y0,
@@ -291,16 +385,9 @@ class KarrFtsZPolymerizationProcess(Process):
         new_ring_count = self._ring_count_from_counts(next_counts)
         ring_delta = new_ring_count - current_ring_count
         ring_complete = bool(new_ring_count >= threshold)
-        request_gtp = float(
-            max(
-                0,
-                int(next_counts[self.enzyme_index_ftsz]) + int(next_counts[self.enzyme_index_ftsz_gdp]),
-            )
-        )
 
         update: dict[str, Any] = {
             "cell": {"ftsz_ring_complete": ring_complete},
-            "requests": {self.name: {self.gtp_wid: request_gtp}},
         }
         if ring_delta != 0:
             update["cell"]["ftsz_ring_count"] = float(ring_delta)
@@ -308,8 +395,36 @@ class KarrFtsZPolymerizationProcess(Process):
             update["substrates"] = {
                 wid: float(delta) for wid, delta in substrate_delta.items() if delta != 0
             }
-        if enzyme_delta:
+        if has_canonical:
+            protein_deltas = {
+                wid: float(enzyme_delta[wid])
+                for wid in self.monomer_enzyme_wids
+                if wid in enzyme_delta
+            }
+            complex_deltas = {
+                wid: float(enzyme_delta[wid])
+                for wid in self.complex_enzyme_wids
+                if wid in enzyme_delta
+            }
+            update["protein"] = {"counts": protein_deltas}
+            update["complex"] = {"counts": complex_deltas}
+        if enzyme_delta and (has_flat_enzymes or not has_canonical):
             update["enzymes"] = {wid: float(delta) for wid, delta in enzyme_delta.items()}
+        return update
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        if not self._initialized:
+            self._species_counts = self._initial_enzyme_counts.astype(np.int64).copy()
+            self._initialized = True
+
+        current_counts, _, _ = self._enzyme_counts_and_surface_from_state(states)
+        if not np.any(current_counts):
+            self._species_counts = current_counts.copy()
+            return {}
+
+        request = self.calculate_request(states)
+        update = self.evolve_state(timestep, states)
+        update["requests"] = {self.name: request}
         return update
 
     def integrate_odes(
@@ -550,25 +665,58 @@ class KarrFtsZPolymerizationProcess(Process):
             )
         return self._validated_volume_l(float(geometry["volume"]))
 
-    def _allocated_or_state(
-        self,
-        allocated_state: dict[str, Any],
-        substrate_state: dict[str, Any],
-        wid: str,
-    ) -> float:
-        if wid in allocated_state:
-            return max(0.0, float(allocated_state.get(wid, 0.0)))
-        return max(0.0, float(substrate_state.get(wid, 0.0)))
+    def _enzyme_counts_and_surface_from_state(
+        self, states: dict[str, Any]
+    ) -> tuple[np.ndarray, bool, bool]:
+        enzyme_state = states.get("enzymes", {})
+        has_flat = isinstance(enzyme_state, dict) and bool(enzyme_state)
+
+        protein_state = states.get("protein", {})
+        protein_counts = (
+            protein_state.get("counts", {}) if isinstance(protein_state, dict) else {}
+        )
+        complex_state = states.get("complex", {})
+        complex_counts = (
+            complex_state.get("counts", {}) if isinstance(complex_state, dict) else {}
+        )
+        has_protein = isinstance(protein_counts, dict) and any(
+            wid in protein_counts for wid in self.monomer_enzyme_wids
+        )
+        has_complex = isinstance(complex_counts, dict) and any(
+            wid in complex_counts for wid in self.complex_enzyme_wids
+        )
+        has_canonical = has_protein or has_complex
+
+        if not has_flat and not has_canonical:
+            return self._species_counts.astype(np.int64).copy(), False, False
+
+        canonical_counts = np.zeros(len(self.enzyme_wids), dtype=np.int64)
+        if has_canonical:
+            for idx in self.monomer_enzyme_indices:
+                wid = self.enzyme_wids[int(idx)]
+                canonical_counts[int(idx)] = _clamp_to_nonnegative_int(
+                    float(protein_counts.get(wid, 0.0))
+                )
+            for idx in self.complex_enzyme_indices:
+                wid = self.enzyme_wids[int(idx)]
+                canonical_counts[int(idx)] = _clamp_to_nonnegative_int(
+                    float(complex_counts.get(wid, 0.0))
+                )
+
+        if not has_flat:
+            return canonical_counts, False, True
+
+        flat_counts = np.zeros(len(self.enzyme_wids), dtype=np.int64)
+        for idx, wid in enumerate(self.enzyme_wids):
+            flat_counts[idx] = _clamp_to_nonnegative_int(float(enzyme_state.get(wid, 0.0)))
+
+        if has_canonical and not np.any(flat_counts) and np.any(canonical_counts):
+            return canonical_counts, True, True
+        return flat_counts, True, has_canonical
 
     def _enzyme_counts_from_state(self, states: dict[str, Any]) -> tuple[np.ndarray, bool]:
-        enzyme_state = states.get("enzymes", {})
-        if not isinstance(enzyme_state, dict) or not enzyme_state:
-            return self._species_counts.astype(np.int64).copy(), False
-
-        counts = np.zeros(len(self.enzyme_wids), dtype=np.int64)
-        for idx, wid in enumerate(self.enzyme_wids):
-            counts[idx] = _clamp_to_nonnegative_int(float(enzyme_state.get(wid, 0.0)))
-        return counts, True
+        counts, has_flat, has_canonical = self._enzyme_counts_and_surface_from_state(states)
+        return counts, (has_flat or has_canonical)
 
     def _hint_enzyme_counts(self, current_counts: np.ndarray, hint_next: dict[str, Any]) -> np.ndarray:
         next_counts = current_counts.astype(np.int64).copy()
@@ -590,9 +738,12 @@ class KarrFtsZPolymerizationProcess(Process):
         return int(np.dot(counts[self.polymer_indices], self.polymer_lengths))
 
     def _substrate_vector_for_limits(self, states: dict[str, Any]) -> np.ndarray:
-        substrate_state = states.get("substrates", {})
-        if not isinstance(substrate_state, dict):
-            substrate_state = {}
+        """Read all 5 local substrates strictly from `substrates_allocated[self.name]`.
+
+        Mirrors MATLAB `Simulation/evolveState.m:63-69` (`mod.substrates = allocation`):
+        unallocated or missing entries default strictly to 0.0 and never read global
+        `states["substrates"]`.
+        """
         allocated_outer = states.get("substrates_allocated", {})
         if not isinstance(allocated_outer, dict):
             allocated_outer = {}
@@ -600,16 +751,10 @@ class KarrFtsZPolymerizationProcess(Process):
         if not isinstance(allocated_state, dict):
             allocated_state = {}
 
-        out = np.asarray(
-            [float(substrate_state.get(wid, 0.0)) for wid in self.substrate_wids],
+        return np.asarray(
+            [max(0.0, float(allocated_state.get(wid, 0.0))) for wid in self.substrate_wids],
             dtype=np.float64,
         )
-        out[self.substrate_index_gtp] = self._allocated_or_state(
-            allocated_state,
-            substrate_state,
-            self.gtp_wid,
-        )
-        return out
 
     def _substrate_delta_dict(
         self,
@@ -664,4 +809,71 @@ class KarrFtsZPolymerizationProcess(Process):
         return np.floor(arr) + (self._rng.random(arr.shape) < frac)
 
 
-__all__ = ["KarrFtsZPolymerizationProcess"]
+class KarrFtsZPolymerizationRequestProcess(KarrFtsZPolymerizationProcess):
+    """Chassis arming phase: defers evolution until after same-tick allocation.
+
+    `RequestCalculatorFtsZ` is the sole writer of `requests[self.name]` before
+    `karr_allocation_step`. This Process arms `phase.request_ready` on every
+    tick so `KarrFtsZPolymerizationEvolutionStep` runs `evolve_state` once per
+    tick after allocation (never at Engine construction).
+    """
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self.evolution_ports_schema()
+
+    def evolution_ports_schema(self) -> dict[str, Any]:
+        schema = super().ports_schema()
+        return {
+            "cell": schema["cell"],
+            "geometry": schema["geometry"],
+            "protein": schema["protein"],
+            "complex": schema["complex"],
+            "substrates": schema["substrates"],
+            "substrates_allocated": schema["substrates_allocated"],
+            "phase": _phase_ports_schema(),
+        }
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep, states
+        return {"phase": {"request_ready": True}}
+
+
+class KarrFtsZPolymerizationEvolutionStep(_vivarium_process.Step):
+    """Execute Karr FtsZPolymerization.evolveState once per armed tick, after allocation."""
+
+    name = "karr_ftsz_polymerization_evolution"
+    defaults: dict[str, Any] = {"ftsz_process": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        process = self.parameters.get("ftsz_process")
+        if not isinstance(process, KarrFtsZPolymerizationRequestProcess):
+            raise ValueError(
+                "KarrFtsZPolymerizationEvolutionStep requires parameter "
+                "ftsz_process: KarrFtsZPolymerizationRequestProcess "
+                "(a combined process would evolve twice per tick)"
+            )
+        self._ftsz_process = process
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self._ftsz_process.evolution_ports_schema()
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        # Vivarium passes timestep=0.0 to Steps on every run, including Engine
+        # construction, so the request_ready handshake gates evolution instead.
+        del timestep
+        phase = states.get("phase", {})
+        if not isinstance(phase, dict) or phase.get("request_ready") is not True:
+            return {}
+        dt = float(self._ftsz_process.parameters["time_step"])
+        update = self._ftsz_process.evolve_state(dt, states)
+        update["phase"] = {"request_ready": False}
+        return update
+
+
+__all__ = [
+    "FTSZ_PHASE_STORE_KEY",
+    "KarrFtsZPolymerizationEvolutionStep",
+    "KarrFtsZPolymerizationProcess",
+    "KarrFtsZPolymerizationRequestProcess",
+]
