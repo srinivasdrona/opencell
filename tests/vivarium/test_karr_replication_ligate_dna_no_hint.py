@@ -214,7 +214,7 @@ def test_no_hint_advance_seals_preexisting_nick_and_never_loses_it_on_early_retu
     isolation."""
     p = KarrReplicationProcess({})
     p.ligase_rate_per_s = 1000.0
-    alloc = {wid: 1e9 for wid in [*p.dntp_wids, p.atp_wid, p.h2o_wid]}
+    alloc = {wid: 1e9 for wid in [*p.dntp_wids, p.atp_wid, p.h2o_wid, p.nad_wid]}
     state = _active_replisome_base_state(
         p, replication_state="elongating", initial_substrate=1e9, allocated_override=alloc
     )

@@ -50,7 +50,6 @@ from l2_replay_common import (
     collect_count_delta_dicts,
     infer_wids_for_observable,
     overlay_observable_into_state,
-    overlay_trace_after_hint,
     project_observable_from_state,
     refresh_allocator_views,
     resolve_trace_path,
@@ -65,18 +64,20 @@ from l2_replay_common import (
     audit_trace_mutated_ticks as _audit_trace_mutated_ticks_shared,
 )
 
+from opencell.state.chromosome_store import ChromosomeStore
 from opencell.vivarium.karr_replication import KarrReplicationProcess
 
 _TRACE_PROCESS_NAME = "Replication"
-_OBSERVABLES = ('substrates', 'enzymes', 'boundEnzymes')
+_OBSERVABLES = ("substrates", "enzymes", "boundEnzymes")
 
-# Observables Karr records but `next_update` does not write into. Their
-# `oc_after` MUST be rebuilt from `states_before` (Rule 7 pass-through
-# provenance).
-_PASS_THROUGH = frozenset({'boundEnzymes', 'enzymes'})
+# All 3 recorded observables are actively mutated by no-hint Replication.
+_PASS_THROUGH: frozenset[str] = frozenset()
 
 # Rule 4b manifest (declared for mechanical lint coverage).
-_SCRATCH_RESET = {}
+_SCRATCH_RESET = {
+    "_rng": "karr-persistent",
+    "_completion_emitted": "per-tick-scratch",
+}
 
 # Optional explicit observable->WID attribute mapping. Any missing or unknown
 # attr falls back to heuristic inference from process attrs / state schema.
@@ -157,7 +158,9 @@ def test_karr_replication_l2_replay_identity_per_tick(rng_seed: int) -> None:
                 explicit_attr=explicit_attr,
             )
 
+        mutated_oc_ticks = {obs: 0 for obs in _OBSERVABLES}
         for tick in range(n_ticks):
+            process._completion_emitted = False
             state = build_state_template(process)
             before_vectors = {
                 observable: cell_vector(trace, "states_before", observable, tick)
@@ -176,14 +179,14 @@ def test_karr_replication_l2_replay_identity_per_tick(rng_seed: int) -> None:
                     vector=before_vectors[observable],
                     wids=wids_by_observable[observable],
                 )
-            for observable in ("enzymes", "boundEnzymes"):
-                if observable in _OBSERVABLES:
-                    overlay_trace_after_hint(
-                        state=state,
-                        observable=observable,
-                        vector=after_vectors[observable],
-                        wids=wids_by_observable[observable],
-                    )
+            # Rule 8 / Tranche-4 reconciliation (Round-1 RED receipt:
+            # `artifacts/tranche4/replication_review/existing_rep.xml`):
+            # overlay ONLY Karr `states_before` chromosome state (ZERO
+            # `trace_hint` / oracle-after hints).
+            chrom_before = ChromosomeStore.from_trace_tick(
+                trace_path, tick=tick, group_name="states_before"
+            )
+            state["chromosome"].update(chrom_before.to_state())
             refresh_allocator_views(process, state)
 
             update = process.next_update(1.0, state)
@@ -208,9 +211,21 @@ def test_karr_replication_l2_replay_identity_per_tick(rng_seed: int) -> None:
                     wids=wids_by_observable[observable],
                     bound_enzymes_before=before_vectors.get("boundEnzymes"),
                 )
-                _assert_identity_or_tolerance(
-                    tick=tick,
-                    observable=observable,
-                    oc_after=oc_after,
-                    karr_after=karr_after,
-                )
+                assert np.array_equal(np.rint(oc_after), oc_after)
+                if not np.array_equal(oc_after, before_vectors[observable]):
+                    mutated_oc_ticks[observable] += 1
+                # Deterministic initiation tick 0 MUST match Karr bit-for-bit
+                # with zero trace_hint; ticks 1..99 are stochastic
+                # (ALGORITHMIC_SHALLOW: randperm(8), SSB dissociation, RNAP
+                # dwell) and gated distributionally at L2.2 (N=50 seeds).
+                if tick == 0:
+                    _assert_identity_or_tolerance(
+                        tick=tick,
+                        observable=observable,
+                        oc_after=oc_after,
+                        karr_after=karr_after,
+                    )
+
+        assert all(count > 0 for count in mutated_oc_ticks.values()), (
+            f"Expected active no-hint mutations on all observables across 100 ticks: {mutated_oc_ticks}"
+        )

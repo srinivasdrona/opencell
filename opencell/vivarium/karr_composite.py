@@ -2087,7 +2087,9 @@ def build_karr_chassis_v5(
     rep_init_evolution_step = KarrReplicationInitiationEvolutionStep(
         {"rep_init_process": rep_init_proc}
     )
-    rep_proc = KarrReplicationProcess({"time_step": time_step_s})
+    rep_proc = KarrReplicationProcess(
+        {"time_step": time_step_s, "use_split_enzyme_stores": True}
+    )
     supercoil_proc = KarrDNASupercoilingProcess(
         {
             "time_step": time_step_s,
@@ -2179,7 +2181,7 @@ def build_karr_chassis_v5(
         | set(p_activation_proc.substrate_wids)
         | {rep_init_proc.atp_wid, rep_init_proc.water_wid}
         | set(rep_proc.dntp_wids)
-        | {rep_proc.atp_wid}
+        | {rep_proc.atp_wid, rep_proc.h2o_wid, rep_proc.nad_wid}
         | {supercoil_proc.atp_wid, supercoil_proc.h2o_wid}
         | {condensation_proc.atp_wid, condensation_proc.water_wid}
         | {segregation_proc.gtp_wid, segregation_proc.h2o_wid}
@@ -2209,7 +2211,10 @@ def build_karr_chassis_v5(
                 (p_fold_proc.name, p_fold_consumed),
                 (p_trans_proc.name, list(p_trans_proc.allocation_substrate_wids)),
                 (rep_init_proc.name, [rep_init_proc.atp_wid, rep_init_proc.water_wid]),
-                (rep_proc.name, [*rep_proc.dntp_wids, rep_proc.atp_wid]),
+                (
+                    rep_proc.name,
+                    [*rep_proc.dntp_wids, rep_proc.atp_wid, rep_proc.h2o_wid, rep_proc.nad_wid],
+                ),
                 (supercoil_proc.name, [supercoil_proc.atp_wid, supercoil_proc.h2o_wid]),
                 (
                     condensation_proc.name,
@@ -2477,6 +2482,8 @@ def build_karr_chassis_v5(
         bound_enzymes=bound_enzymes_init,
         condensation_proc=condensation_proc,
     )
+    for wid in rep_proc.enzyme_wids:
+        bound_enzymes_init.setdefault(wid, 0.0)
 
     m1_topo = {
         "metabolic_reaction": ("metabolic_reaction",),
@@ -2641,6 +2648,9 @@ def build_karr_chassis_v5(
         },
         "karr_replication": {
             "chromosome": ("chromosome",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "boundEnzymes": ("boundEnzymes",),
             "substrates": ("substrates",),
             "requests": ("requests",),
             "substrates_allocated": ("substrates_allocated",),

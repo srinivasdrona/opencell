@@ -45,6 +45,17 @@ from opencell.m2 import transcription as tx
 from opencell.m3 import translation as tl
 
 AVOGADRO = 6.02214076e23
+_REPLICATION_BOUND_COMPLEX_WIDS = frozenset(
+    {
+        "REPLISOME",
+        "DNA_POLYMERASE_2CORE_BETA_CLAMP_GAMMA_COMPLEX_PRIMASE",
+        "DNA_POLYMERASE_CORE_BETA_CLAMP_GAMMA_COMPLEX",
+        "DNA_POLYMERASE_CORE_BETA_CLAMP_PRIMASE",
+        "MG_001_DIMER",
+        "MG_094_HEXAMER",
+        "MG_091_OCTAMER",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -185,6 +196,7 @@ class CellMassProjection:
     activation_mw_by_store: dict[str, dict[str, float]]
     activation_compartments: dict[str, tuple[str, ...]]
     complex_mw: dict[str, float]
+    bound_complex_mw: dict[str, float]
     complex_activation_mw_by_store: dict[str, dict[str, float]]
     complex_activation_compartments: dict[str, tuple[str, ...]]
     source_hashes: dict[str, str]
@@ -279,7 +291,11 @@ class CellMassProjection:
             raise RuntimeError("ProteinComplex source compartment axes do not match.")
         complex_rows = {
             form: np.asarray(complex_fx[field], dtype=int).reshape(-1) - 1
-            for form, field in (("mature", "matureIndexs"), ("inactivated", "inactivatedIndexs"))
+            for form, field in (
+                ("mature", "matureIndexs"),
+                ("inactivated", "inactivatedIndexs"),
+                ("bound", "boundIndexs"),
+            )
         }
         complex_forms = {}
         for form, indices in complex_rows.items():
@@ -344,6 +360,11 @@ class CellMassProjection:
             complex_mw={
                 wid: weight for wid, weight in complex_forms["mature"].items()
                 if wid not in forms["mature"]
+            },
+            bound_complex_mw={
+                wid: weight
+                for wid, weight in complex_forms["bound"].items()
+                if wid in _REPLICATION_BOUND_COMPLEX_WIDS and wid not in forms["mature"]
             },
             complex_activation_mw_by_store={
                 _ACTIVE_NONCYTOSOL_COUNTS: {
@@ -437,6 +458,12 @@ class CellMassProjection:
         complex_state = state.get("complex") or {}
         complex_da, complex_seen = _mass_da(complex_state.get("counts") or {}, self.complex_mw)
         prot_total += len(complex_state.get("counts") or {})
+        bound_complex_da, bound_complex_seen = _mass_da(
+            state.get("boundEnzymes") or {}, self.bound_complex_mw
+        )
+        complex_da += bound_complex_da
+        complex_seen += bound_complex_seen
+        prot_total += bound_complex_seen
         for store, weights in self.complex_activation_mw_by_store.items():
             for wid, by_comp in (complex_state.get(store) or {}).items():
                 if wid not in weights:
