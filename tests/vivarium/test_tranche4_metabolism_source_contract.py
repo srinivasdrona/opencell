@@ -790,14 +790,23 @@ def test_met_a4_compartment_preserving_writeback_preserves_c_e_m_without_flatten
         f"got {k_d}"
     )
 
-    # 5. Membrane lipid synthesis (STEROL, PGP160) lands in membrane 'm' (> 0), NOT 'c' or 'e'
+    # 5. Membrane lipid writeback (Metabolism.m:1213-1225; Metabolism_flat.mat):
+    # - STEROL (row 515) is a sterol-auxotroph essential import present in BOTH
+    #   substrateIndexs_externalExchangedMetabolites (Step 1: e < 0) and
+    #   metabolismNewProduction[:, m] (Step 3: m > 0), conserving e -> m 1:1
+    #   (within +/-1 stochastic rounding) with c == 0.
+    # - PGP160 (row 466) is synthesized de novo into membrane 'm' only (m > 0, c == 0, e == 0).
     sterol_d = comp_deltas.get("STEROL", {})
     pgp160_d = comp_deltas.get("PGP160", {})
     assert (
         sterol_d.get("m", 0.0) > 0.0
+        and sterol_d.get("e", 0.0) < 0.0
         and sterol_d.get("c", 0.0) == 0.0
-        and sterol_d.get("e", 0.0) == 0.0
-    ), f"STEROL biomass production must land strictly in membrane 'm'; got {sterol_d}"
+        and abs(sterol_d["m"] + sterol_d["e"]) <= 1.0
+    ), (
+        "STEROL auxotroph uptake must conserve e -> m (m > 0, e < 0, c == 0, |m + e| <= 1) "
+        f"per Metabolism.m:1213-1225; got {sterol_d}"
+    )
     assert (
         pgp160_d.get("m", 0.0) > 0.0
         and pgp160_d.get("c", 0.0) == 0.0
