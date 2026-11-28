@@ -24,7 +24,7 @@ integration_touchpoints:
       source:
         path: "opencell/vivarium/karr_request_calculators.py"
         symbol: "RequestCalculatorMetabolism.next_update"
-        lines: "876-892"
+        lines: "902-956"
         note: "Current OC request calculator."
       supporting:
         - path: "opencell/vivarium/karr_allocation_step.py"
@@ -46,7 +46,7 @@ integration_touchpoints:
       source:
         path: "opencell/vivarium/karr_metabolism.py"
         symbol: "KarrMetabolismProcess.next_update"
-        lines: "386-386"
+        lines: "452-469"
         note: "Runtime entry dispatches Metabolism updates."
       supporting:
         - path: "opencell/vivarium/karr_metabolism.py"
@@ -54,11 +54,11 @@ integration_touchpoints:
           symbol: "KarrMetabolismProcess._dynamic_update"
           note: "Current OC per-tick dynamic metabolism update."
         - path: "opencell/m1/karr_metabolism_writeback.py"
-          lines: "90-159"
+          lines: "173-244"
           symbol: "apply_karr_substrate_writeback"
           note: "Five-step substrate writeback + clip."
         - path: "opencell/m1/karr_metabolism_writeback.py"
-          lines: "164-179"
+          lines: "247-261"
           symbol: "project_to_flat_per_wid"
           note: "Flat per-WID projection that merges compartments."
     status: "implemented"
@@ -135,7 +135,7 @@ consume_stoichiometry:
       note: "Step 1 nutrient uptake."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "98-109"
+      lines: "209-213"
       symbol: "apply_karr_substrate_writeback"
       note: "apply_karr_substrate_writeback step 1."
   - wid: "O2"
@@ -149,7 +149,7 @@ consume_stoichiometry:
       note: "Same external-exchange step as GLC."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "98-109"
+      lines: "209-213"
       symbol: "apply_karr_substrate_writeback"
       note: "apply_karr_substrate_writeback step 1."
   - wid: "AMP"
@@ -163,7 +163,7 @@ consume_stoichiometry:
       note: "Step 2 recycled internal exchange."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "111-115"
+      lines: "215-219"
       symbol: "apply_karr_substrate_writeback"
       note: "Internal exchange writeback to cytosol."
   - wid: "GMP"
@@ -177,7 +177,7 @@ consume_stoichiometry:
       note: "Step 2 recycled internal exchange."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "111-115"
+      lines: "215-219"
       symbol: "apply_karr_substrate_writeback"
       note: "Internal exchange writeback to cytosol."
   - wid: "LIPOATE"
@@ -191,7 +191,7 @@ consume_stoichiometry:
       note: "Step 3 biomass production."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "116-123"
+      lines: "221-224"
       symbol: "apply_karr_substrate_writeback"
       note: "Biomass-production writeback to the compartmented state."
   - wid: "THF"
@@ -205,7 +205,7 @@ consume_stoichiometry:
       note: "Step 3 biomass production."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "116-123"
+      lines: "221-224"
       symbol: "apply_karr_substrate_writeback"
       note: "Biomass-production writeback to the compartmented state."
   - wid: "ATP"
@@ -219,7 +219,7 @@ consume_stoichiometry:
       note: "Step 4 ATP hydrolysis branch."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "124-144"
+      lines: "226-233"
       symbol: "apply_karr_substrate_writeback"
       note: "ATP hydrolysis sign vector and rounding."
 produce_stoichiometry:
@@ -234,7 +234,7 @@ produce_stoichiometry:
       note: "Step 2 recycled internal exchange."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "111-115"
+      lines: "215-219"
       symbol: "apply_karr_substrate_writeback"
       note: "Internal exchange writeback to cytosol."
   - wid: "GMP"
@@ -248,7 +248,7 @@ produce_stoichiometry:
       note: "Step 2 recycled internal exchange."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "111-115"
+      lines: "215-219"
       symbol: "apply_karr_substrate_writeback"
       note: "Internal exchange writeback to cytosol."
   - wid: "LIPOATE"
@@ -262,7 +262,7 @@ produce_stoichiometry:
       note: "Step 3 biomass production."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "116-123"
+      lines: "221-224"
       symbol: "apply_karr_substrate_writeback"
       note: "Biomass-production writeback to the compartmented state."
   - wid: "THF"
@@ -276,7 +276,7 @@ produce_stoichiometry:
       note: "Step 3 biomass production."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "116-123"
+      lines: "221-224"
       symbol: "apply_karr_substrate_writeback"
       note: "Biomass-production writeback to the compartmented state."
   - wid: "ADP"
@@ -290,7 +290,7 @@ produce_stoichiometry:
       note: "Step 4 hydrolysis product."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "124-144"
+      lines: "226-233"
       symbol: "apply_karr_substrate_writeback"
       note: "ATP hydrolysis sign vector and rounding."
   - wid: "PI"
@@ -304,7 +304,7 @@ produce_stoichiometry:
       note: "Step 4 hydrolysis product."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "124-144"
+      lines: "226-233"
       symbol: "apply_karr_substrate_writeback"
       note: "ATP hydrolysis sign vector and rounding."
   - wid: "H"
@@ -318,7 +318,7 @@ produce_stoichiometry:
       note: "Step 4 hydrolysis product."
     oc_anchor:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "124-144"
+      lines: "226-233"
       symbol: "apply_karr_substrate_writeback"
       note: "ATP hydrolysis sign vector and rounding."
 stoichiometry_oracle:
@@ -500,7 +500,7 @@ source_anchors:
       note: "Current per-tick update path."
     request_calculator:
       path: "opencell/vivarium/karr_request_calculators.py"
-      lines: "876-892"
+      lines: "902-956"
       symbol: "RequestCalculatorMetabolism.next_update"
       note: "Allocator request emission for Metabolism."
     allocator_step:
@@ -510,12 +510,12 @@ source_anchors:
       note: "Allocator grant computation."
     writeback_steps:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "90-159"
+      lines: "173-244"
       symbol: "apply_karr_substrate_writeback"
       note: "Five-step substrate writeback and clip."
     flat_projection:
       path: "opencell/m1/karr_metabolism_writeback.py"
-      lines: "164-179"
+      lines: "247-261"
       symbol: "project_to_flat_per_wid"
       note: "Compartment merge into flat per-WID deltas."
     compute_bounds:

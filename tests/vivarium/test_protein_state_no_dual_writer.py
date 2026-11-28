@@ -67,6 +67,7 @@ PROTEIN_PROCESS_MANIFEST = (
     # Writers: legacy writable branches must not contain migrated WIDs
     ("opencell.vivarium.karr_translation_v3", "KarrTranslationV3Process", ("unprocessed_counts",), "MIGRATABLE-W"),
     ("opencell.vivarium.karr_protein_processing_i", "KarrProteinProcessingIProcess", ("unprocessed_counts", "processed_counts", "counts"), "MIGRATABLE-W/AUTH-W"),
+    ("opencell.vivarium.karr_protein_processing_i", "KarrProteinProcessingIEvolutionStep", ("unprocessed_counts", "processed_counts", "counts"), "MIGRATABLE-W/AUTH-W"),
     ("opencell.vivarium.karr_protein_processing_ii", "KarrProteinProcessingIIProcess", ("processed_counts", "unfolded_counts", "signal_sequence_counts"), "MIGRATABLE-W"),
     ("opencell.vivarium.karr_protein_processing_ii", "KarrProteinProcessingIIEvolutionStep", ("processed_counts", "unfolded_counts", "signal_sequence_counts"), "MIGRATABLE-W"),
     ("opencell.vivarium.karr_protein_folding", "KarrProteinFoldingProcess", ("unfolded_counts", "counts"), "MIGRATABLE-W/AUTH-W"),
@@ -84,6 +85,9 @@ PROTEIN_PROCESS_MANIFEST = (
     ("opencell.vivarium.karr_replication_initiation", "KarrReplicationInitiationRequestProcess", ("counts",), "AUTH-W"),
     ("opencell.vivarium.karr_replication_initiation", "KarrReplicationInitiationEvolutionStep", ("counts",), "AUTH-W"),
     ("opencell.vivarium.karr_dna_supercoiling", "KarrDNASupercoilingProcess", ("counts",), "AUTH-W"),
+    ("opencell.vivarium.karr_ftsz_polymerization", "KarrFtsZPolymerizationProcess", ("counts",), "AUTH-W"),
+    ("opencell.vivarium.karr_ftsz_polymerization", "KarrFtsZPolymerizationRequestProcess", ("counts",), "AUTH-W"),
+    ("opencell.vivarium.karr_macromolecular_complexation", "MacromolecularComplexationProcess", ("counts",), "MIGRATABLE-W/AUTH-W"),
     ("opencell.vivarium.protein_flat_projection_step", "ProteinFlatProjectionStep", (), "DERIVED-W/AUTH-W"),
     # Readers (DERIVED-R) / Excluded
     ("opencell.vivarium.karr_dna_repair", "KarrDNARepairProcess", (), "DERIVED-R"),
@@ -95,6 +99,8 @@ PROTEIN_PROCESS_MANIFEST = (
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRNAPathway", (), "DERIVED-R"),
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRibAsm", (), "DERIVED-R"),
     ("opencell.vivarium.karr_request_calculators", "RequestCalculatorRepInit", (), "DERIVED-R"),
+    ("opencell.vivarium.karr_request_calculators", "RequestCalculatorFtsZ", (), "DERIVED-R"),
+    ("opencell.vivarium.karr_request_calculators", "RequestCalculatorTRNA", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_modification", "KarrRNAModificationProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_modification", "KarrRNAModificationEvolutionStep", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_processing", "KarrRNAProcessingProcess", (), "DERIVED-R"),
@@ -140,6 +146,18 @@ def _instantiate_process_with_dependencies(cls: type) -> Any:
         )
 
         return cls({"rep_init_proc": KarrReplicationInitiationProcess({})})
+    if name == "RequestCalculatorFtsZ":
+        from opencell.vivarium.karr_ftsz_polymerization import (
+            KarrFtsZPolymerizationProcess,
+        )
+
+        return cls({"ftsz_proc": KarrFtsZPolymerizationProcess({})})
+    if name == "RequestCalculatorTRNA":
+        from opencell.vivarium.karr_trna_aminoacylation import (
+            KarrTRNAAminoacylationProcess,
+        )
+
+        return cls({"trna_proc": KarrTRNAAminoacylationProcess({})})
     if name == "RequestCalculatorPTransloc":
         from opencell.vivarium.karr_protein_translocation import KarrProteinTranslocationProcess
 

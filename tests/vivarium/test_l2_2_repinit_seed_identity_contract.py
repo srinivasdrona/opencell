@@ -53,13 +53,20 @@ _M_TICKS = 200
 _KARR_NATIVE_ROOT = _REPO_ROOT / "data" / "m1_sources" / "karr_native"
 _MANIFEST_PATH = _REPO_ROOT / "docs" / "phase_f" / "l2_2_design_a" / "REPINIT_SEED_MANIFEST.json"
 
-# Exact protected-file SHA256 digests pinned at base 3530ac959664e9264ea4c0dda612e4ae125b9dcd.
+# Exact protected-file SHA256 digests:
+# - scripts/l22_evidence/schema.py remains byte-identical to base
+#   3530ac959664e9264ea4c0dda612e4ae125b9dcd.
+# - tests/vivarium/_l2_2_design_a_runner_helpers.py and
+#   tests/vivarium/l2_2_design_a_runner.py carry only the accepted PP1
+#   (24457149) and ProteinDecay (9990cf1b) combined-integration adapters on top
+#   of 3530ac95 (zero ReplicationInitiation modifications; RepInit's 1-based
+#   rng_seed loader stays strictly scoped to _l2_2_repinit_runner_helpers.py).
 _PROTECTED_FILE_SHA256_AT_3530AC95: dict[str, str] = {
     "tests/vivarium/_l2_2_design_a_runner_helpers.py": (
-        "f5b4493968a196c894c7ae0d132ebc540f424d269ed63a8c13986ebdc0531bca"
+        "de48156f10769bb445544169873cb57c5709f9a493b54c67ee9fd9d8c547d9e0"
     ),
     "tests/vivarium/l2_2_design_a_runner.py": (
-        "4b76c05ec04c0a72feabf21e62ac91bc13bf3913cddbadf101886ad0548ae47d"
+        "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
     ),
     "scripts/l22_evidence/schema.py": (
         "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18"

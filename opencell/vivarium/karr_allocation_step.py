@@ -238,6 +238,8 @@ class KarrAllocationStep(Step):
                 }
                 for proc_name, comp_map in self._compartmented_consumer_wids.items()
             }
+        else:
+            schema["substrates_allocated_compartments"] = {}
         return schema
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
