@@ -128,6 +128,9 @@ class KarrTRNAAminoacylationProcess(Process):
         self.reaction_modification = np.asarray(
             fx["reactionModificationMatrix"][0, 0], dtype=np.int64
         )
+        self.reaction_catalysis = np.asarray(
+            fx["reactionCatalysisMatrix"][0, 0], dtype=np.float64
+        )
         self.species_reactant_byproduct_matrix = np.asarray(
             fx["speciesReactantByproductMatrix"][0, 0], dtype=np.float64
         )
@@ -147,7 +150,7 @@ class KarrTRNAAminoacylationProcess(Process):
                 for wid in self.substrate_wids
             },
             "enzymes": {
-                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                wid: {"_default": None, "_updater": "accumulate", "_emit": False}
                 for wid in self.enzyme_wids
             },
             "boundEnzymes": {
@@ -163,6 +166,11 @@ class KarrTRNAAminoacylationProcess(Process):
                 for wid in self.aminoacylated_rna_wids
             },
             "rna": {
+                # Expose existing mature forms without creating a zero-valued
+                # mature authority in isolated legacy count/vector callers.
+                "modified_counts": {
+                    "*": {"_updater": "accumulate", "_emit": True}
+                },
                 "counts": {
                     wid: {"_default": 0.0, "_updater": "accumulate", "_emit": True}
                     for wid in self.free_rna_wids
@@ -218,10 +226,15 @@ class KarrTRNAAminoacylationProcess(Process):
             dtype=np.float64,
         )
 
-        free_store = rna_state.get("counts", {})
+        mature_store = rna_state.get("modified_counts", {})
+        has_mature = isinstance(mature_store, dict) and any(
+            wid != "*" for wid in mature_store
+        )
+        free_store_name = "modified_counts" if has_mature else "counts"
+        free_store = rna_state.get(free_store_name, {})
         if not isinstance(free_store, dict):
             free_store = {}
-        if not free_store:
+        if not free_store and free_store_name == "counts":
             free_store = self._legacy_vector_to_wid_counts(states.get("freeRNAs"), self.free_rna_wids)
         free_rna = np.asarray(
             [float(free_store.get(wid, 0.0)) for wid in self.free_rna_wids],
@@ -293,7 +306,7 @@ class KarrTRNAAminoacylationProcess(Process):
         }
         if free_updates or amino_updates:
             update["rna"] = {
-                "counts": free_updates,
+                free_store_name: free_updates,
                 "aminoacylated_counts": amino_updates,
             }
 
@@ -309,10 +322,10 @@ class KarrTRNAAminoacylationProcess(Process):
     ) -> np.ndarray:
         enzyme_store = states.get("enzymes", {})
         if isinstance(enzyme_store, dict) and all(
-            wid in enzyme_store for wid in self.catalytic_enzyme_wids
+            enzyme_store.get(wid) is not None for wid in self.catalytic_enzyme_wids
         ):
             return np.asarray(
-                [float(enzyme_store.get(wid, 0.0)) for wid in self.enzyme_wids],
+                [float(enzyme_store.get(wid) or 0.0) for wid in self.enzyme_wids],
                 dtype=np.float64,
             )
 
@@ -374,8 +387,9 @@ class KarrTRNAAminoacylationProcess(Process):
         reaction_limits[(~np.isfinite(reaction_limits)) | (reaction_limits < 0)] = 0.0
         is_reaction_inactive = reaction_limits <= 0.0
 
-        max_iters = int(self.parameters["max_stochastic_iterations"])
-        for _ in range(max_iters):
+        # Source termination is resource exhaustion; an iteration cap can
+        # silently discard feasible reactions (including legacy cap=0).
+        while True:
             limits = self._limits_from_species(
                 species,
                 self._species_reactant_byproduct_nonnegative,
