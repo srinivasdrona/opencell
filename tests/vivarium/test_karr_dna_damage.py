@@ -485,7 +485,10 @@ def test_sparse_writeback_uses_reaction_field_and_product_semantics() -> None:
         shape=process.chromosome_shape,
     )
     assert abasic_triplet.positions.tolist() == [16]
-    assert abasic_triplet.values.tolist() == [process.reaction_dna_products[base_loss_idx]]
+    # Chromosome.m:456, 2526 & DNADamage.m:126, 408-409: abasicSites is a
+    # logical CircularSparseMat (false(0,1)), so assigning nonzero
+    # reactionDNAProduct (196) coerces to logical true (1).
+    assert abasic_triplet.values.tolist() == [1]
 
     # Item 5: substrate writeback must be reflected as an actual port
     # update (`update["substrates"]`), not just internal bookkeeping.

@@ -21,9 +21,15 @@ from scipy.io import loadmat
 from vivarium.core.process import Process
 
 from opencell.m_gen_constants import GENOME_LENGTH_BP as _DEFAULT_SEQUENCE_LENGTH_NT
-from opencell.state.chromosome_store import ChromosomeStore, SparseTriplet, sparse_triplet_schema
+from opencell.state.chromosome_store import (
+    _UNSEEDED_RAND_STREAM_STATE,
+    CHROMOSOME_RAND_STREAM_KEY,
+    ChromosomeStore,
+    SparseTriplet,
+    sparse_triplet_schema,
+)
 from opencell.vivarium.chromosome_views import current_damage_sites
-from opencell.vivarium.karr_dna_damage_rng import KarrMcg16807Stream
+from opencell.vivarium.karr_dna_damage_rng import KarrLedgerReplayStream, KarrMcg16807Stream
 
 _DEFAULT_FIXTURE_PATH = "data/karr_fixtures/per_process/DNADamage_flat.mat"
 # Chromosome state's own per-process-style fixture. Carries the WholeCellKB
@@ -69,12 +75,85 @@ _RADIATION_GATE: dict[str, str] = {
     "oxidative": "gamma_radiation",
 }
 _SPARSE_DAMAGE_FIELDS = (*_DAMAGE_FIELDS, "intrastrandCrossLinks", "hollidayJunctions")
+# Chromosome.m:455-461 initializes these four CircularSparseMat channels with
+# `false(0,1)` (logical arrays); MATLAB's `this.(damageType)(posStrnds) = val`
+# therefore coerces any nonzero product index to logical `true` (1).
+_LOGICAL_DAMAGE_FIELDS = frozenset({"gapSites", "abasicSites", "strandBreaks", "hollidayJunctions"})
 _DAMAGE_KIND_TO_CHROMOSOME_FIELD = {
     "uv_like": "intrastrandCrossLinks",
     "oxidative": "damagedBases",
     "alkylation": "damagedBases",
     "depurination": "abasicSites",
 }
+
+
+_MCG_MODULUS = 2_147_483_647
+_MCG_MULTIPLIER = 16_807
+_MCG_BLOCK_SIZE = 65_536
+
+
+@functools.lru_cache(maxsize=1)
+def _mcg_block_powers() -> np.ndarray:
+    powers = np.empty(_MCG_BLOCK_SIZE, dtype=np.int64)
+    p = 1
+    for i in range(_MCG_BLOCK_SIZE):
+        p = (p * _MCG_MULTIPLIER) % _MCG_MODULUS
+        powers[i] = p
+    powers.setflags(write=False)
+    return powers
+
+
+def _draw_mcg_raw_states(initial_raw: int, count: int) -> tuple[np.ndarray, int]:
+    """Compute `count` consecutive mcg16807 states bit-identically to scalar loop."""
+    if count <= 0:
+        return np.empty(0, dtype=np.int64), int(initial_raw)
+    powers = _mcg_block_powers()
+    out = np.empty(count, dtype=np.int64)
+    x = int(initial_raw)
+    for offset in range(0, count, _MCG_BLOCK_SIZE):
+        sz = min(_MCG_BLOCK_SIZE, count - offset)
+        chunk = (x * powers[:sz]) % _MCG_MODULUS
+        out[offset : offset + sz] = chunk
+        x = int(chunk[-1])
+    return out, x
+
+
+def _draw_randi_zero_based(rng: Any, imax: int, count: int) -> np.ndarray:
+    """Draw `count` 0-based uniform integers in `[0, imax)` using MATLAB's
+    `ceil(imax * rand()) - 1` formula, bit-identical to `[rng.randi(imax) - 1]`.
+
+    Uses vectorized blockwise mcg16807 arithmetic when `rng` is a genuine
+    `KarrMcg16807Stream` (exact class, never `KarrLedgerReplayStream`) or
+    `_SharedChromosomeStreamAdapter` for large batches, and falls back to
+    scalar `rng.randi(imax) - 1` otherwise.
+    """
+    if count <= 0:
+        return np.empty(0, dtype=np.int64)
+    if count >= 256:
+        if type(rng) is KarrMcg16807Stream:
+            raw_states, next_raw = _draw_mcg_raw_states(int(rng._state), count)
+            rng._state = next_raw
+            return np.ceil(float(imax) * (raw_states / float(_MCG_MODULUS))).astype(np.int64) - 1
+        if type(rng) is _SharedChromosomeStreamAdapter:
+            backing = rng._backing
+            raw_in = backing._decode_mcg_state(backing._mcg_state)
+            raw_states, next_raw = _draw_mcg_raw_states(int(raw_in), count)
+            backing._mcg_state = backing._encode_mcg_state(next_raw)
+            return np.ceil(float(imax) * (raw_states / float(_MCG_MODULUS))).astype(np.int64) - 1
+    return np.asarray([rng.randi(imax) - 1 for _ in range(count)], dtype=np.int64)
+
+
+class _SharedChromosomeStreamAdapter(KarrMcg16807Stream):
+    """Adapt a live `ChromosomeStateRandStream` to `KarrMcg16807Stream`'s
+    MATLAB-faithful sampling primitives, advancing the backing stream in place."""
+
+    __slots__ = ("_backing",)
+
+    def __init__(self, backing: Any) -> None:
+        self._backing = backing
+
+    def rand(self) -> float:
+        return float(self._backing.rand())
 
 def _resolve_path(path: str | Path) -> Path:
     candidate = Path(path)
@@ -161,16 +240,22 @@ def _is_finite_number(value: object) -> bool:
         return False
 
 
-def _coerce_position_set(entries: Iterable[object]) -> set[int]:
-    positions: set[int] = set()
+def _coerce_position_set(entries: Iterable[object]) -> set[tuple[int, int] | int]:
+    positions: set[tuple[int, int] | int] = set()
     for entry in entries:
         if not isinstance(entry, dict):
             continue
         pos = entry.get("position")
-        if _is_finite_number(pos):
-            ipos = int(float(pos))
-            if ipos > 0:
-                positions.add(ipos)
+        if not _is_finite_number(pos):
+            continue
+        ipos = int(float(pos))
+        if ipos <= 0:
+            continue
+        strand = entry.get("strand")
+        if _is_finite_number(strand):
+            positions.add((ipos - 1, int(float(strand))))
+        else:
+            positions.add(ipos)
     return positions
 
 
@@ -222,7 +307,10 @@ class KarrDNADamageProcess(Process):
         self.substrate_wids: list[str] = []
         self.enzyme_wids: list[str] = []
         self.allocation_substrate_wids: list[str] = []
+        self.active_small_molecule_wids: list[str] = []
+        self.radiation_substrate_wids: list[str] = []
         self._allocation_substrate_indices: list[int] = []
+        self.m6ad_metabolite_index: int | None = None
         self.sequence_gc_content = 0.5
         self.reaction_bounds = np.zeros((0, 2), dtype=np.float64)
         self.reaction_small_molecule_stoich = np.zeros((0, 0), dtype=np.float64)
@@ -305,6 +393,14 @@ class KarrDNADamageProcess(Process):
                 for idx in consumed_idx
                 if 0 <= int(idx) < len(self.substrate_wids)
             ]
+            active_sm_idx = np.flatnonzero(
+                np.any(self.reaction_small_molecule_stoich != 0.0, axis=1)
+            ).tolist()
+            self.active_small_molecule_wids = [
+                self.substrate_wids[int(idx)]
+                for idx in active_sm_idx
+                if 0 <= int(idx) < len(self.substrate_wids)
+            ]
         if reaction_damage_types is not None:
             self.reaction_damage_types = [
                 str(_coerce_scalar(raw))
@@ -314,6 +410,14 @@ class KarrDNADamageProcess(Process):
             self.reaction_dna_products = np.asarray(reaction_dna_products, dtype=np.int64).reshape(-1)
         if reaction_radiation is not None:
             self.reaction_radiation = np.asarray(reaction_radiation, dtype=np.int64).reshape(-1)
+            rad_wids: list[str] = []
+            for raw_rad in self.reaction_radiation.tolist():
+                local_idx = int(raw_rad) - 1
+                if 0 <= local_idx < len(self.substrate_wids):
+                    wid = self.substrate_wids[local_idx]
+                    if wid not in rad_wids:
+                        rad_wids.append(wid)
+            self.radiation_substrate_wids = rad_wids
         if reaction_vulnerable_motifs is not None:
             self.reaction_vulnerable_motifs = [
                 _coerce_scalar(raw) for raw in np.asarray(reaction_vulnerable_motifs, dtype=object).ravel()
@@ -327,12 +431,16 @@ class KarrDNADamageProcess(Process):
         states = np.asarray(getattr(fixture, "states", []), dtype=object).ravel()
         for state in states:
             cls = str(getattr(state, "x_class_", ""))
-            if not cls.endswith("Chromosome"):
-                continue
-            gc = getattr(state, "sequenceGCContent", None)
-            if _is_finite_number(gc):
-                self.sequence_gc_content = float(gc)
-            break
+            if cls.endswith("Metabolite"):
+                m6ad = getattr(state, "m6ADIndexs", None)
+                if _is_finite_number(m6ad):
+                    m6ad_i = int(float(m6ad))
+                    if m6ad_i > 0:
+                        self.m6ad_metabolite_index = m6ad_i
+            elif cls.endswith("Chromosome"):
+                gc = getattr(state, "sequenceGCContent", None)
+                if _is_finite_number(gc):
+                    self.sequence_gc_content = float(gc)
 
     def _load_footprint_fixture(self, fixture_path: str | Path) -> None:
         """Load WholeCellKB monomer/complex DNA-footprint arrays.
@@ -390,6 +498,14 @@ class KarrDNADamageProcess(Process):
         }
         chromosome_schema.update(
             {
+                "polymerizedRegions": sparse_triplet_schema(self.chromosome_shape, emit=False),
+                "monomerBoundSites": sparse_triplet_schema(self.chromosome_shape, emit=False),
+                "complexBoundSites": sparse_triplet_schema(self.chromosome_shape, emit=False),
+                CHROMOSOME_RAND_STREAM_KEY: {
+                    "_default": _UNSEEDED_RAND_STREAM_STATE.copy(),
+                    "_updater": "set",
+                    "_emit": True,
+                },
                 "damage_events_cumulative": {
                     "_default": [],
                     "_updater": "accumulate",
@@ -461,16 +577,11 @@ class KarrDNADamageProcess(Process):
 
         chromosome_state = states.get("chromosome", {})
         chromosome_store = self._resolve_chromosome_store(chromosome_state)
+        working_chromosome_store = chromosome_store.copy()
+        working_chromosome_state = dict(chromosome_state)
         existing_sites = current_damage_sites(states)
         occupied_positions = _coerce_position_set(existing_sites)
-        occupied_positions.update(self._occupied_positions_from_sparse(chromosome_state))
-        # Footprint occlusion is no longer folded into this strand-agnostic,
-        # cross-reaction same-tick dedup set (that was the coarse, deleted
-        # `_footprint_occupied_positions`); it is checked precisely and
-        # strand-aware per candidate site via `_footprint_occupied_by_strand`
-        # inside the literal accessibility filter below. `occupied_positions`
-        # now carries only pre-existing-damage exclusion plus this tick's
-        # own newly placed damage (see `_reaction_candidate_coords` uses).
+        occupied_positions.update(self._occupied_positions_from_sparse(working_chromosome_state))
         fork_positions = self._active_fork_positions(chromosome_state)
         sparse_by_field = self._sparse_damage_entries(chromosome_state)
         touched_sparse_fields: set[str] = set()
@@ -484,94 +595,145 @@ class KarrDNADamageProcess(Process):
         # read from a same-tick-mutable substrate pool (substrate
         # writeback, Karr line: `substrates = substrates + numDamaged *
         # reactionSmallMoleculeStoichiometryMatrix(:,j)`).
-        n_accessible_sites = self._n_accessible_sites(chromosome_store, chromosome_state)
-        allocated_state = states.get("substrates_allocated", {}).get(self.name, {})
+        n_accessible_sites = self._n_accessible_sites(working_chromosome_store, working_chromosome_state)
+        alloc_container = states.get("substrates_allocated")
+        has_allocator_entry = (
+            isinstance(alloc_container, dict)
+            and self.name in alloc_container
+            and isinstance(alloc_container[self.name], dict)
+        )
+        allocated_state = alloc_container[self.name] if has_allocator_entry else {}
         substrates_state = states.get("substrates", {})
+        allocation_wid_set = frozenset(self.allocation_substrate_wids)
         working_substrates: dict[str, float] = {
-            wid: self._allocated_or_state(allocated_state, substrates_state, wid) for wid in self.substrate_wids
+            wid: self._allocated_or_state(
+                allocated_state,
+                substrates_state,
+                wid,
+                allocator_wired=has_allocator_entry,
+                is_allocated_substrate=(wid in allocation_wid_set),
+            )
+            for wid in self.substrate_wids
         }
         substrate_deltas: dict[str, float] = {}
+
+        shared_stream = (
+            None
+            if isinstance(self._site_sampling_rng, KarrLedgerReplayStream)
+            else chromosome_store.rand_stream()
+        )
+        previous_site_rng = self._site_sampling_rng
+        if shared_stream is not None:
+            self._site_sampling_rng = _SharedChromosomeStreamAdapter(shared_stream)
 
         new_sites: list[dict[str, Any]] = []
         n_reactions = int(self.reaction_bounds.shape[0]) if self.reaction_bounds.ndim >= 2 else 0
 
-        for rxn_idx in self._reaction_order(n_reactions):
-            rxn_idx = int(rxn_idx)
+        try:
+            for rxn_idx in self._reaction_order(n_reactions):
+                rxn_idx = int(rxn_idx)
 
-            max_reactions = self._max_reactions_for_reaction(rxn_idx, working_substrates=working_substrates)
-            if max_reactions is not None and max_reactions <= 0:
-                continue
+                max_reactions = self._max_reactions_for_reaction(rxn_idx, working_substrates=working_substrates)
+                if max_reactions is not None and max_reactions <= 0:
+                    continue
 
-            selection_probability = self._selection_probability(rxn_idx, dt, working_substrates)
-            if selection_probability <= 0.0:
-                continue
+                selection_probability = self._selection_probability(rxn_idx, dt, working_substrates)
+                if selection_probability <= 0.0:
+                    continue
 
-            sampled_coords = self._sample_reaction_coords(
-                reaction_index=rxn_idx,
-                max_reactions=max_reactions,
-                selection_probability=selection_probability,
-                n_accessible_sites=n_accessible_sites,
-                chromosome_state=chromosome_state,
-                sparse_by_field=sparse_by_field,
-                occupied_positions=occupied_positions,
-            )
-            if not sampled_coords:
-                continue
+                sampled_coords = self._sample_reaction_coords(
+                    reaction_index=rxn_idx,
+                    max_reactions=max_reactions,
+                    selection_probability=selection_probability,
+                    n_accessible_sites=n_accessible_sites,
+                    chromosome_state=working_chromosome_state,
+                    chromosome_store=working_chromosome_store,
+                    sparse_by_field=sparse_by_field,
+                    occupied_positions=occupied_positions,
+                )
+                if not sampled_coords:
+                    continue
 
-            damage_field = self._reaction_damage_field(rxn_idx)
-            damage_product = self._reaction_damage_product(rxn_idx)
-            reaction_id = self._reaction_id(rxn_idx)
-            kind = self._legacy_damage_kind(rxn_idx)
-            for event_idx, (zero_based_pos, strand) in enumerate(sampled_coords):
-                pos = int(zero_based_pos) + 1
-                site_id = f"{reaction_id}@{int(pos)}@tick{self._tick_index}@{event_idx}"
-                damage = {
-                    "id": site_id,
-                    "site_id": site_id,
-                    "position": int(pos),
-                    "kind": str(kind),
-                    "reaction_id": reaction_id,
-                    "reaction_index": int(rxn_idx),
-                    "damage_field": damage_field,
-                    "damage_product": damage_product,
-                    "age_ticks": 0,
-                }
-                new_sites.append(damage)
-                sparse_key = (int(zero_based_pos), int(strand))
-                sparse_by_field[damage_field][sparse_key] = damage_product
-                touched_sparse_fields.add(damage_field)
-                if self.enforce_unique_positions and self._reaction_uses_sequence_sampling(rxn_idx):
-                    occupied_positions.add(int(pos))
+                damage_field = self._reaction_damage_field(rxn_idx)
+                damage_product = self._reaction_damage_product(rxn_idx)
+                stored_product = (
+                    int(bool(damage_product))
+                    if damage_field in _LOGICAL_DAMAGE_FIELDS
+                    else int(damage_product)
+                )
+                reaction_id = self._reaction_id(rxn_idx)
+                kind = self._legacy_damage_kind(rxn_idx)
+                for event_idx, (zero_based_pos, strand) in enumerate(sampled_coords):
+                    pos = int(zero_based_pos) + 1
+                    site_id = f"{reaction_id}@{int(pos)}@tick{self._tick_index}@{event_idx}"
+                    damage = {
+                        "id": site_id,
+                        "site_id": site_id,
+                        "position": int(pos),
+                        "strand": int(strand),
+                        "kind": str(kind),
+                        "reaction_id": reaction_id,
+                        "reaction_index": int(rxn_idx),
+                        "damage_field": damage_field,
+                        "damage_product": stored_product,
+                        "age_ticks": 0,
+                    }
+                    new_sites.append(damage)
+                    sparse_key = (int(zero_based_pos), int(strand))
+                    if stored_product != 0:
+                        sparse_by_field[damage_field][sparse_key] = stored_product
+                    else:
+                        sparse_by_field[damage_field].pop(sparse_key, None)
+                    touched_sparse_fields.add(damage_field)
+                    if self.enforce_unique_positions and self._reaction_uses_sequence_sampling(rxn_idx):
+                        occupied_positions.add(sparse_key)
 
-            # Substrate writeback (Karr line 543): the small-molecule pool
-            # this same reaction consumed/produced feeds every subsequent
-            # reaction this tick (working_substrates) AND must be
-            # reflected in the real `substrates` port (accumulate updater)
-            # so DNADamage's consumption is not silently dropped.
-            count = len(sampled_coords)
-            if count and self.reaction_small_molecule_stoich.size and rxn_idx < self.reaction_small_molecule_stoich.shape[1]:
-                stoich_col = self.reaction_small_molecule_stoich[:, rxn_idx]
-                for sub_idx, delta in enumerate(stoich_col.tolist()):
-                    if delta == 0.0 or sub_idx >= len(self.substrate_wids):
-                        continue
-                    wid = self.substrate_wids[sub_idx]
-                    contribution = count * float(delta)
-                    working_substrates[wid] = working_substrates.get(wid, 0.0) + contribution
-                    substrate_deltas[wid] = substrate_deltas.get(wid, 0.0) + contribution
+                # Sequential in-tick chromosome mutation (DNADamage.m:557-560,
+                # Chromosome.m:2526): later reactions in randomOrder immediately
+                # observe newly created lesions and updated nAccessibleSites.
+                updated_field_state = self._sparse_field_to_state(sparse_by_field[damage_field])
+                working_chromosome_state[damage_field] = updated_field_state
+                working_chromosome_store.set_field(damage_field, updated_field_state)
+                n_accessible_sites = self._n_accessible_sites(
+                    working_chromosome_store, working_chromosome_state
+                )
+
+                # Substrate writeback (Karr line 543): the small-molecule pool
+                # this same reaction consumed/produced feeds every subsequent
+                # reaction this tick (working_substrates) AND must be
+                # reflected in the real `substrates` port (accumulate updater)
+                # so DNADamage's consumption is not silently dropped.
+                count = len(sampled_coords)
+                if count and self.reaction_small_molecule_stoich.size and rxn_idx < self.reaction_small_molecule_stoich.shape[1]:
+                    stoich_col = self.reaction_small_molecule_stoich[:, rxn_idx]
+                    for sub_idx, delta in enumerate(stoich_col.tolist()):
+                        if delta == 0.0 or sub_idx >= len(self.substrate_wids):
+                            continue
+                        wid = self.substrate_wids[sub_idx]
+                        contribution = count * float(delta)
+                        working_substrates[wid] = working_substrates.get(wid, 0.0) + contribution
+                        substrate_deltas[wid] = substrate_deltas.get(wid, 0.0) + contribution
+        finally:
+            self._site_sampling_rng = previous_site_rng
 
         if substrate_deltas:
             update["substrates"] = {wid: delta for wid, delta in substrate_deltas.items() if delta != 0.0}
 
-        if not new_sites:
-            return update
+        chromosome_update: dict[str, Any] = {}
+        if shared_stream is not None:
+            post_rand_state = chromosome_store.rand_state()
+            if post_rand_state is not None:
+                chromosome_update[CHROMOSOME_RAND_STREAM_KEY] = post_rand_state
 
-        fork_hit = self._fork_hit(new_sites, fork_positions)
-        chromosome_update: dict[str, Any] = {"damage_events_cumulative": new_sites}
-        chromosome_update.update(self._sparse_damage_writeback(sparse_by_field, touched_sparse_fields))
-        if fork_hit:
-            chromosome_update["replication_stall_flag"] = 1.0
+        if new_sites:
+            fork_hit = self._fork_hit(new_sites, fork_positions)
+            chromosome_update["damage_events_cumulative"] = new_sites
+            chromosome_update.update(self._sparse_damage_writeback(sparse_by_field, touched_sparse_fields))
+            if fork_hit:
+                chromosome_update["replication_stall_flag"] = 1.0
 
-        update["chromosome"] = chromosome_update
+        if chromosome_update:
+            update["chromosome"] = chromosome_update
         return update
 
     def calcResourceRequirements_Current(self, states: dict[str, Any] | None = None) -> np.ndarray:
@@ -674,7 +836,17 @@ class KarrDNADamageProcess(Process):
             out[rxn_idx] = float(len(specific_coords & damaged_coords))
         return out
 
-    def _allocated_or_state(self, allocated_state: dict[str, Any], substrates_state: dict[str, Any], wid: str) -> float:
+    def _allocated_or_state(
+        self,
+        allocated_state: dict[str, Any],
+        substrates_state: dict[str, Any],
+        wid: str,
+        *,
+        allocator_wired: bool = False,
+        is_allocated_substrate: bool = False,
+    ) -> float:
+        if allocator_wired and is_allocated_substrate:
+            return max(0.0, float(allocated_state.get(wid, 0.0)))
         if wid in allocated_state:
             return max(0.0, float(allocated_state.get(wid, 0.0)))
         return max(0.0, float(substrates_state.get(wid, 0.0)))
@@ -857,19 +1029,23 @@ class KarrDNADamageProcess(Process):
         selection_probability: float,
         n_accessible_sites: float,
         chromosome_state: dict[str, Any],
+        chromosome_store: ChromosomeStore | None = None,
         sparse_by_field: dict[str, dict[tuple[int, int], int]],
-        occupied_positions: set[int],
+        occupied_positions: set[tuple[int, int] | int],
     ) -> list[tuple[int, int]]:
         if selection_probability <= 0.0:
             return []
         if max_reactions is not None and max_reactions <= 0:
             return []
 
+        store = chromosome_store if chromosome_store is not None else self._resolve_chromosome_store(chromosome_state)
         motif = self.reaction_vulnerable_motifs[int(reaction_index)] if reaction_index < len(self.reaction_vulnerable_motifs) else ""
         if not isinstance(motif, str):
             # Karr Chromosome.m::setSiteDamaged non-string branch:
             # `maxDamages = min(maxDamages, stochasticRound(nCandidates * probDamage))`
-            candidates = self._reaction_candidate_coords(chromosome_state, reaction_index)
+            candidates = self._reaction_candidate_coords(
+                chromosome_state, reaction_index, chromosome_store=store
+            )
             if not candidates:
                 return []
             # Karr: `positionsStrands = find(vulnerableMotif ==
@@ -937,7 +1113,7 @@ class KarrDNADamageProcess(Process):
         return self._sample_literal_motif_sites(
             motif=motif,
             n_sites=n_sites,
-            chromosome_store=self._resolve_chromosome_store(chromosome_state),
+            chromosome_store=store,
             chromosome_state=chromosome_state,
             occupied_positions=occupied_positions,
         )
@@ -949,7 +1125,7 @@ class KarrDNADamageProcess(Process):
         n_sites: int,
         chromosome_store: ChromosomeStore,
         chromosome_state: dict[str, Any],
-        occupied_positions: set[int],
+        occupied_positions: set[tuple[int, int] | int],
     ) -> list[tuple[int, int]]:
         """Literal Karr Chromosome.m::sampleAccessibleSites string-motif
         search (the position-selection half; the ``nSites`` target itself
@@ -970,7 +1146,11 @@ class KarrDNADamageProcess(Process):
         if n_sites <= 0:
             return []
         dna_length = int(self.sequence_length_nt)
-        n_strands = int(self.chromosome_shape[1])
+        polymerized_strands = self._polymerized_strands(chromosome_store)
+        if polymerized_strands:
+            n_strands = min(int(self.chromosome_shape[1]), max(polymerized_strands) + 1)
+        else:
+            n_strands = int(self.chromosome_shape[1])
         seq_len = len(motif)
         if dna_length <= 0 or n_strands <= 0 or seq_len <= 0:
             return []
@@ -979,57 +1159,106 @@ class KarrDNADamageProcess(Process):
         intervals_by_strand = self._polymerized_intervals_by_strand(chromosome_store)
         footprint_occupied = self._footprint_occupied_by_strand(chromosome_store)
         damaged_coords = self._damaged_sites_value_map(chromosome_store, chromosome_state)
+        occupied_coords = {item for item in occupied_positions if isinstance(item, tuple)}
+        occupied_legacy_positions = {
+            int(item) for item in occupied_positions if isinstance(item, (int, np.integer))
+        }
 
         accumulated: dict[tuple[int, int], None] = {}
-        iterations = 0
-        while iterations < 15 and len(accumulated) < n_sites:
-            iterations += 1
-            deficit = n_sites - len(accumulated)
-            n_more = max(2 * deficit, deficit + 10)
-            # Karr: `positions = ceil(dnaLength * rand(nMoreSites,1))`,
-            # THEN (as a separate, subsequent vector draw, not
-            # interleaved) `strands = ceil(nStrands * rand(nMoreSites,1))`
-            # -- both 1-based; OC's 0-based coordinates subtract 1.
-            positions = [self._site_sampling_rng.randi(dna_length) - 1 for _ in range(n_more)]
-            strands = [self._site_sampling_rng.randi(n_strands) - 1 for _ in range(n_more)]
-            for position, strand in zip(positions, strands, strict=False):
-                coord = (int(position), int(strand))
-                if coord in accumulated:
-                    continue
-                is_reverse = strand % 2 == 1
-                direction = -1 if is_reverse else 1
-                window = [(position + direction * offset) % dna_length for offset in range(seq_len)]
-                bases = self._chromosome_positive_sequence[np.asarray(window, dtype=np.int64)]
-                if is_reverse:
-                    bases = _BASE_COMPLEMENT_LUT[bases]
-                if not np.array_equal(bases, motif_codes):
-                    continue
-                if (int(position) + 1) in occupied_positions:
-                    continue
-                if not self._window_accessible(window, strand, intervals_by_strand, footprint_occupied, damaged_coords):
-                    continue
-                accumulated[coord] = None
+        use_vectorized = (
+            n_sites >= 512
+            and "_window_accessible" not in self.__dict__
+        )
+        if use_vectorized:
+            accessible_mask = self._build_accessible_mask(
+                n_strands=n_strands,
+                dna_length=dna_length,
+                intervals_by_strand=intervals_by_strand,
+                footprint_occupied=footprint_occupied,
+                damaged_coords=damaged_coords,
+                occupied_coords=occupied_coords,
+                occupied_legacy_positions=occupied_legacy_positions,
+            )
+            acc_mask = np.zeros((n_strands, dna_length), dtype=bool)
+            n_accumulated = 0
+            iterations = 0
+            while iterations < 15 and n_accumulated < n_sites:
+                iterations += 1
+                deficit = n_sites - n_accumulated
+                n_more = max(2 * deficit, deficit + 10)
+                pos_arr = _draw_randi_zero_based(self._site_sampling_rng, dna_length, n_more)
+                str_arr = _draw_randi_zero_based(self._site_sampling_rng, n_strands, n_more)
 
-        # Karr: `positionsStrands = edu.stanford.covert.util.SparseMat.
-        # unique_subs([positionsStrands; positions(idxs) strands(idxs)],
-        # [dnaLength this.nCompartments])` is called on the ACCUMULATED
-        # list every loop iteration (not once at the end). `unique_subs`
-        # (and the final `sort_subs` below) both linearize `[position
-        # strand]` rows via `(subs-1)*[1 cumprod(siz(1:end-1))]'` --
-        # verified directly against `SparseMat.m` -- i.e. weight vector
-        # `[1, dnaLength]` for `siz=[dnaLength, nCompartments]`: STRAND's
-        # weight (`dnaLength`) dominates POSITION's (`1`), so both
-        # functions sort primarily by STRAND, then by POSITION (not the
-        # reverse). `accumulated`'s Python dict instead preserves
-        # DISCOVERY order (whatever order the random draws happened to
-        # find each candidate) -- NOT the order Karr's `unique_subs` hands
-        # to `randomlySelectNRows`/`randsample`. Sort by (strand,
-        # position) BEFORE selecting so the index<->candidate mapping
-        # `randsample` consumes matches Karr's real one exactly: this
-        # affects WHICH physical sites get selected whenever
-        # `len(candidates) > n_sites` (a genuine subset draw), not merely
-        # how many raw draws are consumed.
-        candidates = sorted(accumulated.keys(), key=lambda coord: (coord[1], coord[0]))
+                is_rev = (str_arr & 1) == 1
+                if seq_len == 1:
+                    bases = self._chromosome_positive_sequence[pos_arr]
+                    bases = np.where(is_rev, _BASE_COMPLEMENT_LUT[bases], bases)
+                    valid = (bases == motif_codes[0]) & accessible_mask[str_arr, pos_arr]
+                else:
+                    valid = np.ones(n_more, dtype=bool)
+                    direction = np.where(is_rev, -1, 1)
+                    for offset in range(seq_len):
+                        wpos = (pos_arr + direction * offset) % dna_length
+                        bases = self._chromosome_positive_sequence[wpos]
+                        bases = np.where(is_rev, _BASE_COMPLEMENT_LUT[bases], bases)
+                        valid &= (bases == motif_codes[offset]) & accessible_mask[str_arr, wpos]
+                        if not np.any(valid):
+                            break
+                if np.any(valid):
+                    acc_mask[str_arr[valid], pos_arr[valid]] = True
+                    n_accumulated = int(np.count_nonzero(acc_mask))
+            strands_found, pos_found = np.nonzero(acc_mask)
+            candidates = list(zip(pos_found.tolist(), strands_found.tolist(), strict=False))
+        else:
+            iterations = 0
+            while iterations < 15 and len(accumulated) < n_sites:
+                iterations += 1
+                deficit = n_sites - len(accumulated)
+                n_more = max(2 * deficit, deficit + 10)
+                # Karr: `positions = ceil(dnaLength * rand(nMoreSites,1))`,
+                # THEN (as a separate, subsequent vector draw, not
+                # interleaved) `strands = ceil(nStrands * rand(nMoreSites,1))`
+                # -- both 1-based; OC's 0-based coordinates subtract 1.
+                positions = _draw_randi_zero_based(self._site_sampling_rng, dna_length, n_more).tolist()
+                strands = _draw_randi_zero_based(self._site_sampling_rng, n_strands, n_more).tolist()
+                for position, strand in zip(positions, strands, strict=False):
+                    coord = (int(position), int(strand))
+                    if coord in accumulated:
+                        continue
+                    is_reverse = strand % 2 == 1
+                    direction = -1 if is_reverse else 1
+                    window = [(position + direction * offset) % dna_length for offset in range(seq_len)]
+                    bases = self._chromosome_positive_sequence[np.asarray(window, dtype=np.int64)]
+                    if is_reverse:
+                        bases = _BASE_COMPLEMENT_LUT[bases]
+                    if not np.array_equal(bases, motif_codes):
+                        continue
+                    if coord in occupied_coords or (int(position) + 1) in occupied_legacy_positions:
+                        continue
+                    if not self._window_accessible(window, strand, intervals_by_strand, footprint_occupied, damaged_coords):
+                        continue
+                    accumulated[coord] = None
+
+            # Karr: `positionsStrands = edu.stanford.covert.util.SparseMat.
+            # unique_subs([positionsStrands; positions(idxs) strands(idxs)],
+            # [dnaLength this.nCompartments])` is called on the ACCUMULATED
+            # list every loop iteration (not once at the end). `unique_subs`
+            # (and the final `sort_subs` below) both linearize `[position
+            # strand]` rows via `(subs-1)*[1 cumprod(siz(1:end-1))]'` --
+            # verified directly against `SparseMat.m` -- i.e. weight vector
+            # `[1, dnaLength]` for `siz=[dnaLength, nCompartments]`: STRAND's
+            # weight (`dnaLength`) dominates POSITION's (`1`), so both
+            # functions sort primarily by STRAND, then by POSITION (not the
+            # reverse). `accumulated`'s Python dict instead preserves
+            # DISCOVERY order (whatever order the random draws happened to
+            # find each candidate) -- NOT the order Karr's `unique_subs` hands
+            # to `randomlySelectNRows`/`randsample`. Sort by (strand,
+            # position) BEFORE selecting so the index<->candidate mapping
+            # `randsample` consumes matches Karr's real one exactly: this
+            # affects WHICH physical sites get selected whenever
+            # `len(candidates) > n_sites` (a genuine subset draw), not merely
+            # how many raw draws are consumed.
+            candidates = sorted(accumulated.keys(), key=lambda coord: (coord[1], coord[0]))
         if len(candidates) >= n_sites:
             # Karr: `if size(positionsStrands,1) >= nSites:
             # positionsStrands = this.randStream.randomlySelectNRows(
@@ -1064,6 +1293,47 @@ class KarrDNADamageProcess(Process):
         candidates.sort(key=lambda coord: (coord[1], coord[0]))
         return candidates
 
+    def _build_accessible_mask(
+        self,
+        *,
+        n_strands: int,
+        dna_length: int,
+        intervals_by_strand: dict[int, list[tuple[int, int]]],
+        footprint_occupied: set[tuple[int, int]],
+        damaged_coords: dict[tuple[int, int], int],
+        occupied_coords: set[tuple[int, int]],
+        occupied_legacy_positions: set[int],
+    ) -> np.ndarray:
+        mask = np.zeros((n_strands, dna_length), dtype=bool)
+        for strand, intervals in intervals_by_strand.items():
+            if not (0 <= strand < n_strands):
+                continue
+            for start, region_len in intervals:
+                if region_len <= 0:
+                    continue
+                if region_len >= dna_length:
+                    mask[strand, :] = True
+                    break
+                s0 = int(start) % dna_length
+                end = s0 + int(region_len)
+                if end <= dna_length:
+                    mask[strand, s0:end] = True
+                else:
+                    mask[strand, s0:dna_length] = True
+                    mask[strand, 0 : end - dna_length] = True
+        for blocked in (footprint_occupied, damaged_coords, occupied_coords):
+            if not blocked:
+                continue
+            for pos, strand in blocked:
+                if 0 <= strand < n_strands and 0 <= pos < dna_length:
+                    mask[strand, pos] = False
+        if occupied_legacy_positions:
+            for pos_1b in occupied_legacy_positions:
+                pos_0b = int(pos_1b) - 1
+                if 0 <= pos_0b < dna_length:
+                    mask[:, pos_0b] = False
+        return mask
+
     def _window_accessible(
         self,
         window: list[int],
@@ -1080,6 +1350,19 @@ class KarrDNADamageProcess(Process):
             if (pos, strand) in damaged_coords:
                 return False
         return True
+
+    def _polymerized_strands(self, chromosome_store: ChromosomeStore) -> set[int]:
+        try:
+            triplet = chromosome_store.get_field("polymerizedRegions")
+        except KeyError:
+            return set()
+        return {
+            int(strand)
+            for strand, value in zip(
+                triplet.strands.tolist(), triplet.values.tolist(), strict=False
+            )
+            if int(value) > 0
+        }
 
     def _polymerized_intervals_by_strand(
         self, chromosome_store: ChromosomeStore
@@ -1175,6 +1458,8 @@ class KarrDNADamageProcess(Process):
         self,
         chromosome_state: dict[str, Any],
         reaction_index: int,
+        *,
+        chromosome_store: ChromosomeStore | None = None,
     ) -> list[tuple[int, int]]:
         if reaction_index < 0 or reaction_index >= len(self.reaction_vulnerable_motifs):
             return []
@@ -1191,12 +1476,17 @@ class KarrDNADamageProcess(Process):
         if not motif_type:
             return []
 
-        store = self._resolve_chromosome_store(chromosome_state)
+        store = chromosome_store if chromosome_store is not None else self._resolve_chromosome_store(chromosome_state)
         try:
             specific_triplet = store.get_field(str(motif_type))
         except KeyError:
             return []
-        damaged_sites = self._damaged_sites_value_map(store, chromosome_state)
+        # Chromosome.m:2505: `vulnerableMotif == this.(vulnerableMotifType) &
+        # vulnerableMotif == this.damagedSites_nonRedundant`
+        # (`getDamagedSites(true, true, false, false, false, false, true)`).
+        damaged_sites = self._damaged_sites_value_map(
+            store, chromosome_state, include_shifts=False, include_m6ad=True
+        )
         damaged_coords = {
             coord for coord, value in damaged_sites.items() if int(value) == motif_value
         }
@@ -1229,9 +1519,38 @@ class KarrDNADamageProcess(Process):
         self,
         chromosome_store: ChromosomeStore,
         chromosome_state: dict[str, Any],
+        *,
+        include_shifts: bool = True,
+        include_m6ad: bool = False,
     ) -> dict[tuple[int, int], int]:
-        m6ad_coords = self._rm_m6ad_coords(chromosome_state)
+        """Literal Karr Chromosome.m::getDamagedSites (`1707-1758`, `3617-3880`,
+        `4105-4230`).
+
+        Defaults (`include_shifts=True, include_m6ad=False`) compute MATLAB's
+        `c.damagedSites = getDamagedSites(true, true, true, true, false, true, false)`:
+        - excludes canonical m6AD methylation (`metabolite.m6ADIndexs`) from `damagedBases`,
+        - includes `intrastrandCrossLinks5` (`p+1` on even OC strand / `p-1` on odd OC strand),
+        - includes `strandBreaks5 + strandBreaks3` (`(p, s)` and `(p+1, s)`),
+        - includes `hollidayJunctions5 + hollidayJunctions3` (`(p, s)` and `(p-1, s)`).
+
+        Setting `include_shifts=False, include_m6ad=True` computes MATLAB's
+        `c.damagedSites_nonRedundant = getDamagedSites(true, true, false, false, false, false, true)`.
+        """
+        m6ad_coords = set() if include_m6ad else self._rm_m6ad_coords(chromosome_state)
+        m6ad_value = None if include_m6ad else self.m6ad_metabolite_index
+        seq_len = int(self.chromosome_shape[0])
         combined: dict[tuple[int, int], int] = {}
+
+        def _add(pos: int, strand: int, delta: int) -> None:
+            if delta == 0:
+                return
+            key = (int(pos) % seq_len, int(strand))
+            new_val = int(combined.get(key, 0) + int(delta))
+            if new_val == 0:
+                combined.pop(key, None)
+            else:
+                combined[key] = new_val
+
         for field_name in (
             "damagedBases",
             "gapSites",
@@ -1248,10 +1567,38 @@ class KarrDNADamageProcess(Process):
                 triplet.values.tolist(),
                 strict=False,
             ):
-                coord = (int(position), int(strand))
-                if field_name == "damagedBases" and coord in m6ad_coords:
+                pos_i = int(position)
+                strand_i = int(strand)
+                val_i = int(value)
+                if val_i == 0:
                     continue
-                combined[coord] = int(combined.get(coord, 0) + int(value))
+                if field_name == "damagedBases":
+                    if m6ad_value is not None and val_i == m6ad_value:
+                        continue
+                    if (pos_i, strand_i) in m6ad_coords:
+                        continue
+                _add(pos_i, strand_i, val_i)
+                if not include_shifts:
+                    continue
+                if field_name == "intrastrandCrossLinks":
+                    # Chromosome.m:1734-1736 & 3813-3815 & 4185-4193:
+                    # intrastrandCrossLinks5 = shiftCircularSparseMatBase3Prime.
+                    # MATLAB odd strand (1,3 -> OC even 0,2): p + 1;
+                    # MATLAB even strand (2,4 -> OC odd 1,3): p - 1.
+                    shift = 1 if (strand_i % 2 == 0) else -1
+                    _add(pos_i + shift, strand_i, val_i)
+                elif field_name == "strandBreaks":
+                    # Chromosome.m:1742-1748 & 3828-3845 & 4208-4230:
+                    # strandBreaks5 (unshiftBond5Prime) + strandBreaks3 (unshiftBond3Prime)
+                    # adds +val at (p, s) and +val at (p + 1, s) on all strands.
+                    _add(pos_i, strand_i, val_i)
+                    _add(pos_i + 1, strand_i, val_i)
+                elif field_name == "hollidayJunctions":
+                    # Chromosome.m:1749-1755 & 3858-3875 & 4200-4222:
+                    # hollidayJunctions5 (shiftBond3Prime) + hollidayJunctions3 (shiftBond5Prime)
+                    # adds +val at (p, s) and +val at (p - 1, s) on all strands.
+                    _add(pos_i, strand_i, val_i)
+                    _add(pos_i - 1, strand_i, val_i)
         return combined
 
     def _rm_m6ad_coords(self, chromosome_state: dict[str, Any]) -> set[tuple[int, int]]:
@@ -1305,16 +1652,9 @@ class KarrDNADamageProcess(Process):
     def _resolve_chromosome_store(self, chrom_state: dict[str, Any]) -> ChromosomeStore:
         return ChromosomeStore.from_state_mapping(chrom_state, shape=self.chromosome_shape)
 
-    def _occupied_positions_from_sparse(self, chrom_state: dict[str, Any]) -> set[int]:
+    def _occupied_positions_from_sparse(self, chrom_state: dict[str, Any]) -> set[tuple[int, int]]:
         store = self._resolve_chromosome_store(chrom_state)
-        occupied: set[int] = set()
-        for field_name in _SPARSE_DAMAGE_FIELDS:
-            triplet = store.get_field(field_name)
-            for position in triplet.positions.tolist():
-                pos = int(position) + 1
-                if 1 <= pos <= self.sequence_length_nt:
-                    occupied.add(pos)
-        return occupied
+        return set(self._damaged_sites_value_map(store, chrom_state).keys())
 
     def _sparse_damage_entries(self, chrom_state: dict[str, Any]) -> dict[str, dict[tuple[int, int], int]]:
         store = self._resolve_chromosome_store(chrom_state)
@@ -1333,29 +1673,32 @@ class KarrDNADamageProcess(Process):
             }
         return by_field
 
+    def _sparse_field_to_state(self, field_entries: dict[tuple[int, int], int]) -> dict[str, Any]:
+        entries = sorted(field_entries.items(), key=lambda item: (item[0][0], item[0][1]))
+        if entries:
+            positions = np.asarray([coord[0] for coord, _ in entries], dtype=np.int64)
+            strands = np.asarray([coord[1] for coord, _ in entries], dtype=np.int64)
+            values = np.asarray([value for _, value in entries], dtype=np.int64)
+        else:
+            positions = np.array([], dtype=np.int64)
+            strands = np.array([], dtype=np.int64)
+            values = np.array([], dtype=np.int64)
+        return SparseTriplet(
+            positions=positions,
+            strands=strands,
+            values=values,
+            shape=self.chromosome_shape,
+        ).to_state()
+
     def _sparse_damage_writeback(
         self,
         by_field: dict[str, dict[tuple[int, int], int]],
         touched_fields: set[str],
     ) -> dict[str, Any]:
-        out: dict[str, Any] = {}
-        for field_name in sorted(touched_fields):
-            entries = sorted(by_field[field_name].items(), key=lambda item: (item[0][0], item[0][1]))
-            if entries:
-                positions = np.asarray([coord[0] for coord, _ in entries], dtype=np.int64)
-                strands = np.asarray([coord[1] for coord, _ in entries], dtype=np.int64)
-                values = np.asarray([value for _, value in entries], dtype=np.int64)
-            else:
-                positions = np.array([], dtype=np.int64)
-                strands = np.array([], dtype=np.int64)
-                values = np.array([], dtype=np.int64)
-            out[field_name] = SparseTriplet(
-                positions=positions,
-                strands=strands,
-                values=values,
-                shape=self.chromosome_shape,
-            ).to_state()
-        return out
+        return {
+            field_name: self._sparse_field_to_state(by_field[field_name])
+            for field_name in sorted(touched_fields)
+        }
 
     def _load_sequence_length_from_fixture(self, fixture_path: str | Path) -> int:
         resolved = _resolve_path(fixture_path)

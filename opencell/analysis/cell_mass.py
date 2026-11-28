@@ -302,8 +302,31 @@ class CellMassProjection:
         if complex_owners and len(set(complex_owners.values())) != 1:
             raise RuntimeError("ProteinActivation complex compartment axes disagree.")
         complex_compartments = next(iter(complex_owners.values()), ())
+        substrate_mw = _load_substrate_mw(m1)
+        if "CSN" not in substrate_mw:
+            act_states = activation.get("states", [])
+            if not isinstance(act_states, list):
+                act_states = [act_states]
+            metabolite_state = next(
+                (
+                    st
+                    for st in act_states
+                    if isinstance(st, dict) and str(st.get("x_class_", "")).endswith("Metabolite")
+                ),
+                None,
+            )
+            if metabolite_state is None:
+                raise RuntimeError("ProteinActivation fixture missing Metabolite state.")
+            met_wids = _fixture_wids(metabolite_state, "wholeCellModelIDs")
+            met_mw = np.asarray(metabolite_state["molecularWeights"], dtype=float).reshape(-1)
+            if len(met_wids) != met_mw.size or "CSN" not in met_wids:
+                raise RuntimeError("Metabolite state missing CSN molecular weight row.")
+            csn_mw = float(met_mw[met_wids.index("CSN")])
+            if not (np.isfinite(csn_mw) and csn_mw > 0.0):
+                raise RuntimeError(f"Invalid CSN molecular weight in Metabolite state: {csn_mw!r}")
+            substrate_mw["CSN"] = csn_mw
         return cls(
-            substrate_mw=_load_substrate_mw(m1),
+            substrate_mw=substrate_mw,
             rna_mw_by_store=load_rna_form_mw(m2),
             protein_mw=_load_protein_mw(m3),
             migrated_wids=migrated,
