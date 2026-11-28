@@ -44,6 +44,7 @@ from l2_replay_common import (
 )
 
 from opencell.vivarium.karr_protein_processing_i import KarrProteinProcessingIProcess
+from opencell.vivarium.protein_state import MIGRATED_WIDS
 
 _TRACE_PROCESS_NAME = "ProteinProcessingI"
 _OBSERVABLES = ('substrates', 'enzymes', 'boundEnzymes', 'processedMonomers', 'unprocessedMonomers')
@@ -99,6 +100,44 @@ def _assert_identity_or_tolerance(
     )
 
 
+def _build_source_before_state(
+    process: KarrProteinProcessingIProcess,
+    before_vectors: dict[str, np.ndarray],
+    wids_by_observable: dict[str, list[str]],
+) -> dict[str, object]:
+    """PP1.m:153-165/Process.m:635-645: exact local BEFORE form/compartment owners."""
+    state = build_state_template(process)
+    for observable in _OBSERVABLES:
+        wids = wids_by_observable[observable]
+        expected = list(getattr(process, _OBSERVABLE_TO_WIDS_ATTR[observable]))
+        vector = np.asarray(before_vectors[observable], dtype=np.float64)
+        if wids != expected or vector.shape != (len(expected),):
+            raise ValueError(f"PP1 BEFORE {observable} fixture WID-order/length mismatch")
+        if not np.array_equal(np.rint(vector), vector):
+            raise ValueError(f"PP1 BEFORE {observable} non-integral counts")
+        if observable in {"unprocessedMonomers", "processedMonomers"}:
+            form = "nascent" if observable == "unprocessedMonomers" else "processed_i"
+            queue = "unprocessed_counts" if observable == "unprocessedMonomers" else "processed_counts"
+            for wid, count in zip(wids, vector, strict=True):
+                if wid in MIGRATED_WIDS:
+                    state["protein"]["compartment_counts"][form][wid]["c"] = float(count)
+                else:
+                    state["protein"][queue][wid] = float(count)
+        else:
+            overlay_observable_into_state(
+                process=process, state=state, observable=observable, vector=vector, wids=wids
+            )
+            if observable == "enzymes":
+                mature = state["protein"]["compartment_counts"].setdefault("mature", {})
+                for wid, count in zip(wids, vector, strict=True):
+                    if wid in process.protein_enzyme_wids:
+                        mature[wid] = {process.enzyme_compartment_by_wid[wid]: float(count)}
+                        state["protein"]["counts"][wid] = float(count)
+    refresh_allocator_views(process, state)
+    state["requests"][process.name] = process.calculate_request(state)
+    return state
+
+
 @pytest.mark.parametrize("rng_seed", [0], ids=["rng_seed_0"])
 def test_karr_protein_processing_i_l2_replay_identity_per_tick(rng_seed: int) -> None:
     trace_path = resolve_trace_path(_TRACE_PROCESS_NAME)
@@ -136,21 +175,12 @@ def test_karr_protein_processing_i_l2_replay_identity_per_tick(rng_seed: int) ->
             )
 
         for tick in range(n_ticks):
-            state = build_state_template(process)
             before_vectors = {
                 observable: cell_vector(trace, "states_before", observable, tick)
                 for observable in _OBSERVABLES
             }
 
-            for observable in _OBSERVABLES:
-                overlay_observable_into_state(
-                    process=process,
-                    state=state,
-                    observable=observable,
-                    vector=before_vectors[observable],
-                    wids=wids_by_observable[observable],
-                )
-            refresh_allocator_views(process, state)
+            state = _build_source_before_state(process, before_vectors, wids_by_observable)
 
             update = process.next_update(1.0, state)
             _apply_update(state, update, process)

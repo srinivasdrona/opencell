@@ -443,7 +443,7 @@ class RequestCalculatorProteinPathway(Step):
                 "counts": {
                     wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
                     for wid in sorted(
-                        set(self._pp1_proc.enzyme_wids)
+                        set(self._pp1_proc.protein_enzyme_wids)
                         | set(self._pp2_proc.enzyme_wids)
                         | set(self._pm_proc.monomer_enzyme_wids)
                         | set(self._pf_proc.enzyme_wids)
@@ -453,7 +453,12 @@ class RequestCalculatorProteinPathway(Step):
                 },
                 "compartment_counts": {
                     **pp2_inputs["compartment_counts"],
+                    "nascent": compartment_counts_schema(MIGRATED_WIDS)["nascent"],
                     "folded": compartment_counts_schema(MIGRATED_WIDS)["folded"],
+                },
+                "enzyme_counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self._pp1_proc.protein_enzyme_wids
                 },
                 # Design D4: the PT-specific `location` declaration (the
                 # Stage-1 leak frozen-manifest C3 checks for) is deleted
@@ -498,8 +503,15 @@ class RequestCalculatorProteinPathway(Step):
             "complex": {
                 "counts": {
                     wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
-                    for wid in self._pm_proc.complex_enzyme_wids
+                    for wid in sorted(
+                        set(self._pm_proc.complex_enzyme_wids)
+                        | set(self._pp1_proc.complex_enzyme_wids)
+                    )
                 },
+            },
+            "pp1_protein_enzyme_counts": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._pp1_proc.protein_enzyme_wids
             },
             "requests": {
                 self._pp1_proc.name: {
@@ -529,30 +541,16 @@ class RequestCalculatorProteinPathway(Step):
         del timestep
         substrate_state = states.get("substrates", {})
         protein_state = states.get("protein", {})
-        unprocessed_state = protein_state.get("unprocessed_counts", {})
         unfolded_state = protein_state.get("unfolded_counts", {})
 
-        pp1_active = any(
-            float(unprocessed_state.get(wid, 0.0)) > 0.0
-            for wid in self._pp1_proc.unprocessed_monomer_wids
-        )
         pf_active = any(
             float(unfolded_state.get(wid, 0.0)) > 0.0 for wid in self._pf_proc.unfolded_monomer_wids
         )
 
-        pp1_req = {wid: 0.0 for wid in self._pp1_proc.substrate_wids}
-        pp1_req[self._pp1_proc.substrate_wids[self._pp1_proc.substrate_idx_water]] = (
-            max(
-                0.0,
-                float(
-                    substrate_state.get(
-                        self._pp1_proc.substrate_wids[self._pp1_proc.substrate_idx_water], 0.0
-                    )
-                ),
-            )
-            if pp1_active
-            else 0.0
-        )
+        pp1_inputs = dict(states)
+        if "pp1_protein_enzyme_counts" in states:
+            pp1_inputs["protein_enzyme_counts"] = states["pp1_protein_enzyme_counts"]
+        pp1_req = self._pp1_proc.calculate_request(pp1_inputs)
 
         pp2_req = self._pp2_proc.calculate_request(states)
 

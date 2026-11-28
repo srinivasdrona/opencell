@@ -3181,29 +3181,17 @@ def _run_protein_processing_i_tick(seed: int, tick: int, state: dict[str, Any]) 
     substrate_wids = list(state["substrate_wids"])
     enzyme_wids = list(state["enzyme_wids"])
     monomer_wids = list(state["monomer_wids"])
-
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="substrates",
-        vector=np.asarray(state["oracle_before_substrates"], dtype=np.float64),
-        wids=substrate_wids,
-    )
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="enzymes",
-        vector=np.asarray(state["oracle_before_enzymes"], dtype=np.float64),
-        wids=enzyme_wids,
-    )
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="monomers",
-        vector=np.asarray(state["oracle_before_monomers"], dtype=np.float64),
-        wids=monomer_wids,
-    )
+    for channel, observable, wids in (
+        ("substrates", "substrates", substrate_wids),
+        ("enzymes", "enzymes", enzyme_wids),
+        ("monomers", "unprocessedMonomers", monomer_wids),
+    ):
+        overlay_observable_into_state(
+            process=process, state=runtime_state, observable=observable,
+            vector=np.asarray(state[f"oracle_before_{channel}"], dtype=np.float64), wids=wids,
+        )
     refresh_allocator_views(process, runtime_state)
+    runtime_state["requests"][process.name] = process.calculate_request(runtime_state)
     with forbid_sut_oracle_file_io():
         update = process.next_update(1.0, runtime_state)
     apply_count_update(runtime_state, update)
@@ -3222,7 +3210,7 @@ def _run_protein_processing_i_tick(seed: int, tick: int, state: dict[str, Any]) 
             project_observable_from_state(
                 process=process,
                 state=runtime_state,
-                observable="monomers",
+                observable="unprocessedMonomers",
                 wids=monomer_wids,
                 bound_enzymes_before=None,
             ),

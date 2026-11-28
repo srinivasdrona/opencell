@@ -76,7 +76,11 @@ from opencell.vivarium.karr_protein_modification import (
     KarrProteinModificationEvolutionStep,
     KarrProteinModificationRequestProcess,
 )
-from opencell.vivarium.karr_protein_processing_i import KarrProteinProcessingIProcess
+from opencell.vivarium.karr_protein_processing_i import (
+    PP1_PHASE_STORE_KEY,
+    KarrProteinProcessingIEvolutionStep,
+    KarrProteinProcessingIRequestProcess,
+)
 from opencell.vivarium.karr_protein_processing_ii import (
     PP2_PHASE_STORE_KEY,
     KarrProteinProcessingIIEvolutionStep,
@@ -1230,7 +1234,8 @@ def build_karr_chassis_v4(
     rna_request = KarrRNAProcessingRequestProcess({"time_step": time_step_s})
     rna_mod_proc = KarrRNAModificationEvolutionStep({"time_step": time_step_s})
     rna_mod_request = KarrRNAModificationRequestProcess({"time_step": time_step_s})
-    pp1_proc = KarrProteinProcessingIProcess({"time_step": time_step_s})
+    pp1_proc = KarrProteinProcessingIEvolutionStep({"time_step": time_step_s})
+    pp1_request = KarrProteinProcessingIRequestProcess({"time_step": time_step_s})
     pp2_proc = KarrProteinProcessingIIProcess({"time_step": time_step_s})
     pp2_request_proc = KarrProteinProcessingIIRequestProcess({"time_step": time_step_s})
     pp2_evolution_step = KarrProteinProcessingIIEvolutionStep({"processing_process": pp2_proc})
@@ -1410,15 +1415,21 @@ def build_karr_chassis_v4(
         wid: float(prot_init.get(wid, 0.0))
         for wid in sorted(set(pp1_proc.enzyme_wids) | set(pp2_proc.enzyme_wids))
     }
-    protein_enzyme_init.pop("MG_106_DIMER", None)
-    protein_enzyme_init["MG_172_MONOMER"] = 38.0  # from PP1_flat.mat enzymes column
+    for i, wid in enumerate(pp1_proc.enzyme_wids):
+        if wid in pp1_proc.protein_enzyme_wids:
+            protein_enzyme_init[wid] = float(pp1_proc._fixture_enzyme_counts[i])
+            prot_init[wid] = protein_enzyme_init[wid]
+        else:
+            protein_enzyme_init.pop(wid, None)
     protein_activity_init = {wid: 0 for wid in p_activation_proc.regulated_protein_wids}
 
     mature_complex_counts = _load_d2_mature_complex_counts_snapshot()
     complex_counts = {
         wid: float(mature_complex_counts.get(wid, 0.0)) for wid in sorted(tx_reg_complex_wids)
     }
-    complex_counts["MG_106_DIMER"] = 22.0  # from PP1_flat.mat enzymes column
+    for i, wid in enumerate(pp1_proc.enzyme_wids):
+        if wid in pp1_proc.complex_enzyme_wids:
+            complex_counts[wid] = float(pp1_proc._fixture_enzyme_counts[i])
     trna_complex_seed_proc = MacromolecularComplexationStubProcess()
     missing_trna_complex_seed_wids = [
         wid
@@ -1577,7 +1588,10 @@ def build_karr_chassis_v4(
             "complex": ("complex",),
             "requests": ("_internal_requests_pp1",),
             "substrates_allocated": ("substrates_allocated",),
+            "protein_enzyme_counts": ("protein", "counts"),
+            "phase": (PP1_PHASE_STORE_KEY,),
         },
+        "karr_protein_processing_i_request": {"phase": (PP1_PHASE_STORE_KEY,)},
         "karr_protein_processing_ii": {
             "phase": (PP2_PHASE_STORE_KEY,),
         },
@@ -1660,6 +1674,7 @@ def build_karr_chassis_v4(
             "protein": ("protein",),
             "complex": ("complex",),
             "requests": ("requests",),
+            "pp1_protein_enzyme_counts": ("protein", "counts"),
         },
         "request_calculator_metabolism": {
             "requests": ("requests",),
@@ -1753,6 +1768,7 @@ def build_karr_chassis_v4(
             "karr_rna_modification": rna_mod_proc,
             "karr_rna_modification_request": rna_mod_request,
             "karr_protein_processing_i": pp1_proc,
+            "karr_protein_processing_i_request": pp1_request,
             "karr_protein_processing_ii": pp2_request_proc,
             "karr_protein_modification": p_mod_proc,
             "karr_protein_folding": p_fold_proc,
@@ -1805,9 +1821,11 @@ def build_karr_chassis_v4(
                 ("request_calculator_protein_translocation",),
             ],
             "protein_flat_projection_pre": [],
+            "karr_protein_processing_i": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
             "protein_flat_projection_post": [
+                ("karr_protein_processing_i",),
                 ("karr_protein_processing_ii_evolution",),
                 ("karr_protein_modification_evolution",),
             ],
@@ -1921,7 +1939,8 @@ def build_karr_chassis_v5(
     rna_request = KarrRNAProcessingRequestProcess({"time_step": time_step_s})
     rna_mod_proc = KarrRNAModificationEvolutionStep({"time_step": time_step_s})
     rna_mod_request = KarrRNAModificationRequestProcess({"time_step": time_step_s})
-    pp1_proc = KarrProteinProcessingIProcess({"time_step": time_step_s})
+    pp1_proc = KarrProteinProcessingIEvolutionStep({"time_step": time_step_s})
+    pp1_request = KarrProteinProcessingIRequestProcess({"time_step": time_step_s})
     pp2_proc = KarrProteinProcessingIIProcess({"time_step": time_step_s})
     pp2_request_proc = KarrProteinProcessingIIRequestProcess({"time_step": time_step_s})
     pp2_evolution_step = KarrProteinProcessingIIEvolutionStep({"processing_process": pp2_proc})
@@ -2191,8 +2210,12 @@ def build_karr_chassis_v5(
         wid: float(prot_init.get(wid, 0.0))
         for wid in sorted(set(pp1_proc.enzyme_wids) | set(pp2_proc.enzyme_wids))
     }
-    protein_enzyme_init.pop("MG_106_DIMER", None)
-    protein_enzyme_init["MG_172_MONOMER"] = 38.0  # from PP1_flat.mat enzymes column
+    for i, wid in enumerate(pp1_proc.enzyme_wids):
+        if wid in pp1_proc.protein_enzyme_wids:
+            protein_enzyme_init[wid] = float(pp1_proc._fixture_enzyme_counts[i])
+            prot_init[wid] = protein_enzyme_init[wid]
+        else:
+            protein_enzyme_init.pop(wid, None)
     protein_activity_init = {wid: 0 for wid in p_activation_proc.regulated_protein_wids}
 
     mature_complex_counts = _load_d2_mature_complex_counts_snapshot()
@@ -2205,7 +2228,9 @@ def build_karr_chassis_v5(
     }
     for wid, count in supercoil_seed_counts.items():
         complex_counts[wid] = max(float(complex_counts.get(wid, 0.0)), count)
-    complex_counts["MG_106_DIMER"] = 22.0  # from PP1_flat.mat enzymes column
+    for i, wid in enumerate(pp1_proc.enzyme_wids):
+        if wid in pp1_proc.complex_enzyme_wids:
+            complex_counts[wid] = float(pp1_proc._fixture_enzyme_counts[i])
     trna_complex_seed_proc = MacromolecularComplexationStubProcess()
     missing_trna_complex_seed_wids = [
         wid
@@ -2386,7 +2411,10 @@ def build_karr_chassis_v5(
             "complex": ("complex",),
             "requests": ("_internal_requests_pp1",),
             "substrates_allocated": ("substrates_allocated",),
+            "protein_enzyme_counts": ("protein", "counts"),
+            "phase": (PP1_PHASE_STORE_KEY,),
         },
+        "karr_protein_processing_i_request": {"phase": (PP1_PHASE_STORE_KEY,)},
         "karr_protein_processing_ii": {
             "phase": (PP2_PHASE_STORE_KEY,),
         },
@@ -2545,6 +2573,7 @@ def build_karr_chassis_v5(
             "protein": ("protein",),
             "complex": ("complex",),
             "requests": ("requests",),
+            "pp1_protein_enzyme_counts": ("protein", "counts"),
         },
         "request_calculator_protein_translocation": {
             "substrates": ("substrates",),
@@ -2670,6 +2699,7 @@ def build_karr_chassis_v5(
             "karr_rna_modification": rna_mod_proc,
             "karr_rna_modification_request": rna_mod_request,
             "karr_protein_processing_i": pp1_proc,
+            "karr_protein_processing_i_request": pp1_request,
             "karr_protein_processing_ii": pp2_request_proc,
             "karr_protein_modification": p_mod_proc,
             "karr_protein_folding": p_fold_proc,
@@ -2734,12 +2764,14 @@ def build_karr_chassis_v5(
                 ("request_calculator_translation",),
             ],
             "karr_chromosome_condensation_evolution": [("karr_allocation_step",)],
+            "karr_protein_processing_i": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
             "karr_chromosome_segregation_evolution": [("karr_allocation_step",)],
             "cell_cycle_coordinator": [("karr_chromosome_segregation_evolution",)],
             "protein_flat_projection_pre": [],
             "protein_flat_projection_post": [
+                ("karr_protein_processing_i",),
                 ("karr_allocation_step",),
                 ("karr_protein_modification_evolution",),
                 ("karr_chromosome_condensation_evolution",),
