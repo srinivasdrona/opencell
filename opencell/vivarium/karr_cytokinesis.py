@@ -1,16 +1,21 @@
 """Vivarium Process port of Karr Cytokinesis.
 
 Faithful port scope:
-- Implements Karr's five ordered FtsZ ring phases from ``Cytokinesis.m``.
+- Implements Karr's four ordered FtsZ ring phases from ``Cytokinesis.m``.
 - Tracks edge-wise ring state plus explicit pinched-diameter geometry.
 - Conserves FtsZ subunits across polymer and monomer pools.
+- Requests and consumes only ``H2O`` for hydrolysis (producing ``PI`` and
+  ``H``) per ``Cytokinesis.m`` (no legacy zero-``GTP`` compatibility slot).
+- Exposes ``calc_resource_requirements_lifecycle`` matching MATLAB's
+  ``calcResourceRequirements_LifeCycle`` and a split
+  ``KarrCytokinesisRequestProcess`` + ``KarrCytokinesisEvolutionStep`` pair
+  for same-tick ``request -> allocation -> evolve`` execution in chassis
+  composites while preserving standalone ``KarrCytokinesisProcess.next_update``
+  for isolated L2.1 replay.
 
 Compatibility notes:
 - Preserves legacy ``cell.division_progress`` and ``cell.division_complete``
   outputs for existing chassis consumers.
-- Keeps the legacy ``requests.karr_cytokinesis.GTP`` key present, but the
-  faithful Karr port requests and consumes water for hydrolysis rather than
-  soluble GTP.
 """
 
 from __future__ import annotations
@@ -22,13 +27,22 @@ from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
+from vivarium.core import process as _vivarium_process
 from vivarium.core.process import Process
 
 from opencell.util.mcg16807_state_codec import draw_and_advance, seed_state
 
+CYTOKINESIS_PHASE_STORE_KEY = "_cytokinesis_phase"
+
 _DEFAULT_FIXTURE_PATH = "data/karr_fixtures/per_process/Cytokinesis_flat.mat"
 _DEFAULT_FTSZ_RING_FIXTURE_PATH = "data/karr_fixtures/per_process/FtsZRing.json"
 _DEFAULT_GEOMETRY_FIXTURE_PATH = "data/karr_fixtures/per_process/CellGeometry.json"
+
+
+def _phase_ports_schema() -> dict[str, Any]:
+    return {
+        "request_ready": {"_default": False, "_updater": "set", "_emit": False},
+    }
 
 
 def _resolve_path(path: str | Path) -> Path:
@@ -201,7 +215,6 @@ class KarrCytokinesisProcess(Process):
         "geometry_fixture_path": _DEFAULT_GEOMETRY_FIXTURE_PATH,
         "rng_seed": 0,
         "time_step": 1.0,
-        "gtp_wid": "GTP",
         "min_segregation_progress": 1.0,
         "gating_tolerance": 1.0e-9,
         # Canonical FtsZRing.m constant; override in tests if needed.
@@ -235,7 +248,6 @@ class KarrCytokinesisProcess(Process):
         if filament_length_override is not None:
             self.default_filament_length_nm = float(filament_length_override)
 
-        self.gtp_wid = str(self.parameters["gtp_wid"])
         self.min_segregation_progress = float(self.parameters["min_segregation_progress"])
         self.gating_tolerance = float(self.parameters["gating_tolerance"])
 
@@ -265,6 +277,17 @@ class KarrCytokinesisProcess(Process):
         self.pi_wid = self.fixture_substrate_wids[self.substrate_index_pi]
         self.water_wid = self.fixture_substrate_wids[self.substrate_index_water]
         self.hydrogen_wid = self.fixture_substrate_wids[self.substrate_index_hydrogen]
+
+        initial_enzymes = np.asarray(fx.enzymes, dtype=np.int64).reshape(-1)
+        initial_bound = np.asarray(fx.boundEnzymes, dtype=np.int64).reshape(-1)
+        self.initial_enzyme_counts_by_wid = {
+            wid: float(max(0, int(initial_enzymes[idx])))
+            for idx, wid in enumerate(self.fixture_enzyme_wids)
+        }
+        self.initial_bound_enzyme_counts_by_wid = {
+            wid: float(max(0, int(initial_bound[idx])))
+            for idx, wid in enumerate(self.fixture_enzyme_wids)
+        }
 
     def _load_state_fixtures(self, *, ftsz_ring_path: str | Path, geometry_path: str | Path) -> None:
         ftsz_ring_payload = json.loads(_resolve_path(ftsz_ring_path).read_text())
@@ -422,21 +445,104 @@ class KarrCytokinesisProcess(Process):
             },
             "requests": {
                 self.name: {
-                    self.gtp_wid: {"_default": 0.0, "_updater": "set", "_emit": False},
                     self.water_wid: {"_default": 0.0, "_updater": "set", "_emit": False},
                 }
             },
             "substrates_allocated": {
                 self.name: {
-                    self.gtp_wid: {"_default": 0.0, "_emit": False},
                     self.water_wid: {"_default": 0.0, "_emit": False},
                 }
             },
         }
 
-    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
-        _ = float(timestep) if timestep > 0 else float(self.parameters["time_step"])
+    def evolution_ports_schema(self) -> dict[str, Any]:
+        schema = KarrCytokinesisProcess.ports_schema(self)
+        schema.pop("requests", None)
+        schema["phase"] = _phase_ports_schema()
+        return schema
 
+    def calculate_request(self, states: dict[str, Any]) -> dict[str, float]:
+        """Karr ``Cytokinesis.calcResourceRequirements_Current`` (Cytokinesis.m:166-170)."""
+        ring_state = states.get("ftsZRing", {})
+        if not isinstance(ring_state, dict):
+            ring_state = {}
+        num_subunits = _safe_count(
+            ring_state.get("numFtsZSubunitsPerFilament", self.num_ftsz_subunits_per_filament)
+        )
+        current_enzymes = self._counts_from_state(states.get("enzymes", {}))
+        water_requested = self._water_request(
+            {"numFtsZSubunitsPerFilament": num_subunits},
+            current_enzymes,
+        )
+        return {self.water_wid: float(water_requested)}
+
+    def calc_resource_requirements_lifecycle(
+        self,
+        width: float | None = None,
+        num_ftsz_subunits_per_filament: int | None = None,
+        filament_length_nm: float | None = None,
+    ) -> dict[str, Any]:
+        """Exact port of MATLAB ``Cytokinesis.calcResourceRequirements_LifeCycle``.
+
+        Source: ``Cytokinesis.m:138-159, 286-300``.
+        """
+        resolved_width = float(self.initial_width if width is None else width)
+        resolved_subunits = int(
+            self.num_ftsz_subunits_per_filament
+            if num_ftsz_subunits_per_filament is None
+            else num_ftsz_subunits_per_filament
+        )
+        resolved_filament_length_nm = float(
+            self.default_filament_length_nm
+            if filament_length_nm is None
+            else filament_length_nm
+        )
+
+        n_cycles = 0
+        gtp_cost = 0
+        current = resolved_width
+        while current > 0.0:
+            n_cycles += 1
+            gtp_cost += 2 * resolved_subunits * self.calc_num_edges(
+                pinched_diameter=current,
+                filament_length_nm=resolved_filament_length_nm,
+            )
+            current = self.calc_next_pinched_diameter(
+                pinched_diameter=current,
+                filament_length_nm=resolved_filament_length_nm,
+            )
+            if n_cycles > 100_000:
+                raise RuntimeError("calc_resource_requirements_lifecycle did not converge")
+
+        bm_prod = {wid: 0.0 for wid in self.fixture_substrate_wids}
+        by_prod = {wid: 0.0 for wid in self.fixture_substrate_wids}
+        min_enz_exp = {wid: 0.0 for wid in self.fixture_enzyme_wids}
+        max_enz_exp = {wid: float("inf") for wid in self.fixture_enzyme_wids}
+
+        bm_prod[self.water_wid] = float(gtp_cost)
+        by_prod[self.pi_wid] = float(gtp_cost)
+        by_prod[self.hydrogen_wid] = float(gtp_cost)
+
+        gtp_polymer_wid = self.fixture_enzyme_wids[self.enzyme_index_ftsz_gtp_polymer]
+        min_enz_exp[gtp_polymer_wid] = float(
+            4
+            * self.calc_num_edges(
+                pinched_diameter=resolved_width,
+                filament_length_nm=resolved_filament_length_nm,
+            )
+        )
+
+        return {
+            "bm_prod": bm_prod,
+            "by_prod": by_prod,
+            "min_enz_exp": min_enz_exp,
+            "max_enz_exp": max_enz_exp,
+            "n_cycles": int(n_cycles),
+            "gtp_cost": int(gtp_cost),
+        }
+
+    def evolve_state(self, states: dict[str, Any]) -> dict[str, Any]:
+        """Karr ``Cytokinesis.evolveState`` without emitting allocator requests."""
         cell_state = states.get("cell", {})
         chromosome_state = states.get("chromosome", {})
         geometry = self._geometry_state(states.get("geometry", {}), cell_state)
@@ -449,7 +555,6 @@ class KarrCytokinesisProcess(Process):
 
         allocated_state = states.get("substrates_allocated", {}).get(self.name, {})
         water_allocated = self._allocated_count(allocated_state, self.water_wid)
-        water_requested = self._water_request(ring, current_enzymes)
 
         substrate_delta = {wid: 0.0 for wid in self.fixture_substrate_wids}
         segregated = self._segregated(chromosome_state)
@@ -472,12 +577,6 @@ class KarrCytokinesisProcess(Process):
         progress_delta = next_progress - current_progress
 
         update: dict[str, Any] = {
-            "requests": {
-                self.name: {
-                    self.gtp_wid: 0.0,
-                    self.water_wid: float(water_requested),
-                }
-            },
             "geometry": {
                 "width": float(geometry["width"]),
                 "pinchedDiameter": float(geometry["pinchedDiameter"]),
@@ -514,6 +613,13 @@ class KarrCytokinesisProcess(Process):
         if substrate_delta:
             update["substrates"] = substrate_delta
 
+        return update
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        _ = float(timestep) if timestep > 0 else float(self.parameters["time_step"])
+        request = self.calculate_request(states)
+        update = self.evolve_state(states)
+        update["requests"] = {self.name: request}
         return update
 
     def _geometry_state(
@@ -785,4 +891,77 @@ class KarrCytokinesisProcess(Process):
         return cycles
 
 
-__all__ = ["KarrCytokinesisProcess"]
+class KarrCytokinesisRequestProcess(KarrCytokinesisProcess):
+    """Chassis request phase: emits H2O requests only; evolution runs after allocation.
+
+    The authoritative instance is shared with ``KarrCytokinesisEvolutionStep``
+    so all hidden RNG and parameter state has one owner. Each request emission
+    arms ``phase.request_ready`` so the evolution Step runs once per request,
+    never at ``Engine.__init__``.
+    """
+
+    def ports_schema(self) -> dict[str, Any]:
+        return {
+            "ftsZRing": {
+                "numFtsZSubunitsPerFilament": {
+                    "_default": self.num_ftsz_subunits_per_filament,
+                    "_updater": "set",
+                    "_emit": False,
+                },
+            },
+            "enzymes": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self.fixture_enzyme_wids
+            },
+            "requests": {
+                self.name: {
+                    self.water_wid: {"_default": 0.0, "_updater": "set", "_emit": False},
+                }
+            },
+            "phase": _phase_ports_schema(),
+        }
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        return {
+            "requests": {self.name: self.calculate_request(states)},
+            "phase": {"request_ready": True},
+        }
+
+
+class KarrCytokinesisEvolutionStep(_vivarium_process.Step):
+    """Execute Karr Cytokinesis.evolveState once per armed request, after allocation."""
+
+    name = "karr_cytokinesis_evolution"
+    defaults: dict[str, Any] = {"cytokinesis_process": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        process = self.parameters.get("cytokinesis_process")
+        if not isinstance(process, KarrCytokinesisRequestProcess):
+            raise ValueError(
+                "KarrCytokinesisEvolutionStep requires parameter "
+                "cytokinesis_process: KarrCytokinesisRequestProcess "
+                "(a combined process would evolve twice per tick)"
+            )
+        self._cytokinesis_process = process
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self._cytokinesis_process.evolution_ports_schema()
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        phase = states.get("phase", {})
+        if not isinstance(phase, dict) or phase.get("request_ready") is not True:
+            return {}
+        update = self._cytokinesis_process.evolve_state(states)
+        update["phase"] = {"request_ready": False}
+        return update
+
+
+__all__ = [
+    "CYTOKINESIS_PHASE_STORE_KEY",
+    "KarrCytokinesisEvolutionStep",
+    "KarrCytokinesisProcess",
+    "KarrCytokinesisRequestProcess",
+]

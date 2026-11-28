@@ -1239,7 +1239,62 @@ class RequestCalculatorFtsZ(Step):
         return {"requests": {self._ftsz_proc.name: self._ftsz_proc.calculate_request(states)}}
 
 
+class RequestCalculatorCytokinesis(Step):
+    """Compute per-tick H2O allocation request for Karr Cytokinesis.
+
+    Delegates directly to ``KarrCytokinesisProcess.calculate_request``
+    (exact transcription of ``Cytokinesis.m:166-170``).
+    """
+
+    name = "request_calculator_cytokinesis"
+    defaults: dict[str, Any] = {"cytokinesis_proc": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        from opencell.vivarium.karr_cytokinesis import KarrCytokinesisProcess
+
+        _require_process_dependencies(
+            type(self).__name__,
+            self.parameters,
+            {"cytokinesis_proc": KarrCytokinesisProcess},
+        )
+        self._cytokinesis_proc = self.parameters["cytokinesis_proc"]
+
+    def ports_schema(self) -> dict[str, Any]:
+        return {
+            "ftsZRing": {
+                "numFtsZSubunitsPerFilament": {
+                    "_default": self._cytokinesis_proc.num_ftsz_subunits_per_filament,
+                    "_updater": "set",
+                    "_emit": False,
+                },
+            },
+            "enzymes": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._cytokinesis_proc.fixture_enzyme_wids
+            },
+            "requests": {
+                self._cytokinesis_proc.name: {
+                    self._cytokinesis_proc.water_wid: {
+                        "_default": 0.0,
+                        "_updater": "set",
+                        "_emit": False,
+                    }
+                }
+            },
+        }
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        return {
+            "requests": {
+                self._cytokinesis_proc.name: self._cytokinesis_proc.calculate_request(states)
+            }
+        }
+
+
 __all__ = [
+    "RequestCalculatorCytokinesis",
     "RequestCalculatorD2",
     "RequestCalculatorDNADamage",
     "RequestCalculatorDNARepair",

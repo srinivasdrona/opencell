@@ -58,7 +58,12 @@ from opencell.vivarium.karr_chromosome_segregation import (
     KarrChromosomeSegregationEvolutionStep,
     KarrChromosomeSegregationProcess,
 )
-from opencell.vivarium.karr_cytokinesis import KarrCytokinesisProcess
+from opencell.vivarium.karr_cytokinesis import (
+    CYTOKINESIS_PHASE_STORE_KEY,
+    KarrCytokinesisEvolutionStep,
+    KarrCytokinesisProcess,
+    KarrCytokinesisRequestProcess,
+)
 from opencell.vivarium.karr_dna_damage import KarrDNADamageProcess
 from opencell.vivarium.karr_dna_repair import (
     DNA_REPAIR_PHASE_STORE_KEY,
@@ -247,6 +252,7 @@ def _seed_or_verify_count(
     wid: str,
     value: float,
     store_label: str,
+    owner: str = "ChromosomeCondensation",
 ) -> None:
     """Seed ``wid`` with a source-derived value, or verify an existing duplicate matches it."""
     existing = counts.get(wid)
@@ -255,7 +261,7 @@ def _seed_or_verify_count(
     elif float(existing) != float(value):
         raise ValueError(
             f"Incompatible duplicate seed for {store_label}['{wid}']: "
-            f"existing={float(existing)} vs ChromosomeCondensation source-derived={float(value)}"
+            f"existing={float(existing)} vs {owner} source-derived={float(value)}"
         )
 
 
@@ -333,6 +339,53 @@ def _seed_condensation_enzyme_state(
         value=float(condensation_proc.trace_anchor_bound),
         store_label="boundEnzymes",
     )
+
+
+def _seed_cytokinesis_shared_state(
+    *,
+    initial_state: dict[str, Any],
+    cytokinesis_proc: KarrCytokinesisProcess,
+) -> None:
+    """Seed shared geometry, ftsZRing, complex.counts, and boundEnzymes for Cytokinesis."""
+    geometry = initial_state.setdefault("geometry", {})
+    geometry["width"] = float(cytokinesis_proc.initial_width)
+    geometry["pinchedDiameter"] = float(cytokinesis_proc.initial_pinched_diameter)
+    geometry["pinched"] = bool(cytokinesis_proc.initial_pinched_diameter <= 0.0)
+
+    initial_state["ftsZRing"] = {
+        "numEdges": int(
+            cytokinesis_proc.calc_num_edges(
+                pinched_diameter=cytokinesis_proc.initial_pinched_diameter,
+                filament_length_nm=cytokinesis_proc.default_filament_length_nm,
+            )
+        ),
+        "numEdgesOneStraight": int(cytokinesis_proc.initial_num_edges_one_straight),
+        "numEdgesTwoStraight": int(cytokinesis_proc.initial_num_edges_two_straight),
+        "numEdgesTwoBent": int(cytokinesis_proc.initial_num_edges_two_bent),
+        "numResidualBent": int(cytokinesis_proc.initial_num_residual_bent),
+        "numFtsZSubunitsPerFilament": int(cytokinesis_proc.num_ftsz_subunits_per_filament),
+        "filamentLengthInNm": float(cytokinesis_proc.default_filament_length_nm),
+    }
+
+    complex_counts = initial_state.setdefault("complex", {}).setdefault("counts", {})
+    bound_enzymes = initial_state.setdefault("boundEnzymes", {})
+    for wid, count in cytokinesis_proc.initial_enzyme_counts_by_wid.items():
+        _seed_or_verify_count(
+            complex_counts,
+            wid=wid,
+            value=float(count),
+            store_label="complex.counts",
+            owner="Cytokinesis",
+        )
+    for wid, count in cytokinesis_proc.initial_bound_enzyme_counts_by_wid.items():
+        _seed_or_verify_count(
+            bound_enzymes,
+            wid=wid,
+            value=float(count),
+            store_label="boundEnzymes",
+            owner="Cytokinesis",
+        )
+    initial_state[CYTOKINESIS_PHASE_STORE_KEY] = {"request_ready": False}
 
 
 def _load_karr_initial_substrate_counts(
@@ -2158,7 +2211,10 @@ def build_karr_chassis_v5(
     # captured per-tick Karr volume and may claim live-volume fidelity.
     ftsz_proc = KarrFtsZPolymerizationRequestProcess({"time_step": time_step_s})
     ftsz_evolution_step = KarrFtsZPolymerizationEvolutionStep({"ftsz_process": ftsz_proc})
-    cytokinesis_proc = KarrCytokinesisProcess({"time_step": time_step_s})
+    cytokinesis_proc = KarrCytokinesisRequestProcess({"time_step": time_step_s})
+    cytokinesis_evolution_step = KarrCytokinesisEvolutionStep(
+        {"cytokinesis_process": cytokinesis_proc}
+    )
     terminal_organelle_proc = KarrTerminalOrganelleAssemblyProcess({"time_step": time_step_s})
 
     coordinator_step = CellCycleCoordinator(
@@ -2221,7 +2277,7 @@ def build_karr_chassis_v5(
         | set(dna_damage_proc.allocation_substrate_wids)
         | set(dna_repair_proc.tracked_substrates)
         | set(ftsz_proc.substrate_wids)
-        | {cytokinesis_proc.gtp_wid}
+        | {cytokinesis_proc.water_wid}
     )
     allocation_step = KarrAllocationStep(
         {
@@ -2260,7 +2316,7 @@ def build_karr_chassis_v5(
                 (dna_damage_proc.name, list(dna_damage_proc.allocation_substrate_wids)),
                 (dna_repair_proc.name, list(dna_repair_proc.tracked_substrates)),
                 (ftsz_proc.name, list(ftsz_proc.substrate_wids)),
-                (cytokinesis_proc.name, [cytokinesis_proc.gtp_wid]),
+                (cytokinesis_proc.name, [cytokinesis_proc.water_wid]),
             ],
             "substrate_wids": allocation_substrates,
             "compartmented_consumer_wids": {
@@ -2784,11 +2840,21 @@ def build_karr_chassis_v5(
             "requests": ("requests",),
         },
         "karr_cytokinesis": {
+            "ftsZRing": ("ftsZRing",),
+            "enzymes": ("complex", "counts"),
+            "requests": ("requests",),
+            "phase": (CYTOKINESIS_PHASE_STORE_KEY,),
+        },
+        "karr_cytokinesis_evolution": {
             "cell": ("cell",),
             "chromosome": ("chromosome",),
+            "geometry": ("geometry",),
+            "ftsZRing": ("ftsZRing",),
             "substrates": ("substrates",),
-            "requests": ("requests",),
+            "enzymes": ("complex", "counts"),
+            "boundEnzymes": ("boundEnzymes",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (CYTOKINESIS_PHASE_STORE_KEY,),
         },
         "karr_terminal_organelle_assembly": {
             "protein": ("protein",),
@@ -2947,6 +3013,10 @@ def build_karr_chassis_v5(
         },
     }
     _seed_protein_activation_shared_state(initial_state, p_activation_proc)
+    _seed_cytokinesis_shared_state(
+        initial_state=initial_state,
+        cytokinesis_proc=cytokinesis_proc,
+    )
     if dynamic_bounds:
         initial_state["m1_dynamic_diagnostics"] = {k: 0.0 for k in m1_proc._diagnostics_schema()}
         from opencell.vivarium.karr_metabolism import _CYTOSOL_COMPARTMENT_0
@@ -3011,6 +3081,7 @@ def build_karr_chassis_v5(
             "karr_chromosome_segregation_evolution": segregation_evolution_step,
             "karr_dna_repair_evolution": dna_repair_evolution_step,
             "karr_ftsz_polymerization_evolution": ftsz_evolution_step,
+            "karr_cytokinesis_evolution": cytokinesis_evolution_step,
             "cell_cycle_coordinator": coordinator_step,
             "protein_flat_projection_pre": protein_flat_projection_pre,
             "protein_flat_projection_post": protein_flat_projection_post,
@@ -3059,6 +3130,7 @@ def build_karr_chassis_v5(
             "karr_chromosome_segregation_evolution": [("karr_allocation_step",)],
             "karr_dna_repair_evolution": [("karr_allocation_step",)],
             "karr_ftsz_polymerization_evolution": [("karr_allocation_step",)],
+            "karr_cytokinesis_evolution": [("karr_allocation_step",)],
             "cell_cycle_coordinator": [("karr_chromosome_segregation_evolution",)],
             "protein_flat_projection_pre": [],
             "protein_flat_projection_post": [
@@ -3068,6 +3140,7 @@ def build_karr_chassis_v5(
                 ("karr_replication_initiation_evolution",),
                 ("karr_chromosome_condensation_evolution",),
                 ("karr_chromosome_segregation_evolution",),
+                ("karr_cytokinesis_evolution",),
                 ("karr_protein_processing_ii_evolution",),
                 ("karr_dna_repair_evolution",),
                 ("karr_ftsz_polymerization_evolution",),
@@ -3187,6 +3260,10 @@ def build_karr_chassis_v6(
         bound_enzymes=initial_state["boundEnzymes"],
         condensation_proc=processes["karr_chromosome_condensation"],
     )
+    _seed_cytokinesis_shared_state(
+        initial_state=initial_state,
+        cytokinesis_proc=processes["karr_cytokinesis"],
+    )
     initial_state["cell"].update(
         host_interaction_proc.calculate_host_state(protein_counts, complex_counts)
     )
@@ -3239,6 +3316,7 @@ def build_karr_chassis_v6(
         ("karr_chromosome_condensation_evolution",),
         ("karr_chromosome_segregation_evolution",),
         ("karr_ftsz_polymerization_evolution",),
+        ("karr_cytokinesis_evolution",),
         ("protein_flat_projection_post",),
     ]
 

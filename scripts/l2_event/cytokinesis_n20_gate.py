@@ -467,7 +467,6 @@ def _full_replay_state(
         "boundEnzymes": _mapping(process.fixture_enzyme_wids, bound),
         "substrates_allocated": {
             process.name: {
-                process.gtp_wid: 0.0,
                 process.water_wid: float(substrates[process.substrate_index_water]),
             }
         },

@@ -545,8 +545,8 @@ def _real_process_state(process: KarrCytokinesisProcess) -> dict[str, Any]:
             },
         ),
         "boundEnzymes": _enzyme_counts(process, {}),
-        "requests": {process.name: {process.gtp_wid: 0.0, process.water_wid: 0.0}},
-        "substrates_allocated": {process.name: {process.gtp_wid: 0.0, process.water_wid: 1_000_000.0}},
+        "requests": {process.name: {process.water_wid: 0.0}},
+        "substrates_allocated": {process.name: {process.water_wid: 1_000_000.0}},
     }
 
 
@@ -564,7 +564,7 @@ def test_require_cytokinesis_dynamic_state_inputs_gtp_alone_is_not_sufficient():
     hydrolysis."""
     process = KarrCytokinesisProcess()
     state = _real_process_state(process)
-    state["substrates_allocated"][process.name] = {process.gtp_wid: 1_000_000.0}  # WATER removed
+    state["substrates_allocated"][process.name] = {"GTP": 1_000_000.0}  # WATER removed
     with pytest.raises(MissingCytokinesisStateInputError) as exc_info:
         require_cytokinesis_dynamic_state_inputs(state, process)
     assert process.water_wid in str(exc_info.value)
