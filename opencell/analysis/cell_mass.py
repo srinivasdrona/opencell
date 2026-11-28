@@ -342,7 +342,29 @@ class CellMassProjection:
         substrates = state.get("substrates") or {}
         rna = state.get("rna") or {}
         protein = state.get("protein") or {}
-        sub_da, sub_seen = _mass_da(substrates, self.substrate_mw)
+        comp_substrates = state.get("substrate_compartment_counts") or {}
+        if not comp_substrates and isinstance(substrates.get("compartment_counts"), dict):
+            comp_substrates = substrates["compartment_counts"]
+        if isinstance(comp_substrates, dict) and comp_substrates:
+            # CellMass.m:142-151 / Metabolite.m:224-237: sum cellular
+            # compartments ('c','d','m','tc','tm') and exclude extracellular
+            # media ('e'); never double-count the derived flat substrates view.
+            cellular_comps = tuple(c for c in self.protein_compartments if c != "e")
+            sub_da = 0.0
+            sub_seen = 0
+            for wid, by_comp in comp_substrates.items():
+                mw = self.substrate_mw.get(wid)
+                if mw is None or mw < 0.0 or not isinstance(by_comp, dict):
+                    continue
+                cellular_count = sum(
+                    float(by_comp[comp])
+                    for comp in cellular_comps
+                    if comp in by_comp
+                )
+                sub_da += cellular_count * mw
+                sub_seen += 1
+        else:
+            sub_da, sub_seen = _mass_da(substrates, self.substrate_mw)
         rna_parts = [
             _mass_da(rna.get(store) or {}, weights)
             for store, weights in self.rna_mw_by_store.items()

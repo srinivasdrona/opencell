@@ -22,6 +22,7 @@ The bounds are exposed for inspection but excluded from the LP.
 from __future__ import annotations
 
 import json
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -380,6 +381,7 @@ def solve_fba(
     ub_override: np.ndarray | None = None,
     solver: str = "highs",
     pfba: bool = False,
+    fail_closed: bool = False,
 ) -> tuple[np.ndarray, dict]:
     """Solve Karr's fitted FBA exactly.
 
@@ -406,6 +408,11 @@ def solve_fba(
     the metabolism allocated state. COBRA-standard fix; required for full
     L2.2 substrate W1 convergence. Currently implemented for solver="glpk"
     only.
+
+    ``fail_closed`` (default False) implements Karr's ``Metabolism.calcGrowthRate``
+    LP-error fallback (``Metabolism.m:1289-1293``): on inverted bounds or LP
+    infeasibility/solver error, emits a warning and returns ``v = zeros(R)``
+    with zero growth instead of raising ``RuntimeError``.
     """
     R = model.n_reactions
     src_lb = model.lb if lb_override is None else lb_override
@@ -419,6 +426,26 @@ def solve_fba(
     lb = np.clip(lb, -big, big)
     ub = np.clip(ub, -big, big)
 
+    def _fail_closed_result(err_msg: str, solver_tag: str) -> tuple[np.ndarray, dict]:
+        warnings.warn(
+            f"Linear programming error: {err_msg}. Returning zero flux solution x=0 "
+            "(Metabolism.m:1289-1293).",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+        v_zero = np.zeros(R, dtype=np.float64)
+        return v_zero, {
+            "status": "infeasible_fail_closed",
+            "message": err_msg,
+            "objective_value": 0.0,
+            "biomass_flux_per_s": 0.0,
+            "biomass_flux_per_h": 0.0,
+            "big": big,
+            "use_full_objective": use_full_objective,
+            "n_nonzero": 0,
+            "solver": solver_tag,
+        }
+
     sign = -1.0 if sense == "max" else 1.0
     if objective_col is None and use_full_objective:
         c = sign * model.obj.copy()
@@ -430,6 +457,12 @@ def solve_fba(
     if pfba and solver != "glpk":
         raise ValueError("pfba=True is currently only supported with solver='glpk'")
 
+    if np.any(lb > ub):
+        err_msg = f"infeasible bounds: {int(np.sum(lb > ub))} reactions have lb > ub"
+        if fail_closed:
+            return _fail_closed_result(err_msg, "glpk+pfba" if pfba else solver)
+        raise RuntimeError(f"Karr FBA infeasible: {err_msg}")
+
     if solver == "glpk":
         # Build the NATURAL-sense objective vector for GLPK (no scipy
         # min-flip): for "max" sense GLPK gets +obj on the biomass row.
@@ -439,21 +472,25 @@ def solve_fba(
             c_natural = np.zeros(R, dtype=np.float64)
             col = model.biomass_col if objective_col is None else int(objective_col)
             c_natural[col] = 1.0
-        if pfba:
-            v, obj_val, status = _solve_fba_glpk_pfba(
-                model,
-                c=c_natural,
-                lb=lb,
-                ub=ub,
-                sense=sense,
-                biomass_col=model.biomass_col,
-            )
-            solver_tag = "glpk+pfba"
-        else:
-            v, obj_val, status = _solve_fba_glpk(
-                model, c=c_natural, lb=lb, ub=ub, sense=sense,
-            )
-            solver_tag = "glpk"
+        solver_tag = "glpk+pfba" if pfba else "glpk"
+        try:
+            if pfba:
+                v, obj_val, status = _solve_fba_glpk_pfba(
+                    model,
+                    c=c_natural,
+                    lb=lb,
+                    ub=ub,
+                    sense=sense,
+                    biomass_col=model.biomass_col,
+                )
+            else:
+                v, obj_val, status = _solve_fba_glpk(
+                    model, c=c_natural, lb=lb, ub=ub, sense=sense,
+                )
+        except RuntimeError as exc:
+            if fail_closed:
+                return _fail_closed_result(str(exc), solver_tag)
+            raise
         biomass_flux = float(v[model.biomass_col])
         return v, {
             "status": status,
@@ -481,6 +518,8 @@ def solve_fba(
         options={"presolve": True},
     )
     if not res.success:
+        if fail_closed:
+            return _fail_closed_result(str(res.message), "highs")
         raise RuntimeError(f"Karr FBA infeasible: {res.message}")
 
     v = np.asarray(res.x, dtype=float)

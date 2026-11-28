@@ -274,6 +274,54 @@ def _load_karr_initial_substrate_counts(
     }
 
 
+def _load_karr_initial_substrate_compartments(
+    m1_model: km.KarrMetabolismModel,
+) -> dict[str, dict[str, float]]:
+    """Map Karr's 585 substrates to canonical 6-compartment counts ``(c,d,e,m,tc,tm)``."""
+    from opencell.m1.karr_metabolism_writeback import CYTOSOL, EXTRACELLULAR, MEMBRANE
+
+    dyn = cfb.load_default_dynamics()
+    sub_ids = [str(wid) for wid in m1_model.raw["ids"]["substrate_wcm_585"]]
+    if dyn.substrates_snapshot.shape[0] != len(sub_ids):
+        raise ValueError(
+            "Karr dynamics substrate snapshot row count "
+            f"{dyn.substrates_snapshot.shape[0]} != substrate ID count {len(sub_ids)}"
+        )
+    return {
+        sid: {
+            "c": float(dyn.substrates_snapshot[idx, CYTOSOL]),
+            "d": 0.0,
+            "e": float(dyn.substrates_snapshot[idx, EXTRACELLULAR]),
+            "m": float(dyn.substrates_snapshot[idx, MEMBRANE]),
+            "tc": 0.0,
+            "tm": 0.0,
+        }
+        for idx, sid in enumerate(sub_ids)
+    }
+
+
+def _karr_process_eval_order(
+    process_keys: list[str],
+    rng: np.random.Generator,
+    *,
+    trna_key: str = "karr_trna_aminoacylation",
+    translation_key: str = "karr_translation",
+) -> list[str]:
+    """Sample Karr's seeded ``randperm`` process order (``Simulation/evolveState.m:48-57``)
+    subject to ``idx(tRNAAminoacylation) < idx(Translation)``.
+    """
+    keys = list(process_keys)
+    n = len(keys)
+    if n <= 1:
+        return keys
+    has_constraint = (trna_key in keys) and (translation_key in keys)
+    while True:
+        perm = rng.permutation(n)
+        ordered = [keys[int(i)] for i in perm]
+        if not has_constraint or ordered.index(trna_key) < ordered.index(translation_key):
+            return ordered
+
+
 @lru_cache(maxsize=1)
 def _d2_stub_complex_defaults() -> dict[str, float]:
     seed_proc = MacromolecularComplexationStubProcess()
@@ -1835,6 +1883,7 @@ def build_karr_chassis_v5(
     enable_pool_replenishment: bool = False,
     seed_from_fixture: bool = True,
     karr_parity_mode: bool = True,
+    rng_seed: int = 0,
 ) -> Engine:
     """Build the Phase-C chassis v5 with integrated replication/cell-cycle processes."""
     from vivarium.core.engine import Engine
@@ -1867,6 +1916,11 @@ def build_karr_chassis_v5(
             "time_step": time_step_s,
             "dynamic_bounds": dynamic_bounds,
             "use_allocator_budget": True,
+            "enable_karr_substrate_writeback": True,
+            "solver": "glpk",
+            "pfba": False,
+            "use_full_objective": True,
+            "rng_seed": int(rng_seed),
             "enable_pool_replenishment": enable_pool_replenishment,
             "baseline_demand_per_s": baseline_demand,
         }
@@ -2065,6 +2119,9 @@ def build_karr_chassis_v5(
                 (cytokinesis_proc.name, [cytokinesis_proc.gtp_wid]),
             ],
             "substrate_wids": allocation_substrates,
+            "compartmented_consumer_wids": {
+                m1_proc.name: {"e": list(m1_proc.allocation_external_wids)},
+            },
         }
     )
     req_d2 = RequestCalculatorD2({"d2_real_proc": d2_proc})
@@ -2302,7 +2359,9 @@ def build_karr_chassis_v5(
     m1_topo = {
         "metabolic_reaction": ("metabolic_reaction",),
         "substrates": ("substrates",),
+        "substrate_compartment_counts": ("substrate_compartment_counts",),
         "substrates_allocated": ("substrates_allocated",),
+        "substrates_allocated_compartments": ("substrates_allocated_compartments",),
     }
     if dynamic_bounds:
         m1_topo["m1_dynamic_diagnostics"] = ("m1_dynamic_diagnostics",)
@@ -2553,6 +2612,8 @@ def build_karr_chassis_v5(
             "requests": ("requests",),
         },
         "request_calculator_metabolism": {
+            "metabolic_reaction": ("metabolic_reaction",),
+            "phenotype_observables": ("phenotype_observables",),
             "requests": ("requests",),
         },
         "request_calculator_transcription": {
@@ -2565,8 +2626,10 @@ def build_karr_chassis_v5(
         },
         "karr_allocation_step": {
             "substrates": ("substrates",),
+            "substrate_compartment_counts": ("substrate_compartment_counts",),
             "requests": ("requests",),
             "substrates_allocated": ("substrates_allocated",),
+            "substrates_allocated_compartments": ("substrates_allocated_compartments",),
         },
         "cell_cycle_coordinator": {
             "chromosome": ("chromosome",),
@@ -2770,6 +2833,7 @@ def build_karr_chassis_v6(
     host_adhesion_gates_division: bool = False,
     seed_from_fixture: bool = True,
     karr_parity_mode: bool = True,
+    rng_seed: int = 0,
 ) -> Any:
     """Build the Phase-D v6 composite (v5 + RNA decay + HostInteraction).
 
@@ -2795,6 +2859,7 @@ def build_karr_chassis_v6(
         enable_pool_replenishment=enable_pool_replenishment,
         seed_from_fixture=seed_from_fixture,
         karr_parity_mode=karr_parity_mode,
+        rng_seed=rng_seed,
     )
 
     processes = dict(base_engine.processes)
@@ -2879,6 +2944,9 @@ def build_karr_chassis_v6(
         {
             "consumer_processes": consumer_processes,
             "substrate_wids": substrate_wids,
+            "compartmented_consumer_wids": deepcopy(
+                allocation_step.parameters.get("compartmented_consumer_wids", {})
+            ),
         }
     )
     steps["karr_observability_step"] = KarrObservabilityStep(
@@ -2896,6 +2964,7 @@ def build_karr_chassis_v6(
         "chromosome": ("chromosome",),
         "cell": ("cell",),
         "substrates": ("substrates",),
+        "substrate_compartment_counts": ("substrate_compartment_counts",),
         "phenotype_observables": ("phenotype_observables",),
     }
     flow["karr_observability_step"] = [
@@ -2904,14 +2973,26 @@ def build_karr_chassis_v6(
         ("protein_flat_projection_post",),
     ]
 
+    initial_state["substrate_compartment_counts"] = _load_karr_initial_substrate_compartments(
+        processes["karr_metabolism"].model
+    )
+
     chromosome_state = initial_state.setdefault("chromosome", {})
     chromosome_state.pop("damage_sites", None)
     chromosome_state.setdefault("damage_events_cumulative", [])
     chromosome_state.setdefault("repair_events_cumulative", [])
     assert_chassis_runtime_identity(processes)
 
+    # Simulation/evolveState.m:48-57: seeded Karr randperm process execution order
+    # preserving hard constraint tRNAAminoacylation < Translation.
+    ordered_keys = _karr_process_eval_order(
+        list(processes.keys()),
+        np.random.default_rng(int(rng_seed)),
+    )
+    ordered_processes = {key: processes[key] for key in ordered_keys}
+
     composite = Composite(
-        processes=processes,
+        processes=ordered_processes,
         steps=steps,
         flow=flow,
         topology=topology,

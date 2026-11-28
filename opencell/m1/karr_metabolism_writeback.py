@@ -29,6 +29,8 @@ Architectural decisions (see docs/phase_f/METABOLISM_FIX_DESIGN.md):
 
 from __future__ import annotations
 
+import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -40,9 +42,90 @@ from scipy.io import loadmat
 CYTOSOL = 0
 EXTRACELLULAR = 1
 MEMBRANE = 2
+LOCAL_COMPARTMENT_CODES: tuple[str, str, str] = ("c", "e", "m")
 
 # ATP-hydrolysis sign pattern (Metabolism.m:1230 [-1; -1; 1; 1; 1])
 ATP_HYDROLYSIS_SIGNS = np.array([-1, -1, 1, 1, 1], dtype=np.int64)
+
+
+@dataclass
+class KarrMetabolismRequirementsFixture:
+    """Primary-source constants for ``Metabolism.calcResourceRequirements_Current``
+    (``Metabolism.m:1188-1196`` + ``Simulation/evolveState.m:35``).
+    """
+
+    sub_wids: tuple[str, ...]
+    sub_idx_external: np.ndarray  # (124,) 0-based substrate rows
+    fba_ext_ub: np.ndarray  # (124,) fbaReactionBounds[fba_ext_idx, 1]
+    metabolism_recycling_production: np.ndarray  # (585, 3)
+    cell_cycle_length_s: float
+    step_size_sec: float
+    cell_initial_dry_weight_g: float
+    external_wids: tuple[str, ...]
+    recycling_cytosol_wids: tuple[str, ...]
+
+    @classmethod
+    def from_files(
+        cls,
+        mat_path: str | Path,
+        params_path: str | Path,
+    ) -> KarrMetabolismRequirementsFixture:
+        """Load exact requirement constants from ``Metabolism_flat.mat`` and ``parameters.json``."""
+        mat = loadmat(str(mat_path), squeeze_me=True, struct_as_record=False)
+        fix = mat["data"].fixture
+        params = json.loads(Path(params_path).read_text(encoding="utf-8"))
+
+        sub_wids = tuple(str(w) for w in np.atleast_1d(fix.substrateWholeCellModelIDs))
+        sub_idx_external = (
+            np.asarray(fix.substrateIndexs_externalExchangedMetabolites, dtype=np.int64) - 1
+        )
+        fba_ext_idx = (
+            np.asarray(fix.fbaReactionIndexs_metaboliteExternalExchange, dtype=np.int64) - 1
+        )
+        fba_rxn_bounds = np.asarray(fix.fbaReactionBounds, dtype=np.float64)
+        fba_ext_ub = fba_rxn_bounds[fba_ext_idx, 1].astype(np.float64)
+        rec_prod = np.asarray(fix.metabolismRecyclingProduction, dtype=np.float64)
+        cell_cycle_length_s = float(fix.cellCycleLength)
+        step_size_sec = float(fix.stepSizeSec)
+        cell_initial_dry_weight_g = float(params["states"]["Mass"]["cellInitialDryWeight"])
+
+        external_wids = tuple(sub_wids[int(i)] for i in sub_idx_external)
+        rec_cyt_idx = np.flatnonzero(rec_prod[:, CYTOSOL] < 0.0)
+        recycling_cytosol_wids = tuple(sub_wids[int(i)] for i in rec_cyt_idx)
+
+        return cls(
+            sub_wids=sub_wids,
+            sub_idx_external=sub_idx_external,
+            fba_ext_ub=fba_ext_ub,
+            metabolism_recycling_production=rec_prod,
+            cell_cycle_length_s=cell_cycle_length_s,
+            step_size_sec=step_size_sec,
+            cell_initial_dry_weight_g=cell_initial_dry_weight_g,
+            external_wids=external_wids,
+            recycling_cytosol_wids=recycling_cytosol_wids,
+        )
+
+    def calc_resource_requirements_585x3(
+        self,
+        *,
+        cell_dry_mass_g: float,
+        growth_per_s: float,
+        step_size_sec: float | None = None,
+    ) -> np.ndarray:
+        """Compute exact MATLAB ``Metabolism.calcResourceRequirements_Current`` (lines 1188-1196)
+        with ``Simulation/evolveState.m:35`` non-negative clamp ``max(0, req)``.
+        """
+        dt = float(step_size_sec) if step_size_sec is not None else self.step_size_sec
+        dry = max(0.0, float(cell_dry_mass_g))
+        growth = float(growth_per_s)
+        req = np.zeros((len(self.sub_wids), 3), dtype=np.float64)
+        req[self.sub_idx_external, EXTRACELLULAR] = self.fba_ext_ub * dry * dt
+        growth_factor = max(
+            dry / self.cell_initial_dry_weight_g * math.log(2.0) / self.cell_cycle_length_s,
+            growth,
+        )
+        req = req - self.metabolism_recycling_production * 2.0 * growth_factor
+        return np.maximum(0.0, req)
 
 
 @dataclass
@@ -176,3 +259,38 @@ def project_to_flat_per_wid(
         for i in range(len(sub_wids_585))
         if totals[i] != 0
     }
+
+
+def project_to_cytosol_per_wid(
+    delta_585x3: np.ndarray,
+    sub_wids_585: list[str],
+) -> dict[str, float]:
+    """Project only the cytosolic column (``CYTOSOL = 0``) of a ``(585, 3)`` delta."""
+    cyt = delta_585x3[:, CYTOSOL]
+    return {
+        sub_wids_585[i]: float(cyt[i])
+        for i in range(len(sub_wids_585))
+        if cyt[i] != 0
+    }
+
+
+def project_to_compartmented_per_wid(
+    delta_585x3: np.ndarray,
+    sub_wids_585: list[str],
+) -> dict[str, dict[str, float]]:
+    """Project a ``(585, 3)`` delta into compartment-preserving ``{wid: {comp: delta}}``.
+
+    Preserves distinct cytosol (``'c'``), extracellular (``'e'``), and membrane (``'m'``)
+    deltas without collapsing or cancelling across compartments. Zero entries are omitted.
+    """
+    out: dict[str, dict[str, float]] = {}
+    for i, wid in enumerate(sub_wids_585):
+        row = delta_585x3[i]
+        by_comp = {
+            comp: float(row[comp_idx])
+            for comp_idx, comp in enumerate(LOCAL_COMPARTMENT_CODES)
+            if row[comp_idx] != 0
+        }
+        if by_comp:
+            out[wid] = by_comp
+    return out
