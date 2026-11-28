@@ -77,7 +77,11 @@ def test_request_calculator_metabolism_karr_parity_mode_gates_ngam_floor(
     expected_floor = _expected_floor_for_tick(calc, 1.0)
 
     if karr_parity_mode:
-        assert atp_request == pytest.approx(stoich_demand, rel=1e-12, abs=1e-9)
+        # Metabolism.m:1188-1196 + Metabolism_flat.mat (row 29): ATP is not externally
+        # exchanged and metabolismRecyclingProduction[ATP, c] > 0 (net producer), so
+        # Karr's calcResourceRequirements_Current clamps ATP demand to 0.0 (not lagged
+        # _last_allocation_demand) and omits the non-Karr NGAM/GAM floor.
+        assert atp_request == pytest.approx(0.0, rel=1e-12, abs=1e-9)
         assert atp_request < expected_floor
     else:
         assert atp_request > 0.0

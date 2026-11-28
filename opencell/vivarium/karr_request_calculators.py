@@ -822,12 +822,15 @@ class RequestCalculatorPTransloc(_SafeDtMixin, Step):
 
 
 class RequestCalculatorMetabolism(Step):
-    """Emit allocator requests for dynamic-bounds metabolism substrate demand."""
+    """Emit allocator requests from Karr's ``Metabolism.calcResourceRequirements_Current``
+    (``Metabolism.m:1188-1196`` + ``Simulation/evolveState.m:35``).
+    """
 
     name = "request_calculator_metabolism"
     defaults: dict[str, Any] = {
         "metabolism_proc": None,
         "parameters_fixture_path": None,
+        "metabolism_fixture_path": None,
         "include_growth_coupled_gam": True,
         "cell_dry_mass_g": None,
         "growth_rate_per_s": None,
@@ -844,7 +847,28 @@ class RequestCalculatorMetabolism(Step):
         self._request_wids = list(self._m1_proc.allocation_substrate_wids)
         self._atp_wid = "ATP" if "ATP" in self._request_wids else None
 
-        params_doc = self._load_parameters_fixture_doc(self.parameters.get("parameters_fixture_path"))
+        params_path = (
+            Path(self.parameters["parameters_fixture_path"])
+            if self.parameters.get("parameters_fixture_path") is not None
+            else self._default_parameters_fixture_path()
+        )
+        metab_path = (
+            Path(self.parameters["metabolism_fixture_path"])
+            if self.parameters.get("metabolism_fixture_path") is not None
+            else self._default_metabolism_fixture_path()
+        )
+        req_fixture = getattr(self._m1_proc, "_karr_requirements_fixture", None)
+        if req_fixture is None or self.parameters.get("parameters_fixture_path") is not None:
+            from opencell.m1.karr_metabolism_writeback import KarrMetabolismRequirementsFixture
+
+            req_fixture = KarrMetabolismRequirementsFixture.from_files(metab_path, params_path)
+        self._req_fixture = req_fixture
+        self._sub_id_to_idx: dict[str, int] = {
+            wid: i for i, wid in enumerate(self._req_fixture.sub_wids)
+        }
+        self._external_wids: tuple[str, ...] = tuple(self._req_fixture.external_wids)
+
+        params_doc = self._load_parameters_fixture_doc(params_path)
         metabolism_params = params_doc.get("processes", {}).get("Metabolism", {})
         self._ngam_mmol_per_gdw_h = float(
             metabolism_params.get("nonGrowthAssociatedMaintenance", 0.0)
@@ -861,36 +885,89 @@ class RequestCalculatorMetabolism(Step):
         )
 
     def ports_schema(self) -> dict[str, Any]:
+        req_schema = {
+            wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+            for wid in self._request_wids
+        }
+        for wid in self._external_wids:
+            req_schema[f"{wid}[e]"] = {"_default": 0.0, "_updater": "set", "_emit": False}
         return {
+            "metabolic_reaction": "**",
+            "phenotype_observables": "**",
             "requests": {
-                self._m1_proc.name: {
-                    wid: {"_default": 0.0, "_updater": "set", "_emit": False}
-                    for wid in self._request_wids
-                }
-            }
+                self._m1_proc.name: req_schema,
+            },
         }
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
-        del states
-        if not self._request_wids:
+        from opencell.m1.karr_metabolism_writeback import CYTOSOL, EXTRACELLULAR
+
+        if not self._request_wids and not self._external_wids:
             return {"requests": {}}
         if not bool(self._m1_proc.use_allocator_budget):
-            return {"requests": {self._m1_proc.name: {wid: 0.0 for wid in self._request_wids}}}
+            zeros = {wid: 0.0 for wid in self._request_wids}
+            for wid in self._external_wids:
+                zeros[f"{wid}[e]"] = 0.0
+            return {"requests": {self._m1_proc.name: zeros}}
 
-        requests = {
-            wid: max(0.0, float(self._m1_proc._last_allocation_demand.get(wid, 0.0)))
-            for wid in self._request_wids
-        }
+        dt = max(0.0, float(timestep))
+        if dt <= 0.0:
+            dt = self._tick_s_default
+        if dt <= 0.0:
+            dt = float(self._req_fixture.step_size_sec)
+
+        live_dry_mass_g = self._cell_dry_mass_g
+        obs = states.get("phenotype_observables") if isinstance(states, dict) else None
+        if isinstance(obs, dict):
+            raw_mass = obs.get("cell_dry_mass_g")
+            if raw_mass is not None:
+                mass_f = float(raw_mass)
+                if np.isfinite(mass_f) and mass_f > 0.0:
+                    live_dry_mass_g = mass_f
+
+        live_growth_per_s = self._growth_rate_per_s
+        met_rxn = states.get("metabolic_reaction") if isinstance(states, dict) else None
+        if isinstance(met_rxn, dict):
+            raw_growth = met_rxn.get("growth_per_s")
+            if raw_growth is not None:
+                growth_f = float(raw_growth)
+                if np.isfinite(growth_f) and growth_f >= 0.0:
+                    live_growth_per_s = growth_f
+
+        req_585x3 = self._req_fixture.calc_resource_requirements_585x3(
+            cell_dry_mass_g=live_dry_mass_g,
+            growth_per_s=live_growth_per_s,
+            step_size_sec=dt,
+        )
+
+        requests: dict[str, float] = {}
+        for wid in self._request_wids:
+            idx = self._sub_id_to_idx.get(wid)
+            requests[wid] = float(req_585x3[idx, CYTOSOL]) if idx is not None else 0.0
+        for wid in self._external_wids:
+            idx = self._sub_id_to_idx[wid]
+            requests[f"{wid}[e]"] = float(req_585x3[idx, EXTRACELLULAR])
+
         if self._atp_wid is not None and not self.karr_parity_mode:
             requests[self._atp_wid] = max(
                 requests[self._atp_wid],
-                self._atp_floor_request_for_tick(float(timestep)),
+                self._atp_floor_request_for_tick(dt),
             )
         return {"requests": {self._m1_proc.name: requests}}
 
     @staticmethod
     def _default_parameters_fixture_path() -> Path:
         return Path(__file__).resolve().parents[2] / "data" / "karr_fixtures" / "parameters.json"
+
+    @staticmethod
+    def _default_metabolism_fixture_path() -> Path:
+        return (
+            Path(__file__).resolve().parents[2]
+            / "data"
+            / "karr_fixtures"
+            / "per_process"
+            / "Metabolism_flat.mat"
+        )
 
     @classmethod
     def _load_parameters_fixture_doc(cls, fixture_path: str | Path | None) -> dict[str, Any]:

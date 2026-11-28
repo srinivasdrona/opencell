@@ -134,6 +134,10 @@ class KarrObservabilityStep(Step):
                 }
                 for wid in self._substrate_wids
             },
+            # Engine's deep read selector adds no defaults/updaters: an
+            # absent canonical compartmented substrate store stays empty in
+            # legacy flat-only inputs while v6 passes full (c,d,e,m,tc,tm).
+            "substrate_compartment_counts": "**",
             "phenotype_observables": {
                 "rna_mass_g": {"_default": 0.0, "_updater": "set", "_emit": True},
                 "protein_mass_g": {"_default": 0.0, "_updater": "set", "_emit": True},

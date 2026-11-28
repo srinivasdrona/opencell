@@ -8,6 +8,7 @@ import numpy as np
 from vivarium.core.process import Step
 
 from opencell.m1 import karr_metabolism as km
+from opencell.vivarium.protein_state import COMPARTMENTS as KB_COMPARTMENTS
 
 # Runtime correctness guards (CovertLab pattern; see
 # CovertLab/WholeCellEcoliRelease/wholecell/states/bulk_molecules.py).
@@ -157,12 +158,22 @@ class KarrAllocationStep(Step):
     defaults: dict[str, Any] = {
         "consumer_processes": _default_consumer_processes(),
         "substrate_wids": _default_substrate_wids(),
+        "compartmented_consumer_wids": {},
     }
 
     def __init__(self, parameters: dict[str, Any] | None = None) -> None:
         super().__init__(parameters)
         configured = list(self.parameters["consumer_processes"])
         self.parameters["consumer_processes"] = _normalize_consumer_process_vectors(configured)
+        raw_comp = self.parameters.get("compartmented_consumer_wids") or {}
+        self._compartmented_consumer_wids: dict[str, dict[str, tuple[str, ...]]] = {
+            _canonical_process_key(str(proc_name)): {
+                str(comp): tuple(str(w) for w in wids)
+                for comp, wids in comp_map.items()
+            }
+            for proc_name, comp_map in raw_comp.items()
+            if isinstance(comp_map, dict)
+        }
 
     def ports_schema(self) -> dict[str, Any]:
         consumers = _normalize_consumer_processes(
@@ -172,7 +183,28 @@ class KarrAllocationStep(Step):
             ]
         )
         substrate_wids = self.parameters["substrate_wids"]
-        return {
+        req_schema: dict[str, dict[str, Any]] = {}
+        alloc_schema: dict[str, dict[str, Any]] = {}
+        for proc_name, wids in consumers:
+            proc_req = {
+                wid: {"_updater": "set", "_default": 0.0, "_emit": False}
+                for wid in wids
+            }
+            proc_alloc = {
+                wid: {"_updater": "set", "_default": 0.0, "_emit": False}
+                for wid in wids
+            }
+            for comp, comp_wids in self._compartmented_consumer_wids.get(proc_name, {}).items():
+                if comp == "c":
+                    continue
+                for wid in comp_wids:
+                    tagged = f"{wid}[{comp}]"
+                    proc_req[tagged] = {"_updater": "set", "_default": 0.0, "_emit": False}
+                    proc_alloc[tagged] = {"_updater": "set", "_default": 0.0, "_emit": False}
+            req_schema[proc_name] = proc_req
+            alloc_schema[proc_name] = proc_alloc
+
+        schema: dict[str, Any] = {
             "substrates": {
                 wid: {
                     "_updater": "accumulate",
@@ -181,36 +213,38 @@ class KarrAllocationStep(Step):
                 }
                 for wid in substrate_wids
             },
-            "requests": {
-                proc_name: {
-                    wid: {
-                        "_updater": "set",
-                        "_default": 0.0,
-                        "_emit": False,
-                    }
-                    for wid in wids
-                }
-                for proc_name, wids in consumers
-            },
+            "substrate_compartment_counts": "**",
+            "requests": req_schema,
             # Sole-writer exception: this step exclusively writes allocations,
             # so set-updates are safe and replace each tick's values.
-            "substrates_allocated": {
+            "substrates_allocated": alloc_schema,
+        }
+        if self._compartmented_consumer_wids:
+            consumer_map = dict(consumers)
+            schema["substrates_allocated_compartments"] = {
                 proc_name: {
                     wid: {
-                        "_updater": "set",
-                        "_default": 0.0,
-                        "_emit": False,
+                        comp: {"_updater": "set", "_default": 0.0, "_emit": False}
+                        for comp in KB_COMPARTMENTS
                     }
-                    for wid in wids
+                    for wid in sorted(
+                        set(consumer_map.get(proc_name, ()))
+                        | {
+                            w
+                            for wids_in_c in comp_map.values()
+                            for w in wids_in_c
+                        }
+                    )
                 }
-                for proc_name, wids in consumers
-            },
-        }
+                for proc_name, comp_map in self._compartmented_consumer_wids.items()
+            }
+        return schema
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
         del timestep
 
         substrates = states.get("substrates", {})
+        comp_substrates = states.get("substrate_compartment_counts", {})
         requests = _normalize_requests(states.get("requests", {}))
 
         process_names = list(requests.keys())
@@ -238,8 +272,18 @@ class KarrAllocationStep(Step):
                 f"Negative count(s) in counts_requested at checkpoint=request: {offenders}"
             )
 
+        def _available_count(mol_key: str) -> float:
+            if mol_key.endswith("]") and "[" in mol_key:
+                base_wid, comp_code = mol_key[:-1].rsplit("[", 1)
+                if isinstance(comp_substrates, dict):
+                    by_comp = comp_substrates.get(base_wid)
+                    if isinstance(by_comp, dict) and comp_code in by_comp:
+                        return max(0.0, float(by_comp[comp_code]))
+                return 0.0
+            return max(0.0, float(substrates.get(mol_key, 0.0)))
+
         counts_available = np.array(
-            [max(0.0, float(substrates.get(wid, 0.0))) for wid in molecule_names],
+            [_available_count(wid) for wid in molecule_names],
             dtype=np.float64,
         )
         counts_requested_clamped = np.maximum(counts_requested, 0.0)
@@ -284,4 +328,23 @@ class KarrAllocationStep(Step):
             }
             for proc_idx, proc_name in enumerate(process_names)
         }
-        return {"substrates_allocated": allocations}
+        update: dict[str, Any] = {"substrates_allocated": allocations}
+        if self._compartmented_consumer_wids:
+            comp_allocations: dict[str, dict[str, dict[str, float]]] = {}
+            for proc_name in self._compartmented_consumer_wids:
+                proc_flat = allocations.get(proc_name, {})
+                by_wid: dict[str, dict[str, float]] = {}
+                for mol_key, amount in proc_flat.items():
+                    if mol_key.endswith("]") and "[" in mol_key:
+                        base_wid, comp_code = mol_key[:-1].rsplit("[", 1)
+                        if comp_code in KB_COMPARTMENTS:
+                            by_wid.setdefault(
+                                base_wid, dict.fromkeys(KB_COMPARTMENTS, 0.0)
+                            )[comp_code] = float(amount)
+                    else:
+                        by_wid.setdefault(
+                            mol_key, dict.fromkeys(KB_COMPARTMENTS, 0.0)
+                        )["c"] = float(amount)
+                comp_allocations[proc_name] = by_wid
+            update["substrates_allocated_compartments"] = comp_allocations
+        return update
