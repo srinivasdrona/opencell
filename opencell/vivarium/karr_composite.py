@@ -1063,6 +1063,8 @@ def build_karr_chassis_v3(
         },
         "karr_macromolecular_complexation": {
             "substrates": ("substrates",),
+            "protein": ("protein",),
+            "rna": ("rna",),
             "complex": ("complex",),
             "requests": ("_internal_requests",),
             "substrates_allocated": ("_internal_substrates_allocated",),
@@ -1581,6 +1583,8 @@ def build_karr_chassis_v4(
         },
         "karr_macromolecular_complexation": {
             "substrates": ("substrates",),
+            "protein": ("protein",),
+            "rna": ("rna",),
             "complex": ("complex",),
             "requests": ("_internal_requests_d2",),
             "substrates_allocated": ("_internal_substrates_allocated_d2",),
@@ -2412,6 +2416,8 @@ def build_karr_chassis_v5(
         },
         "karr_macromolecular_complexation": {
             "substrates": ("substrates",),
+            "protein": ("protein",),
+            "rna": ("rna",),
             "complex": ("complex",),
             "requests": ("_internal_requests_d2",),
             "substrates_allocated": ("_internal_substrates_allocated_d2",),
