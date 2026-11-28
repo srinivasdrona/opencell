@@ -1123,9 +1123,75 @@ class RequestCalculatorDNADamage(Step):
         }
 
 
+class RequestCalculatorDNARepair(_SafeDtMixin, Step):
+    """Compute allocator requests for DNARepair via MATLAB calcResourceRequirements_Current."""
+
+    name = "request_calculator_dna_repair"
+    defaults: dict[str, Any] = {"dna_repair_proc": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        from opencell.vivarium.karr_dna_repair import KarrDNARepairProcess
+
+        _require_process_dependencies(
+            type(self).__name__,
+            self.parameters,
+            {"dna_repair_proc": KarrDNARepairProcess},
+        )
+        self._dna_repair_proc = self.parameters["dna_repair_proc"]
+        self._proc = self._dna_repair_proc
+        self._request_wids = list(self._dna_repair_proc.tracked_substrates)
+
+    def ports_schema(self) -> dict[str, Any]:
+        chrom_schema = self._dna_repair_proc.ports_schema()["chromosome"]
+        return {
+            "chromosome": {
+                field: chrom_schema[field]
+                for field in (
+                    "polymerizedRegions",
+                    "damagedBases",
+                    "strandBreaks",
+                    "gapSites",
+                    "abasicSites",
+                    "damagedSugarPhosphates",
+                    "intrastrandCrossLinks",
+                    "hollidayJunctions",
+                )
+            },
+            "monomer_enzymes": {
+                wid: {
+                    "_default": self._dna_repair_proc.enzyme_defaults.get(wid, 0.0),
+                    "_updater": "accumulate",
+                    "_emit": False,
+                }
+                for wid in self._dna_repair_proc.protein_enzyme_wids
+            },
+            "complex_enzymes": {
+                wid: {
+                    "_default": self._dna_repair_proc.enzyme_defaults.get(wid, 0.0),
+                    "_updater": "accumulate",
+                    "_emit": False,
+                }
+                for wid in self._dna_repair_proc.complex_enzyme_wids
+            },
+            "requests": {
+                self._dna_repair_proc.name: {
+                    wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                    for wid in self._request_wids
+                }
+            },
+        }
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        dt = self._safe_dt(timestep)
+        req = self._dna_repair_proc.calc_resource_requirements_current(states, dt=dt)
+        return {"requests": {self._dna_repair_proc.name: req}}
+
+
 __all__ = [
     "RequestCalculatorD2",
     "RequestCalculatorDNADamage",
+    "RequestCalculatorDNARepair",
     "RequestCalculatorPD",
     "RequestCalculatorRibAsm",
     "RequestCalculatorTRNA",
