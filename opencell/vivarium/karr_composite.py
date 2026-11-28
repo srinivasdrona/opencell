@@ -66,7 +66,11 @@ from opencell.vivarium.karr_dna_repair import (
     KarrDNARepairProcess,
 )
 from opencell.vivarium.karr_dna_supercoiling import KarrDNASupercoilingProcess
-from opencell.vivarium.karr_ftsz_polymerization import KarrFtsZPolymerizationProcess
+from opencell.vivarium.karr_ftsz_polymerization import (
+    FTSZ_PHASE_STORE_KEY,
+    KarrFtsZPolymerizationEvolutionStep,
+    KarrFtsZPolymerizationRequestProcess,
+)
 from opencell.vivarium.karr_host_interaction import KarrHostInteractionProcess
 from opencell.vivarium.karr_macromolecular_complexation import MacromolecularComplexationProcess
 from opencell.vivarium.karr_macromolecular_complexation_stub import (
@@ -104,6 +108,7 @@ from opencell.vivarium.karr_request_calculators import (
     RequestCalculatorD2,
     RequestCalculatorDNADamage,
     RequestCalculatorDNARepair,
+    RequestCalculatorFtsZ,
     RequestCalculatorMetabolism,
     RequestCalculatorPD,
     RequestCalculatorProteinPathway,
@@ -1367,7 +1372,8 @@ def build_karr_chassis_v4(
     # has no source-faithful dynamic volume producer. The store starts from
     # FtsZ's fitted fixture default; only the isolated replay gate overlays
     # captured per-tick Karr volume and may claim live-volume fidelity.
-    ftsz_proc = KarrFtsZPolymerizationProcess({"time_step": time_step_s})
+    ftsz_proc = KarrFtsZPolymerizationRequestProcess({"time_step": time_step_s})
+    ftsz_evolution_step = KarrFtsZPolymerizationEvolutionStep({"ftsz_process": ftsz_proc})
 
     trna_consumed = [
         trna_proc.substrate_wids[int(i)]
@@ -1413,7 +1419,7 @@ def build_karr_chassis_v4(
         | set(p_fold_consumed)
         | set(p_trans_proc.allocation_substrate_wids)
         | set(p_activation_proc.substrate_wids)
-        | {ftsz_proc.gtp_wid}
+        | set(ftsz_proc.substrate_wids)
     )
     consumer_processes = [
         (m2_proc.name, list(m2_proc.allocation_substrate_wids)),
@@ -1432,7 +1438,7 @@ def build_karr_chassis_v4(
         (p_mod_proc.name, p_mod_consumed),
         (p_fold_proc.name, p_fold_consumed),
         (p_trans_proc.name, list(p_trans_proc.allocation_substrate_wids)),
-        (ftsz_proc.name, [ftsz_proc.gtp_wid]),
+        (ftsz_proc.name, list(ftsz_proc.substrate_wids)),
     ]
     if m1_proc.allocation_substrate_wids:
         consumer_processes.insert(0, (m1_proc.name, list(m1_proc.allocation_substrate_wids)))
@@ -1443,6 +1449,7 @@ def build_karr_chassis_v4(
         }
     )
     req_d2 = RequestCalculatorD2({"d2_real_proc": d2_proc})
+    req_ftsz = RequestCalculatorFtsZ({"ftsz_proc": ftsz_proc})
     req_pd = RequestCalculatorPD({"pd_light_proc": decay_proc})
     req_ribasm = RequestCalculatorRibAsm({"ribasm_proc": ribasm_proc})
     req_trna = RequestCalculatorTRNA({"trna_proc": trna_proc})
@@ -1572,6 +1579,8 @@ def build_karr_chassis_v4(
         complex_counts.setdefault(wid, count)
     for wid in p_fold_proc.complex_enzyme_wids:
         complex_counts.setdefault(wid, float(p_fold_proc.enzyme_initial_counts_by_wid.get(wid, 0.0)))
+    for wid, count in ftsz_proc.initial_complex_counts_by_wid.items():
+        complex_counts[wid] = max(float(complex_counts.get(wid, 0.0)), count)
     _seed_required_complex_wids(
         complex_counts=complex_counts,
         required_wids=p_mod_proc.complex_enzyme_wids,
@@ -1763,9 +1772,25 @@ def build_karr_chassis_v4(
         "karr_ftsz_polymerization": {
             "cell": ("cell",),
             "geometry": ("geometry",),
+            "protein": ("protein",),
+            "complex": ("complex",),
             "substrates": ("substrates",),
-            "requests": ("requests",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (FTSZ_PHASE_STORE_KEY,),
+        },
+        "karr_ftsz_polymerization_evolution": {
+            "cell": ("cell",),
+            "geometry": ("geometry",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "substrates": ("substrates",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (FTSZ_PHASE_STORE_KEY,),
+        },
+        "request_calculator_ftsz": {
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "requests": ("requests",),
         },
         "request_calculator_d2": {
             "complex": ("complex",),
@@ -1858,6 +1883,7 @@ def build_karr_chassis_v4(
         "complex": {"counts": complex_counts},
         "stimuli": {},
         "tx_rate_fold_change": tx_rate_fold_init,
+        FTSZ_PHASE_STORE_KEY: {"request_ready": False},
         "chromosome": {
             "_shared_rand_stream_state": _seeded_chromosome_rand_stream_state(0),
         },
@@ -1904,6 +1930,7 @@ def build_karr_chassis_v4(
         },
         steps={
             "request_calculator_d2": req_d2,
+            "request_calculator_ftsz": req_ftsz,
             "request_calculator_pd": req_pd,
             "request_calculator_ribasm": req_ribasm,
             "request_calculator_trna": req_trna,
@@ -1916,11 +1943,13 @@ def build_karr_chassis_v4(
             "karr_allocation_step": allocation_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
+            "karr_ftsz_polymerization_evolution": ftsz_evolution_step,
             "protein_flat_projection_pre": protein_flat_projection_pre,
             "protein_flat_projection_post": protein_flat_projection_post,
         },
         flow={
             "request_calculator_d2": [],
+            "request_calculator_ftsz": [("protein_flat_projection_pre",)],
             "request_calculator_pd": [],
             "request_calculator_ribasm": [("protein_flat_projection_pre",)],
             "request_calculator_trna": [],
@@ -1936,6 +1965,7 @@ def build_karr_chassis_v4(
             "request_calculator_protein_translocation": [("protein_flat_projection_pre",)],
             "karr_allocation_step": [
                 ("request_calculator_d2",),
+                ("request_calculator_ftsz",),
                 ("request_calculator_pd",),
                 ("request_calculator_ribasm",),
                 ("request_calculator_trna",),
@@ -1950,10 +1980,12 @@ def build_karr_chassis_v4(
             "karr_protein_processing_i": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
+            "karr_ftsz_polymerization_evolution": [("karr_allocation_step",)],
             "protein_flat_projection_post": [
                 ("karr_protein_processing_i",),
                 ("karr_protein_processing_ii_evolution",),
                 ("karr_protein_modification_evolution",),
+                ("karr_ftsz_polymerization_evolution",),
             ],
         },
         topology=topology,
@@ -2124,7 +2156,8 @@ def build_karr_chassis_v5(
     # has no source-faithful dynamic volume producer. The store starts from
     # FtsZ's fitted fixture default; only the isolated replay gate overlays
     # captured per-tick Karr volume and may claim live-volume fidelity.
-    ftsz_proc = KarrFtsZPolymerizationProcess({"time_step": time_step_s})
+    ftsz_proc = KarrFtsZPolymerizationRequestProcess({"time_step": time_step_s})
+    ftsz_evolution_step = KarrFtsZPolymerizationEvolutionStep({"ftsz_process": ftsz_proc})
     cytokinesis_proc = KarrCytokinesisProcess({"time_step": time_step_s})
     terminal_organelle_proc = KarrTerminalOrganelleAssemblyProcess({"time_step": time_step_s})
 
@@ -2187,7 +2220,7 @@ def build_karr_chassis_v5(
         | {segregation_proc.gtp_wid, segregation_proc.h2o_wid}
         | set(dna_damage_proc.allocation_substrate_wids)
         | set(dna_repair_proc.tracked_substrates)
-        | {ftsz_proc.gtp_wid}
+        | set(ftsz_proc.substrate_wids)
         | {cytokinesis_proc.gtp_wid}
     )
     allocation_step = KarrAllocationStep(
@@ -2226,7 +2259,7 @@ def build_karr_chassis_v5(
                 ),
                 (dna_damage_proc.name, list(dna_damage_proc.allocation_substrate_wids)),
                 (dna_repair_proc.name, list(dna_repair_proc.tracked_substrates)),
-                (ftsz_proc.name, [ftsz_proc.gtp_wid]),
+                (ftsz_proc.name, list(ftsz_proc.substrate_wids)),
                 (cytokinesis_proc.name, [cytokinesis_proc.gtp_wid]),
             ],
             "substrate_wids": allocation_substrates,
@@ -2236,6 +2269,7 @@ def build_karr_chassis_v5(
         }
     )
     req_d2 = RequestCalculatorD2({"d2_real_proc": d2_proc})
+    req_ftsz = RequestCalculatorFtsZ({"ftsz_proc": ftsz_proc})
     req_pd = RequestCalculatorPD({"pd_light_proc": decay_proc})
     req_ribasm = RequestCalculatorRibAsm({"ribasm_proc": ribasm_proc})
     req_trna = RequestCalculatorTRNA({"trna_proc": trna_proc})
@@ -2415,6 +2449,8 @@ def build_karr_chassis_v5(
         complex_counts.setdefault(wid, float(p_fold_proc.enzyme_initial_counts_by_wid.get(wid, 0.0)))
     for wid in rep_init_proc.complex_enzyme_wids:
         complex_counts.setdefault(wid, 0.0)
+    for wid, count in ftsz_proc.initial_complex_counts_by_wid.items():
+        complex_counts[wid] = max(float(complex_counts.get(wid, 0.0)), count)
     _seed_required_complex_wids(
         complex_counts=complex_counts,
         required_wids=p_mod_proc.complex_enzyme_wids,
@@ -2727,9 +2763,25 @@ def build_karr_chassis_v5(
         "karr_ftsz_polymerization": {
             "cell": ("cell",),
             "geometry": ("geometry",),
+            "protein": ("protein",),
+            "complex": ("complex",),
             "substrates": ("substrates",),
-            "requests": ("requests",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (FTSZ_PHASE_STORE_KEY,),
+        },
+        "karr_ftsz_polymerization_evolution": {
+            "cell": ("cell",),
+            "geometry": ("geometry",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "substrates": ("substrates",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (FTSZ_PHASE_STORE_KEY,),
+        },
+        "request_calculator_ftsz": {
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "requests": ("requests",),
         },
         "karr_cytokinesis": {
             "cell": ("cell",),
@@ -2857,6 +2909,7 @@ def build_karr_chassis_v5(
         PP2_PHASE_STORE_KEY: {"request_ready": False},
         REP_INIT_PHASE_STORE_KEY: {"request_ready": False},
         DNA_REPAIR_PHASE_STORE_KEY: {"request_ready": False},
+        FTSZ_PHASE_STORE_KEY: {"request_ready": False},
         "chromosome": {
             **supercoil_init["chromosome"],
             "_shared_rand_stream_state": _seeded_chromosome_rand_stream_state(0),
@@ -2937,6 +2990,7 @@ def build_karr_chassis_v5(
         },
         steps={
             "request_calculator_d2": req_d2,
+            "request_calculator_ftsz": req_ftsz,
             "request_calculator_pd": req_pd,
             "request_calculator_ribasm": req_ribasm,
             "request_calculator_trna": req_trna,
@@ -2956,6 +3010,7 @@ def build_karr_chassis_v5(
             "karr_chromosome_condensation_evolution": condensation_evolution_step,
             "karr_chromosome_segregation_evolution": segregation_evolution_step,
             "karr_dna_repair_evolution": dna_repair_evolution_step,
+            "karr_ftsz_polymerization_evolution": ftsz_evolution_step,
             "cell_cycle_coordinator": coordinator_step,
             "protein_flat_projection_pre": protein_flat_projection_pre,
             "protein_flat_projection_post": protein_flat_projection_post,
@@ -2963,6 +3018,7 @@ def build_karr_chassis_v5(
         flow={
             "karr_translation_v3": [("karr_allocation_step",)],
             "request_calculator_d2": [],
+            "request_calculator_ftsz": [("protein_flat_projection_pre",)],
             "request_calculator_pd": [],
             "request_calculator_ribasm": [("protein_flat_projection_pre",)],
             "request_calculator_trna": [],
@@ -2981,6 +3037,7 @@ def build_karr_chassis_v5(
             "request_calculator_dna_repair": [("protein_flat_projection_pre",)],
             "karr_allocation_step": [
                 ("request_calculator_d2",),
+                ("request_calculator_ftsz",),
                 ("request_calculator_pd",),
                 ("request_calculator_ribasm",),
                 ("request_calculator_trna",),
@@ -3001,6 +3058,7 @@ def build_karr_chassis_v5(
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
             "karr_chromosome_segregation_evolution": [("karr_allocation_step",)],
             "karr_dna_repair_evolution": [("karr_allocation_step",)],
+            "karr_ftsz_polymerization_evolution": [("karr_allocation_step",)],
             "cell_cycle_coordinator": [("karr_chromosome_segregation_evolution",)],
             "protein_flat_projection_pre": [],
             "protein_flat_projection_post": [
@@ -3012,6 +3070,7 @@ def build_karr_chassis_v5(
                 ("karr_chromosome_segregation_evolution",),
                 ("karr_protein_processing_ii_evolution",),
                 ("karr_dna_repair_evolution",),
+                ("karr_ftsz_polymerization_evolution",),
             ],
         },
         topology=topology,
@@ -3179,6 +3238,7 @@ def build_karr_chassis_v6(
         ("karr_replication_initiation_evolution",),
         ("karr_chromosome_condensation_evolution",),
         ("karr_chromosome_segregation_evolution",),
+        ("karr_ftsz_polymerization_evolution",),
         ("protein_flat_projection_post",),
     ]
 
