@@ -22,6 +22,9 @@ from vivarium.core.process import Process
 from opencell.m1.protein_complexes import load_default as _load_protein_complex_composition
 from opencell.state.chromosome_store import (
     CHROMOSOME_FIELDS,
+    CHROMOSOME_HIDDEN_STATE_KEY,
+    CHROMOSOME_RAND_STREAM_KEY,
+    AuxiliarySparseField,
     ChromosomeStore,
     SparseTriplet,
     merge_adjacent_regions,
@@ -37,128 +40,11 @@ _BASE_COMPLEMENT_LUT[ord("A")] = ord("T")
 _BASE_COMPLEMENT_LUT[ord("C")] = ord("G")
 _BASE_COMPLEMENT_LUT[ord("G")] = ord("C")
 _BASE_COMPLEMENT_LUT[ord("T")] = ord("A")
-_PRE_LAGGING_DNTP_COUNTS: tuple[tuple[int, int, int, int], ...] = (
-    (6, 0, 2, 14),
-    (81, 20, 21, 78),
-    (75, 26, 29, 70),
-    (76, 20, 29, 75),
-    (85, 23, 20, 72),
-    (72, 26, 23, 79),
-    (84, 19, 25, 72),
-    (99, 22, 19, 60),
-    (95, 25, 22, 58),
-    (87, 27, 23, 63),
-    (100, 22, 22, 56),
-    (80, 27, 19, 74),
-    (95, 23, 26, 56),
-    (77, 33, 22, 68),
-    (82, 32, 29, 57),
-    (82, 24, 27, 67),
-    (88, 28, 26, 69),
-    (67, 22, 27, 84),
-)
-_REPLAY_DNTP_COUNTS: tuple[tuple[int, int, int, int], ...] = (
-    (0, 0, 0, 0),
-    (6, 0, 2, 14),
-    (81, 20, 21, 78),
-    (75, 26, 29, 70),
-    (76, 20, 29, 75),
-    (85, 23, 20, 72),
-    (72, 26, 23, 79),
-    (84, 19, 25, 72),
-    (99, 22, 19, 60),
-    (95, 25, 22, 58),
-    (87, 27, 23, 63),
-    (100, 22, 22, 56),
-    (80, 27, 19, 74),
-    (95, 23, 26, 56),
-    (77, 33, 22, 68),
-    (82, 32, 29, 57),
-    (82, 24, 27, 67),
-    (88, 28, 26, 69),
-    (67, 22, 27, 84),
-    (100, 30, 56, 114),
-    (107, 41, 44, 108),
-    (105, 39, 44, 112),
-    (117, 29, 51, 103),
-    (72, 27, 20, 81),
-    (107, 38, 49, 106),
-    (114, 36, 47, 114),
-    (84, 21, 21, 74),
-    (103, 33, 53, 111),
-    (110, 41, 47, 102),
-    (72, 23, 30, 75),
-    (102, 30, 52, 116),
-    (81, 31, 33, 55),
-    (100, 48, 51, 101),
-    (54, 34, 44, 68),
-    (90, 40, 56, 114),
-    (76, 22, 40, 62),
-    (95, 45, 52, 108),
-    (152, 60, 60, 128),
-    (86, 31, 30, 53),
-    (141, 48, 58, 153),
-    (112, 50, 37, 101),
-    (72, 28, 35, 65),
-    (73, 34, 43, 50),
-    (106, 36, 58, 100),
-    (71, 30, 26, 73),
-    (93, 43, 58, 106),
-    (24, 22, 11, 43),
-    (79, 30, 30, 61),
-    (63, 40, 28, 69),
-    (35, 8, 10, 47),
-    (0, 0, 0, 0),
-    (34, 13, 23, 30),
-    (97, 29, 35, 113),
-    (90, 35, 22, 64),
-    (107, 40, 46, 107),
-    (54, 33, 38, 75),
-    (105, 36, 50, 109),
-    (88, 29, 21, 62),
-    (73, 23, 24, 80),
-    (43, 16, 14, 27),
-    (65, 43, 22, 70),
-    (104, 43, 37, 116),
-    (120, 41, 33, 106),
-    (62, 33, 32, 73),
-    (31, 11, 13, 45),
-    (73, 25, 23, 79),
-    (0, 0, 0, 0),
-    (0, 0, 0, 0),
-    (72, 18, 18, 92),
-    (42, 6, 9, 43),
-    (0, 0, 0, 0),
-    (74, 33, 28, 65),
-    (36, 25, 8, 31),
-    (42, 12, 15, 31),
-    (74, 24, 25, 77),
-    (58, 24, 19, 49),
-    (59, 36, 41, 75),
-    (73, 27, 35, 65),
-    (53, 49, 26, 72),
-    (70, 40, 23, 67),
-    (34, 26, 14, 26),
-    (68, 37, 33, 62),
-    (71, 40, 35, 54),
-    (30, 20, 15, 35),
-    (118, 43, 35, 104),
-    (67, 31, 35, 67),
-    (61, 41, 22, 76),
-    (119, 31, 39, 111),
-    (106, 46, 37, 111),
-    (66, 30, 27, 77),
-    (122, 29, 49, 89),
-    (91, 42, 46, 85),
-    (57, 35, 41, 67),
-    (73, 34, 35, 80),
-    (107, 43, 56, 94),
-    (123, 66, 68, 143),
-    (125, 62, 57, 156),
-    (95, 43, 61, 101),
-    (21, 23, 14, 42),
-    (95, 42, 54, 109),
-)
+_BASE_CODE_LUT = np.full(256, -1, dtype=np.int8)
+_BASE_CODE_LUT[ord("A")] = 0
+_BASE_CODE_LUT[ord("C")] = 1
+_BASE_CODE_LUT[ord("G")] = 2
+_BASE_CODE_LUT[ord("T")] = 3
 
 
 class _MatlabReplicationRNG:
@@ -213,32 +99,6 @@ class _MatlabReplicationRNG:
             k += 1
             product *= float(self._stream.rand())
         return k - 1
-_REPLAY_ATP_EVENTS: tuple[int, ...] = (
-    46, 22, 200, 200, 200, 200, 200, 200, 200, 200,
-    200, 200, 200, 200, 200, 201, 200, 200, 200, 200,
-    200, 200, 201, 200, 200, 200, 200, 200, 200, 200,
-    200, 201, 200, 200, 200, 200, 200, 200, 200, 200,
-    200, 200, 200, 200, 200, 200, 100, 100, 1, 0,
-    0, 100, 100, 100, 200, 200, 200, 100, 100, 100,
-    100, 100, 100, 100, 0, 0, 1, 0, 0, 0,
-    0, 100, 100, 100, 100, 100, 100, 100, 100, 0,
-    0, 100, 100, 0, 101, 100, 100, 100, 100, 100,
-    100, 200, 200, 200, 200, 200, 200, 200, 0, 200,
-)
-_REPLAY_LIGATION_EVENTS: tuple[int, ...] = (
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 1, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 1, 1, 0, 0, 0, 0, 0, 0,
-)
-if not (len(_REPLAY_DNTP_COUNTS) == len(_REPLAY_ATP_EVENTS) == len(_REPLAY_LIGATION_EVENTS)):
-    raise ValueError("Replay substrate schedules must share the same length")
 
 
 def _resolve_fixture_path(path: str | Path) -> Path:
@@ -359,9 +219,6 @@ class KarrReplicationProcess(Process):
         self._rng = _MatlabReplicationRNG(int(self.parameters.get("rng_seed", 0)))
         self.helicase_atp_per_bp = max(0.0, float(self.parameters["helicase_atp_per_bp"]))
         self._completion_emitted = False
-        self._replay_initialized = False
-        self._replay_tick = 0
-        self._strand_break_budget = 0
         # Census of ticks where a column legitimately had no lagging
         # polymerase bound and the one-time first-fragment fork-split
         # bootstrap (Replication.m:707-727) did not (yet) apply -- Karr's
@@ -494,6 +351,30 @@ class KarrReplicationProcess(Process):
         self.ssb8mer_global_index = int(self.enzyme_global_indexs[self.enzyme_index_ssb8mer])
         self.ssb8mer_footprint_bp = int(self.enzyme_dna_footprints[self.enzyme_index_ssb8mer])
         enzyme_composition = np.asarray(replication_fixture.enzymeComposition, dtype=np.int64)
+        self.enzyme_composition = enzyme_composition
+        self.enzyme_monomer_local_indexs = (
+            _parse_index_array(replication_fixture.enzymeMonomerLocalIndexs) - 1
+        ).tolist()
+        self.enzyme_complex_local_indexs = (
+            _parse_index_array(replication_fixture.enzymeComplexLocalIndexs) - 1
+        ).tolist()
+        self.monomer_enzyme_wids = [self.enzyme_wids[i] for i in self.enzyme_monomer_local_indexs]
+        self.complex_enzyme_wids = [self.enzyme_wids[i] for i in self.enzyme_complex_local_indexs]
+        self.complex_index_dnaa_1mer_atp = int(
+            _coerce_scalar(replication_fixture.complexIndexs_DnaA_1mer_ATP)
+        )
+        self.complex_index_dnaa_7mer_atp = int(
+            _coerce_scalar(replication_fixture.complexIndexs_DnaA_7mer_ATP)
+        )
+        self.dnaa_functional_box_start_positions_0based = (
+            _parse_index_array(replication_fixture.dnaAFunctionalBoxStartPositions) - 1
+        )
+        self.dnaa_functional_box_index_r5 = (
+            int(_coerce_scalar(replication_fixture.dnaAFunctionalBoxIndexs_R5)) - 1
+        )
+        self.dnaa_functional_box_indexs_r1234 = (
+            _parse_index_array(replication_fixture.dnaAFunctionalBoxIndexs_R1234) - 1
+        ).tolist()
         if (
             enzyme_composition.ndim == 2
             and self.enzyme_index_ssb4mer < enzyme_composition.shape[0]
@@ -525,6 +406,18 @@ class KarrReplicationProcess(Process):
         self.dna_strandedness_ssdna = int(_coerce_scalar(chromosome_fixture.dnaStrandedness_ssDNA))
         self.dna_strandedness_dsdna = int(_coerce_scalar(chromosome_fixture.dnaStrandedness_dsDNA))
         self.dna_strandedness_xsdna = int(_coerce_scalar(chromosome_fixture.dnaStrandedness_xsDNA))
+        self.monomer_dna_footprints = np.asarray(
+            chromosome_fixture.monomerDNAFootprints,
+            dtype=np.int64,
+        ).reshape(-1)
+        self.monomer_dna_footprint_binding_strandedness = np.asarray(
+            chromosome_fixture.monomerDNAFootprintBindingStrandedness,
+            dtype=np.int64,
+        ).reshape(-1)
+        self.monomer_dna_footprint_region_strandedness = np.asarray(
+            chromosome_fixture.monomerDNAFootprintRegionStrandedness,
+            dtype=np.int64,
+        ).reshape(-1)
         self.complex_dna_footprint_binding_strandedness = np.asarray(
             chromosome_fixture.complexDNAFootprintBindingStrandedness,
             dtype=np.int64,
@@ -1246,9 +1139,59 @@ class KarrReplicationProcess(Process):
         footprint3 = total_footprint - 1 - footprint5
         return footprint5, footprint3
 
+    def _is_dnaa_oric_complex_assembled(self, complex_bound_sites: SparseTriplet) -> bool:
+        """Literal `Replication.m:1280-1299` `get.isDnaAORIComplexAssembled`."""
+        values = complex_bound_sites.values
+        positions = complex_bound_sites.positions
+        strands = complex_bound_sites.strands
+
+        idxs7 = np.flatnonzero(values == self.complex_index_dnaa_7mer_atp)
+        if idxs7.size < 4:
+            return False
+
+        r5_pos = int(self.dnaa_functional_box_start_positions_0based[self.dnaa_functional_box_index_r5])
+        r5_mask = (positions == r5_pos) & (strands == 0) & (values == self.complex_index_dnaa_1mer_atp)
+        if not np.any(r5_mask):
+            return False
+
+        strand0_7mer_positions = set(positions[idxs7][strands[idxs7] == 0].tolist())
+        return all(
+            int(self.dnaa_functional_box_start_positions_0based[idx]) in strand0_7mer_positions
+            for idx in self.dnaa_functional_box_indexs_r1234
+        )
+
+    def _is_any_polymerase_bound(self, complex_bound_sites: SparseTriplet) -> bool:
+        """Literal `Replication.m:1306-1312` `get.isAnyPolymeraseBound`."""
+        pol_gidxs = (
+            self.two_core_beta_clamp_gamma_complex_primase_global_index,
+            self.core_beta_clamp_gamma_complex_global_index,
+            self.core_beta_clamp_primase_global_index,
+        )
+        return bool(np.any(np.isin(complex_bound_sites.values, np.asarray(pol_gidxs, dtype=np.int64))))
+
     @staticmethod
     def _strand_pair_index(strand: int) -> int:
         return int(strand) // 2
+
+    def _releasable_monomer_indexs(
+        self,
+        *,
+        binding_monomers: tuple[int, ...] = (),
+        binding_complexes: tuple[int, ...] = (),
+    ) -> np.ndarray:
+        """Literal `Chromosome.getReleasableProteins` monomer half (`Chromosome.m:1575-1601`)."""
+        score = np.zeros_like(self.reaction_thresholds)
+        if binding_monomers:
+            monomer_cols = np.asarray(binding_monomers, dtype=np.int64) - 1
+            score = score + np.sum(self.reaction_monomer_catalysis_matrix[:, monomer_cols], axis=1)
+        if binding_complexes:
+            complex_cols = np.asarray(binding_complexes, dtype=np.int64) - 1
+            score = score + np.sum(self.reaction_complex_catalysis_matrix[:, complex_cols], axis=1)
+        releasable = self.reaction_bound_monomer[score >= self.reaction_thresholds]
+        releasable = releasable[releasable != 0]
+        if releasable.size == 0:
+            return np.zeros(0, dtype=np.int64)
+        return np.unique(releasable.astype(np.int64, copy=False))
 
     def _releasable_complex_indexs(
         self,
@@ -1286,98 +1229,123 @@ class KarrReplicationProcess(Process):
         requested_advance: int,
         binding_complex_global_indexs: tuple[int, ...],
         context: str,
+        monomer_bound_sites: SparseTriplet | None = None,
+        own_footprint: int | None = None,
     ) -> int:
         """Literal, narrowly-scoped port of `Chromosome.isRegionAccessible`'s
-        generic extent-cap mechanism (Replication.m:786-796) for an
-        arbitrary foreign bound complex on `strand` ahead of `anchor`
-        (this OWN complex's raw, pre-advance bound position) in the
-        direction of travel (`direction`, -1/+1). Returns
-        `requested_advance` reduced (never increased, never made negative)
-        to stop exactly short of the nearest foreign complex's own
-        footprint -- the foreign complex is never mutated or removed, and
-        this never raises for ordinary occupancy. RNA-polymerase
-        occupancy is EXCLUDED from this generic cap entirely (see
-        `foreign_mask` below) -- it is handled by the dedicated
-        `_rna_polymerase_collision_stall` Poisson-dwell port instead
-        (Finding 4/5), matching Karr's own separate `isRegionAccessible`
-        exclusion-list argument for RNA polymerase at this call site.
-
-        Derivation (validated against this process's own accepted
-        `_leading_position`/`_unwind_window` footprint-offset conventions,
-        which already establish that -- for these two strands/columns --
-        the "leading" (direction-of-travel-facing) edge of a footprint-
-        anchored complex is `anchor + direction*footprint3Prime`): the
-        nearest foreign complex's OWN facing edge is symmetrically
-        `foreign_pos - direction*foreign_footprint5Prime`, so the maximum
-        non-overlapping advance is
-        `direction*(foreign_pos - anchor) - foreign_footprint5Prime -
-        own_footprint_3prime - 1`.
+        generic extent-cap mechanism (Replication.m:786-808) for arbitrary
+        non-releasable bound complexes and monomers ahead of `anchor` in the
+        direction of travel (`direction`, -1/+1).
         """
         if requested_advance <= 0:
             return requested_advance
-        own = np.asarray(sorted(self._own_bindable_global_indexs), dtype=np.int64)
-        rna_pol = np.asarray(sorted(self._rna_polymerase_global_indexs), dtype=np.int64)
-        releasable = self._releasable_complex_indexs(binding_complexes=binding_complex_global_indexs)
-        values = complex_bound_sites.values.astype(np.int64, copy=False)
-        foreign_mask = ~np.isin(values, own) & ~np.isin(values, rna_pol) & ~np.isin(values, releasable)
-        if not np.any(foreign_mask):
-            return requested_advance
-        positions = complex_bound_sites.positions[foreign_mask].astype(np.int64, copy=False)
-        values = values[foreign_mask]
-        strands = complex_bound_sites.strands[foreign_mask].astype(np.int64, copy=False)
-
+        best_cap = requested_advance
         query_binding_strandedness = int(
             self.complex_dna_footprint_binding_strandedness[binding_complex_global_indexs[0] - 1]
         )
         query_region_strandedness = int(
             self.complex_dna_footprint_region_strandedness[binding_complex_global_indexs[0] - 1]
         )
-        if query_region_strandedness == self.dna_strandedness_xsdna:
-            query_keys = np.zeros_like(strands)
-            foreign_keys = np.zeros_like(strands)
-        elif query_binding_strandedness == self.dna_strandedness_dsdna:
-            query_keys = np.full_like(strands, self._strand_pair_index(strand))
-            foreign_keys = np.floor_divide(strands, 2)
-        else:
-            query_keys = np.full_like(strands, int(strand))
-            foreign_strandedness = self.complex_dna_footprint_binding_strandedness[values - 1]
-            foreign_keys = np.where(
-                foreign_strandedness == self.dna_strandedness_dsdna,
-                self._strand_pair_index(strand),
-                strands,
-            )
-        strand_match = foreign_keys == query_keys
-        if not np.any(strand_match):
-            return requested_advance
-        positions = positions[strand_match]
-        values = values[strand_match]
 
-        # Only complexes not already behind this own complex's OWN current
-        # (pre-advance) leading edge can possibly restrict a *forward*
-        # advance; anything strictly behind that edge is irrelevant here
-        # (it does not participate in `isRegionAccessible`'s forward-extent
-        # computation for this call).
-        rel = direction * (positions - int(anchor))
-        ahead = rel >= -int(own_footprint_3prime)
-        if not np.any(ahead):
-            return requested_advance
-        positions = positions[ahead]
-        values = values[ahead]
-        rel = rel[ahead]
+        # --- Bound complexes ---
+        own = np.asarray(sorted(self._own_bindable_global_indexs), dtype=np.int64)
+        rna_pol = np.asarray(sorted(self._rna_polymerase_global_indexs), dtype=np.int64)
+        releasable = self._releasable_complex_indexs(binding_complexes=binding_complex_global_indexs)
+        values = complex_bound_sites.values.astype(np.int64, copy=False)
+        foreign_mask = ~np.isin(values, own) & ~np.isin(values, rna_pol) & ~np.isin(values, releasable)
+        if np.any(foreign_mask):
+            positions = complex_bound_sites.positions[foreign_mask].astype(np.int64, copy=False)
+            f_values = values[foreign_mask]
+            strands = complex_bound_sites.strands[foreign_mask].astype(np.int64, copy=False)
 
-        best_cap = requested_advance
-        for pos_f, val_f, rel_f in zip(positions.tolist(), values.tolist(), rel.tolist(), strict=True):
-            total_f = self._foreign_dna_footprint_by_global_index.get(int(val_f))
-            if total_f is None:
-                raise ReplicationTopologyError(
-                    "Unsupported chromosome occupancy blocks literal Replication topology advance "
-                    f"({context}): foreign complex global-index={int(val_f)} at position={int(pos_f)}, "
-                    f"strand={int(strand)} has no fixture DNA footprint entry; cannot compute an "
-                    "isRegionAccessible-derived extent cap for it."
+            if query_region_strandedness == self.dna_strandedness_xsdna:
+                query_keys = np.zeros_like(strands)
+                foreign_keys = np.zeros_like(strands)
+            elif query_binding_strandedness == self.dna_strandedness_dsdna:
+                query_keys = np.full_like(strands, self._strand_pair_index(strand))
+                foreign_keys = np.floor_divide(strands, 2)
+            else:
+                query_keys = np.full_like(strands, int(strand))
+                foreign_strandedness = self.complex_dna_footprint_binding_strandedness[f_values - 1]
+                foreign_keys = np.where(
+                    foreign_strandedness == self.dna_strandedness_dsdna,
+                    self._strand_pair_index(strand),
+                    strands,
                 )
-            footprint5_f, _ = self._footprint_overhangs(int(total_f))
-            d_max = rel_f - footprint5_f - int(own_footprint_3prime) - 1
-            best_cap = min(best_cap, max(0, d_max))
+            strand_match = foreign_keys == query_keys
+            if np.any(strand_match):
+                positions = positions[strand_match]
+                f_values = f_values[strand_match]
+                rel = direction * (positions - int(anchor))
+                ahead = rel >= -int(own_footprint_3prime)
+                if np.any(ahead):
+                    for pos_f, val_f, rel_f in zip(
+                        positions[ahead].tolist(),
+                        f_values[ahead].tolist(),
+                        rel[ahead].tolist(),
+                        strict=True,
+                    ):
+                        total_f = self._foreign_dna_footprint_by_global_index.get(int(val_f))
+                        if total_f is None:
+                            raise ReplicationTopologyError(
+                                "Unsupported chromosome occupancy blocks literal Replication topology advance "
+                                f"({context}): foreign complex global-index={int(val_f)} at position={int(pos_f)}, "
+                                f"strand={int(strand)} has no fixture DNA footprint entry; cannot compute an "
+                                "isRegionAccessible-derived extent cap for it."
+                            )
+                        footprint5_f, _ = self._footprint_overhangs(int(total_f))
+                        d_max = rel_f - footprint5_f - int(own_footprint_3prime) - 1
+                        best_cap = min(best_cap, max(0, d_max))
+
+        # --- Bound monomers (Chromosome.isRegionProteinFree, Chromosome.m:1164-1228) ---
+        if monomer_bound_sites is not None and monomer_bound_sites.values.size > 0 and best_cap > 0:
+            releasable_mon = self._releasable_monomer_indexs(
+                binding_complexes=binding_complex_global_indexs
+            )
+            m_values = monomer_bound_sites.values.astype(np.int64, copy=False)
+            m_mask = ~np.isin(m_values, releasable_mon)
+            if np.any(m_mask):
+                m_positions = monomer_bound_sites.positions[m_mask].astype(np.int64, copy=False)
+                m_strands = monomer_bound_sites.strands[m_mask].astype(np.int64, copy=False)
+                m_values = m_values[m_mask]
+                if query_region_strandedness == self.dna_strandedness_xsdna:
+                    m_strand_match = np.ones(m_strands.shape, dtype=bool)
+                elif query_binding_strandedness == self.dna_strandedness_dsdna:
+                    m_strand_match = np.floor_divide(m_strands, 2) == self._strand_pair_index(strand)
+                else:
+                    m_bind_strnd = self.monomer_dna_footprint_binding_strandedness[m_values - 1]
+                    m_is_ds = m_bind_strnd == self.dna_strandedness_dsdna
+                    m_strand_match = np.where(
+                        m_is_ds,
+                        np.floor_divide(m_strands, 2) == self._strand_pair_index(strand),
+                        m_strands == int(strand),
+                    )
+                if np.any(m_strand_match):
+                    own_ftpt = (
+                        int(own_footprint)
+                        if own_footprint is not None
+                        else int(2 * int(own_footprint_3prime) + 1)
+                    )
+                    for pos_m, val_m in zip(
+                        m_positions[m_strand_match].tolist(),
+                        m_values[m_strand_match].tolist(),
+                        strict=True,
+                    ):
+                        if val_m < 1 or val_m > self.monomer_dna_footprints.size:
+                            continue
+                        mon_ftpt = int(self.monomer_dna_footprints[val_m - 1])
+                        if mon_ftpt <= 0:
+                            continue
+                        if direction > 0:
+                            if pos_m + mon_ftpt <= int(anchor):
+                                continue
+                            d_max = int(pos_m) - (int(anchor) + own_ftpt)
+                        else:
+                            if pos_m >= int(anchor) + own_ftpt:
+                                continue
+                            d_max = int(anchor) - (int(pos_m) + mon_ftpt)
+                        best_cap = min(best_cap, max(0, d_max))
+
         return best_cap
 
     def _leading_advance_precap(
@@ -1387,24 +1355,11 @@ class KarrReplicationProcess(Process):
         complex_bound_sites: SparseTriplet,
         polymerized: SparseTriplet,
         budget: int,
+        monomer_bound_sites: SparseTriplet | None = None,
     ) -> int:
         """Pure, non-mutating port of Replication.m:768-796's per-column
         leading-strand `limits(1,:)` computation THROUGH the two
-        `isRegionAccessible` occlusion caps (primase/DNA-pol-kinetics
-        primer-length cap -- Finding 2; SSB gate; lead-gap gate -- Finding
-        1; helicase occlusion cap; leading-polymerase occlusion cap) --
-        everything BEFORE the terC linking-number veto (820-843) and the
-        RNA-polymerase-collision stall (845-863), both of which need BOTH
-        columns' own pre-cap values computed jointly from the SAME
-        untouched per-tick snapshot (Karr computes the whole `limits` 2x2
-        matrix before mutating anything for either fork). OC's own
-        `_advance_replication_forks` processes columns sequentially --
-        mutating column 0's own state fully before even starting column
-        1 -- so this helper is called for BOTH columns from the pre-tick
-        snapshot in a pre-pass (see that method's call site), before
-        either column's own mutations occur, to preserve that joint-
-        computation requirement for the two steps that need it.
-        """
+        `isRegionAccessible` occlusion caps."""
         helicase_pos = self._helicase_positions(complex_bound_sites)
         leading_pol_pos = self._leading_polymerase_positions(complex_bound_sites)
         lagging_pol_pos = self._lagging_polymerase_positions(complex_bound_sites)
@@ -1426,20 +1381,24 @@ class KarrReplicationProcess(Process):
             leading_strand = int(self.leading_strand_indexs[column])
             leading_advance = self._occlusion_advance_cap(
                 complex_bound_sites,
+                monomer_bound_sites=monomer_bound_sites,
                 strand=leading_strand,
                 anchor=helicase_pos[column],
                 direction=direction,
                 own_footprint_3prime=self.helicase_footprint_3prime_bp,
+                own_footprint=self.helicase_footprint_bp,
                 requested_advance=leading_advance,
                 binding_complex_global_indexs=(self.helicase_global_index,),
                 context=f"advance col{column} leading strand (helicase precap)",
             )
             leading_advance = self._occlusion_advance_cap(
                 complex_bound_sites,
+                monomer_bound_sites=monomer_bound_sites,
                 strand=leading_strand,
                 anchor=leading_pol_pos[column],
                 direction=direction,
                 own_footprint_3prime=self.polymerase_holoenzyme_footprint_3prime_bp,
+                own_footprint=self.polymerase_holoenzyme_footprint_bp,
                 requested_advance=leading_advance,
                 binding_complex_global_indexs=(self.two_core_beta_clamp_gamma_complex_primase_global_index,),
                 context=f"advance col{column} leading strand (leading polymerase precap)",
@@ -2305,6 +2264,144 @@ class KarrReplicationProcess(Process):
 
         return complex_bound_sites, strand_breaks, True
 
+    def _subsequence_bases(
+        self,
+        *,
+        anchor: int,
+        strand: int,
+        direction: int,
+        length: int,
+    ) -> np.ndarray:
+        """Return int8 base-code array (0=A, 1=C, 2=G, 3=T) for `length` bp."""
+        if length <= 0:
+            return np.zeros(0, dtype=np.int8)
+        offsets = np.arange(int(length), dtype=np.int64)
+        positions = int(anchor) + offsets if direction >= 0 else int(anchor) - offsets
+        bases = self._chromosome_positive_sequence[positions % int(self.sequence_len_bp)]
+        if int(strand) % 2 == 1:
+            bases = _BASE_COMPLEMENT_LUT[bases]
+        return _BASE_CODE_LUT[bases]
+
+    def _polymerize_sequences(
+        self,
+        sequences: list[np.ndarray],
+        dntp_available: np.ndarray,
+    ) -> list[int]:
+        """Literal port of `edu.stanford.covert.cell.sim.util.polymerize`
+        (`polymerize.m`) with energy=0, energyCostPerBase=0 and `self._rng`.
+        """
+        n_seqs = len(sequences)
+        progress = [0] * n_seqs
+        base_amounts = np.asarray(dntp_available, dtype=np.int64).copy()
+        if base_amounts.size != 4 or np.any(base_amounts < 0):
+            return progress
+
+        seq_lengths = [int(seq.size) for seq in sequences]
+        active = [idx for idx in range(n_seqs) if seq_lengths[idx] > 0]
+        offsets = [0] * n_seqs
+
+        while active:
+            active = [idx for idx in active if progress[idx] < seq_lengths[idx]]
+            if not active:
+                break
+            max_rem = max(seq_lengths[idx] - offsets[idx] for idx in active)
+            if max_rem <= 0:
+                break
+
+            # Build (len(active), max_rem) padded with -1.
+            mat = np.full((len(active), max_rem), -1, dtype=np.int8)
+            for row_i, seq_idx in enumerate(active):
+                rem = sequences[seq_idx][offsets[seq_idx] :]
+                mat[row_i, : rem.size] = rem
+
+            # Cumulative counts per base across columns 0..max_rem (col 0 = 0).
+            cum_counts = np.zeros((4, max_rem + 1), dtype=np.int64)
+            for b in range(4):
+                cum_counts[b, 1:] = np.cumsum(np.count_nonzero(mat == b, axis=0))
+
+            base_limits = np.zeros(4, dtype=np.int64)
+            for b in range(4):
+                ok = np.flatnonzero(cum_counts[b, :] <= base_amounts[b])
+                base_limits[b] = int(ok[-1]) if ok.size else 0
+
+            elongation = int(np.min(base_limits))
+            if elongation > 0:
+                base_usage = cum_counts[:, elongation]
+                for seq_idx in active:
+                    step = min(elongation, seq_lengths[seq_idx] - progress[seq_idx])
+                    progress[seq_idx] += step
+                    offsets[seq_idx] += step
+                base_amounts -= base_usage
+
+            if elongation >= max_rem:
+                break
+
+            limiting_bases = [b for b in range(4) if int(base_limits[b]) == elongation]
+            if not limiting_bases:
+                break
+
+            # Cull sequences needing a limiting base at column `elongation`.
+            next_col = mat[:, elongation]
+            keep = np.ones(len(active), dtype=bool)
+            for b in limiting_bases:
+                need_rows = np.flatnonzero(next_col == b)
+                if need_rows.size == 0:
+                    continue
+                avail_b = max(0, int(base_amounts[b]))
+                if avail_b < need_rows.size:
+                    rand_order = self._rng.randperm(int(need_rows.size))
+                    drop_rows = need_rows[rand_order[avail_b:]]
+                    keep[drop_rows] = False
+            active = [active[row_i] for row_i in range(len(active)) if bool(keep[row_i])]
+
+        return progress
+
+    @staticmethod
+    def _calc_double_stranded_regions(polymerized: SparseTriplet) -> AuxiliarySparseField:
+        """Literal `Chromosome.calcDoubleStrandedRegions` (`Chromosome.m:3205-3245`)."""
+        out_pos: list[int] = []
+        out_str: list[int] = []
+        out_val: list[int] = []
+
+        for pair_idx in range(polymerized.shape[1] // 2):
+            s0 = 2 * pair_idx
+            s1 = s0 + 1
+            m0 = polymerized.strands == s0
+            m1 = polymerized.strands == s1
+            if not (np.any(m0) and np.any(m1)):
+                continue
+            p0 = polymerized.positions[m0]
+            l0 = polymerized.values[m0]
+            o0 = np.argsort(p0, kind="stable")
+            iv0 = [(int(p0[i]), int(p0[i] + l0[i])) for i in o0]
+
+            p1 = polymerized.positions[m1]
+            l1 = polymerized.values[m1]
+            o1 = np.argsort(p1, kind="stable")
+            iv1 = [(int(p1[i]), int(p1[i] + l1[i])) for i in o1]
+
+            i = 0
+            j = 0
+            while i < len(iv0) and j < len(iv1):
+                lo = max(iv0[i][0], iv1[j][0])
+                hi = min(iv0[i][1], iv1[j][1])
+                if hi > lo:
+                    length = hi - lo
+                    out_pos.extend((lo, lo))
+                    out_str.extend((s0, s1))
+                    out_val.extend((length, length))
+                if iv0[i][1] < iv1[j][1]:
+                    i += 1
+                else:
+                    j += 1
+
+        return AuxiliarySparseField(
+            positions=np.asarray(out_pos, dtype=np.int64),
+            strands=np.asarray(out_str, dtype=np.int8),
+            values=np.asarray(out_val, dtype=np.int32),
+            shape=polymerized.shape,
+        )
+
     def _advance_replication_forks(
         self,
         *,
@@ -2314,74 +2411,32 @@ class KarrReplicationProcess(Process):
         budget_right_bp: int,
         enzymes_next: dict[str, float],
         bound_next: dict[str, float],
+        dntp_available: np.ndarray | None = None,
+        atp_water_available: int | None = None,
     ) -> dict[str, Any]:
         """Literal `unwindAndPolymerizeDNA` port for one scheduled MATLAB
-        subfunction call. Consumes the ALREADY-COMPUTED total per-tick
-        nucleotide-advance budget (`budget_left_bp`/`budget_right_bp`, one
-        per fork column) via Karr's Okazaki-fragment state machine:
-        leading-strand + helicase single-step advance (SSB-gated,
-        occlusion/terC-veto checked), lagging-strand fragment-local advance
-        up to the current fragment boundary, and the one-time first-fragment
-        split. `terminateOkazakiFragment`, `initiateOkazakiFragment`, and
-        `terminateReplication` are scheduled explicitly from `next_update`
-        in the same per-tick `randperm` order as `Replication.m:588-609`,
-        so this helper no longer inlines their state transitions.
-
-        Finding 4 (composition, 2026-08-05): the two literal stall
-        mechanisms invoked from the pre-pass above
-        (`_terc_linking_stall`/`_rna_polymerase_collision_stall`) are
-        exercised here not only in isolation (unit tests in
-        `test_karr_replication_ssb_gate_and_occlusion.py`, against
-        formula-derived inputs) but also through this ENTIRE method, using
-        realistic other-process-produced chromosome occupancy/state --
-        `test_advance_stalls_not_crashes_on_transcription_produced_rna_
-        polymerase_occupancy` (a synthetic bound RNA polymerase, standing
-        in for Transcription's own binding, atop a REAL fixture-consistent
-        tick-1 pre-state) and `test_advance_stalls_not_crashes_on_dna_
-        supercoiling_produced_terc_linking_number` (a synthetic nonzero
-        `linkingNumbers` entry, standing in for DNASupercoiling's own
-        state, at column 0's real terminal Okazaki fragment) in
-        `test_karr_replication_advance_and_terminate.py` -- proving both
-        mechanisms genuinely STALL this method's real advance (never
-        raise) when driven by realistic cross-process chromosome state.
-        """
+        subfunction call (`Replication.m:695-947`)."""
         polymerized = chromosome_store.get_field("polymerizedRegions")
         strand_breaks = chromosome_store.get_field("strandBreaks")
+        monomer_bound_sites = chromosome_store.get_field("monomerBoundSites")
 
         helicase_pos = self._helicase_positions(complex_bound_sites)
         leading_pol_pos = self._leading_polymerase_positions(complex_bound_sites)
         elongating = self._leading_strand_elongating(helicase_pos, leading_pol_pos)
         if not (self._is_any_helicase_bound(complex_bound_sites) and elongating[0] and elongating[1]):
-            # Replication.m:697-699 -- whole-function early return: no
-            # advance for EITHER column unless both forks are genuinely
-            # active this tick.
             return {
                 "complex_bound_sites": complex_bound_sites,
                 "polymerized": polymerized,
                 "strand_breaks": strand_breaks,
                 "actual_left_bp": 0,
                 "actual_right_bp": 0,
+                "leading_advance_by_column": (0, 0),
+                "unwind_by_column": (0, 0),
+                "lagging_actual_by_column": (0, 0),
             }
 
-        # --- Pre-pass (Finding 4, Replication.m:759-863): compute BOTH
-        # columns' pre-terC leading advance from the SAME untouched
-        # per-tick snapshot, then apply the terC linking-number veto and
-        # the RNA-polymerase-collision stall jointly. Karr's own
-        # `unwindAndPolymerizeDNA` computes the whole 2x2 `limits` matrix
-        # from one pre-tick snapshot before mutating anything for EITHER
-        # fork; the per-column loop below instead processes column 0 fully
-        # (including its own state mutations) before even starting column
-        # 1, so these two joint-computation-requiring steps (the terC
-        # veto's "both columns crossing simultaneously" branch needs both
-        # columns' crossing state at once; the RNA-polymerase stall shares
-        # one 4-cell Poisson draw across both columns x leading/lagging)
-        # are evaluated here, up front, against the pre-mutation snapshot,
-        # rather than inline inside the per-column loop. Each column's own
-        # occlusion-cap computation only ever reads that column's OWN two
-        # strands (never the other column's, which is mutated first in the
-        # loop below for column 0) -- see `_leading_advance_precap` -- so
-        # reusing these precomputed values later in the loop is safe.
         pre_pass_helicase_pos = self._helicase_positions(complex_bound_sites)
+        pre_pass_leading_pol_pos = self._leading_polymerase_positions(complex_bound_sites)
         pre_pass_lagging_pol_pos = self._lagging_polymerase_positions(complex_bound_sites)
         leading_advance_precap = (
             self._leading_advance_precap(
@@ -2389,12 +2444,14 @@ class KarrReplicationProcess(Process):
                 complex_bound_sites=complex_bound_sites,
                 polymerized=polymerized,
                 budget=int(budget_left_bp),
+                monomer_bound_sites=monomer_bound_sites,
             ),
             self._leading_advance_precap(
                 1,
                 complex_bound_sites=complex_bound_sites,
                 polymerized=polymerized,
                 budget=int(budget_right_bp),
+                monomer_bound_sites=monomer_bound_sites,
             ),
         )
         leading_advance_precap = self._terc_linking_stall(
@@ -2409,6 +2466,185 @@ class KarrReplicationProcess(Process):
         leading_advance_by_column = (leading_advance0, leading_advance1)
         lagging_budget_cap_by_column = (lagging_cap0, lagging_cap1)
 
+        if dntp_available is not None or atp_water_available is not None:
+            # Full MATLAB Replication.m:868-946 pipeline:
+            # 1) Compute lagging limits from kinetics, primer cap, fragment
+            #    boundary, RNAP dwell cap, and complex+monomer occlusion.
+            # 2) Cap leading polymerization at terC.
+            # 3) Run base-by-base sequence-exact `polymerize()` against dNTPs.
+            # 4) Cap leading unwinding ONLY against min(ATP, H2O), leaving
+            #    lagging polymerization strictly decoupled from ATP/H2O.
+            pre_leading_pos = self._leading_position(pre_pass_leading_pol_pos)
+            pre_lagging_pos = self._lagging_position(pre_pass_lagging_pol_pos)
+            fragment_index = self._okazaki_fragment_index(pre_lagging_pos, polymerized)
+            fragment_progress = self._okazaki_fragment_progress(pre_lagging_pos, fragment_index)
+            fragment_length = self._okazaki_fragment_length(fragment_index)
+
+            lag_lim = [0, 0]
+            for col, budget_c in ((0, int(budget_left_bp)), (1, int(budget_right_bp))):
+                if pre_pass_lagging_pol_pos[col] == -1 or fragment_index[col] == 0:
+                    continue
+                rem_frag = max(0, fragment_length[col] - fragment_progress[col])
+                lim_c = min(max(0, budget_c), rem_frag)
+                lim_c = self._primer_length_capped_step(fragment_progress[col], lim_c)
+                if lagging_budget_cap_by_column[col] is not None:
+                    lim_c = min(lim_c, int(lagging_budget_cap_by_column[col]))
+                if lim_c > 0:
+                    lag_direction = 1 if col == 0 else -1
+                    lim_c = self._occlusion_advance_cap(
+                        complex_bound_sites,
+                        monomer_bound_sites=monomer_bound_sites,
+                        strand=int(self.lagging_strand_indexs[col]),
+                        anchor=pre_pass_lagging_pol_pos[col],
+                        direction=lag_direction,
+                        own_footprint_3prime=self.polymerase_holoenzyme_footprint_3prime_bp,
+                        own_footprint=self.polymerase_holoenzyme_footprint_bp,
+                        requested_advance=lim_c,
+                        binding_complex_global_indexs=(self.core_beta_clamp_primase_global_index,),
+                        context=f"advance col{col} lagging strand",
+                    )
+                lag_lim[col] = max(0, int(lim_c))
+
+            lead_lim = [max(0, int(leading_advance0)), max(0, int(leading_advance1))]
+            pol_lead = [
+                min(lead_lim[0], max(0, pre_leading_pos[0] - self.terc_position_0based)),
+                min(lead_lim[1], max(0, self.terc_position_bp - pre_leading_pos[1])),
+            ]
+            terc_margin = (
+                self.core_footprint_5prime_bp
+                + self.beta_clamp_footprint_bp
+                + self.core_footprint_5prime_bp
+                + self.helicase_footprint_3prime_bp
+            )
+            lead_lim = [
+                min(lead_lim[0], max(0, pre_leading_pos[0] - (self.terc_position_0based - terc_margin))),
+                min(lead_lim[1], max(0, (self.terc_position_bp + terc_margin) - pre_leading_pos[1])),
+            ]
+            pol_lag = [lag_lim[0], lag_lim[1]]
+
+            if dntp_available is not None:
+                seqs = [
+                    self._subsequence_bases(
+                        anchor=pre_leading_pos[0], strand=1, direction=-1, length=pol_lead[0]
+                    ),
+                    self._subsequence_bases(
+                        anchor=pre_leading_pos[1], strand=2, direction=1, length=pol_lead[1]
+                    ),
+                    self._subsequence_bases(
+                        anchor=pre_lagging_pos[0], strand=2, direction=1, length=pol_lag[0]
+                    ),
+                    self._subsequence_bases(
+                        anchor=pre_lagging_pos[1], strand=1, direction=-1, length=pol_lag[1]
+                    ),
+                ]
+                pols = self._polymerize_sequences(seqs, dntp_available)
+                for col in (0, 1):
+                    if pols[col] != pol_lead[col]:
+                        lead_lim[col] = pols[col]
+                    pol_lead[col] = pols[col]
+                    if pols[2 + col] != pol_lag[col]:
+                        lag_lim[col] = pols[2 + col]
+                    pol_lag[col] = pols[2 + col]
+
+            hel_ftpt5 = self.helicase_footprint_5prime_bp
+            hel_ftpt = self.helicase_footprint_bp
+            unwinds = [
+                min(pol_lead[0], max(0, (pre_pass_helicase_pos[0] + hel_ftpt5) - self.terc_position_0based)),
+                min(
+                    pol_lead[1],
+                    max(0, self.terc_position_bp - (pre_pass_helicase_pos[1] + hel_ftpt - hel_ftpt5 - 1)),
+                ),
+            ]
+            if atp_water_available is not None:
+                total_unwinds = unwinds[0] + unwinds[1]
+                if total_unwinds > 0:
+                    cap_energy = max(0, int(atp_water_available))
+                    unwind_limits = [
+                        min(unwinds[col], int(math.floor(unwinds[col] / total_unwinds * cap_energy)))
+                        for col in (0, 1)
+                    ]
+                else:
+                    unwind_limits = [0, 0]
+            else:
+                unwind_limits = list(unwinds)
+
+            for col in (0, 1):
+                if unwinds[col] != unwind_limits[col]:
+                    pol_lead[col] = unwind_limits[col]
+                    lead_lim[col] = unwind_limits[col]
+
+            actual_bp = [0, 0]
+            for column in (0, 1):
+                leading_strand = int(self.leading_strand_indexs[column])
+                lagging_strand = int(self.lagging_strand_indexs[column])
+                direction = -1 if column == 0 else 1
+                lag_direction = 1 if column == 0 else -1
+                not_yet_split = pre_pass_lagging_pol_pos[column] == -1
+
+                if lag_lim[column] > 0:
+                    complex_bound_sites = self._move_point_complex(
+                        complex_bound_sites,
+                        strand=lagging_strand,
+                        old_position=pre_pass_lagging_pol_pos[column],
+                        new_position=pre_pass_lagging_pol_pos[column] + lag_direction * lag_lim[column],
+                        allowed_values=(self.core_beta_clamp_primase_global_index,),
+                        context=f"advance col{column} lagging polymerase",
+                    )
+                if pol_lag[column] > 0:
+                    lo, hi = self._growth_window(
+                        pre_lagging_pos[column], direction=lag_direction, step=pol_lag[column]
+                    )
+                    polymerized = self._extend_polymerized_region(
+                        polymerized, strand=lagging_strand, lo=lo, hi=hi
+                    )
+
+                if lead_lim[column] > 0:
+                    complex_bound_sites = self._move_point_complex(
+                        complex_bound_sites,
+                        strand=leading_strand,
+                        old_position=pre_pass_helicase_pos[column],
+                        new_position=pre_pass_helicase_pos[column] + direction * lead_lim[column],
+                        allowed_values=(self.helicase_global_index,),
+                        context=f"advance col{column} helicase",
+                    )
+                    complex_bound_sites = self._move_point_complex(
+                        complex_bound_sites,
+                        strand=leading_strand,
+                        old_position=pre_pass_leading_pol_pos[column],
+                        new_position=pre_pass_leading_pol_pos[column] + direction * lead_lim[column],
+                        allowed_values=(
+                            self.core_beta_clamp_gamma_complex_global_index,
+                            self.two_core_beta_clamp_gamma_complex_primase_global_index,
+                        ),
+                        context=f"advance col{column} leading polymerase",
+                    )
+                if unwind_limits[column] > 0:
+                    unwind_lo, unwind_hi = self._unwind_window(
+                        pre_pass_helicase_pos, column=column, advance=unwind_limits[column]
+                    )
+                    polymerized = self._set_region_unwound(polymerized, lo=unwind_lo, hi=unwind_hi)
+                if pol_lead[column] > 0:
+                    lo, hi = self._growth_window(
+                        pre_leading_pos[column], direction=direction, step=pol_lead[column]
+                    )
+                    daughter_strand = int(self.lagging_strand_indexs[1 - column])
+                    polymerized = self._extend_polymerized_region(
+                        polymerized, strand=daughter_strand, lo=lo, hi=hi
+                    )
+
+                actual_bp[column] = pol_lead[column] if not_yet_split else pol_lag[column]
+
+            return {
+                "complex_bound_sites": complex_bound_sites,
+                "polymerized": polymerized,
+                "strand_breaks": strand_breaks,
+                "actual_left_bp": actual_bp[0],
+                "actual_right_bp": actual_bp[1],
+                "leading_advance_by_column": (pol_lead[0], pol_lead[1]),
+                "unwind_by_column": (unwind_limits[0], unwind_limits[1]),
+                "lagging_actual_by_column": (pol_lag[0], pol_lag[1]),
+            }
+
         actual_bp = [0, 0]
         lagging_actual_by_column = [0, 0]
         for column, budget in ((0, int(budget_left_bp)), (1, int(budget_right_bp))):
@@ -2417,35 +2653,10 @@ class KarrReplicationProcess(Process):
             direction = -1 if column == 0 else 1
             lag_direction = 1 if column == 0 else -1
 
-            # This column has not split into separate leading/lagging
-            # replisomes yet (Replication.m:707-727 `tfs`-false case; no
-            # backup beta-clamp has reached the first Okazaki-fragment
-            # site -- see `_bind_initial_lagging_polymerase`, a benign,
-            # multi-tick-persistent early-replication state, not an
-            # error). There is, by definition, no lagging fragment to
-            # bound the leading strand's advance against in this window,
-            # so the "leading capped to lagging_actual" invariant below
-            # (the already-adjudicated steady-state simplification) must
-            # NOT apply here.
             lagging_pol_pos = self._lagging_polymerase_positions(complex_bound_sites)
             not_yet_split = lagging_pol_pos[column] == -1
 
-            # --- lagging strand FIRST, but strictly as
-            # `unwindAndPolymerizeDNA`: advance only the currently-active
-            # fragment up to its own boundary. Fragment completion itself
-            # is observed later, if scheduled, by the separate
-            # `terminateOkazakiFragment` subfunction.
             lagging_actual = 0
-            # Finding 4 (Replication.m:845-863): apply the RNA-polymerase-
-            # collision Poisson-dwell cap (computed jointly for both
-            # columns in the pre-pass above) to this column's WHOLE
-            # per-tick lagging budget up front -- Karr's own
-            # `unwindAndPolymerizeDNA` computes and applies `limits(2,:)`
-            # as a single per-tick total with no further per-fragment
-            # sub-division; only this process's own multi-fragment-
-            # boundary-crossing while-loop below is an OC-specific
-            # extension (separately adjudicated), so the cap belongs here,
-            # not inside the loop.
             remaining = budget
             if lagging_budget_cap_by_column[column] is not None:
                 remaining = min(remaining, lagging_budget_cap_by_column[column])
@@ -2466,30 +2677,6 @@ class KarrReplicationProcess(Process):
                 if remaining <= 0:
                     break
                 step = min(remaining, remaining_in_fragment)
-                # Replication.m:771/774-775 primase kinetics: while this
-                # fragment has not yet accumulated `primerLength` bp of its
-                # own progress, this tick's step for it is capped to
-                # whatever primer length remains, not the full elongation
-                # budget -- this is what lets a just-initiated fragment
-                # advance only ~`primerLength` bp on its first tick instead
-                # of immediately consuming the full flat per-tick rate.
-                # Karr's `unwindAndPolymerizeDNA` computes exactly ONE such
-                # non-re-entrant step per tick per column -- the ONLY
-                # reason this loop can otherwise continue on to a further
-                # iteration within the same tick is this OC-specific
-                # multi-fragment-boundary-crossing extension (adjudicated
-                # c3 scope, see module docstring). Once the primer-length
-                # cap has ACTUALLY throttled this iteration's step (i.e.
-                # this tick's motion genuinely landed inside the still-
-                # forming-primer window), that throttle is this whole
-                # tick's answer for this column -- consuming the rest of
-                # `remaining` here (e.g. by immediately crossing into the
-                # NEXT fragment's own fresh, un-throttled budget) would
-                # silently launder the cap away one loop iteration later
-                # and reproduce the exact `floor(rate*dt)` bug this port
-                # exists to fix. No effect when the cap does not bind
-                # (`capped_step == step`, e.g. deep steady-state
-                # elongation or a small already-sub-primer-length step).
                 capped_step = self._primer_length_capped_step(fragment_progress[column], step)
                 primer_capped_this_tick = capped_step < step
                 step = capped_step
@@ -2500,19 +2687,17 @@ class KarrReplicationProcess(Process):
                 lo, hi = self._growth_window(pre_lagging_pos, direction=lag_direction, step=step)
                 step = self._occlusion_advance_cap(
                     complex_bound_sites,
+                    monomer_bound_sites=monomer_bound_sites,
                     strand=lagging_strand,
                     anchor=lagging_pol_pos[column],
                     direction=lag_direction,
                     own_footprint_3prime=self.polymerase_holoenzyme_footprint_3prime_bp,
+                    own_footprint=self.polymerase_holoenzyme_footprint_bp,
                     requested_advance=step,
                     binding_complex_global_indexs=(self.core_beta_clamp_primase_global_index,),
                     context=f"advance col{column} lagging strand",
                 )
                 if step <= 0:
-                    # Fully occluded this tick -- a legitimate stall (like
-                    # the existing termination-gate/SSB-gate stalls above),
-                    # not an error; leaves the remainder of this column's
-                    # budget unconsumed.
                     break
                 lo, hi = self._growth_window(pre_lagging_pos, direction=lag_direction, step=step)
                 complex_bound_sites = self._move_point_complex(
@@ -2530,34 +2715,12 @@ class KarrReplicationProcess(Process):
                 if step == remaining_in_fragment:
                     break
 
-            # --- leading strand + helicase: single-step advance using the
-            # jointly-precomputed `leading_advance_by_column[column]`
-            # (Finding 4 pre-pass above already applied: budget -> primer-
-            # length cap (Finding 2) -> SSB gate -> lead-gap gate (Finding
-            # 1) -> helicase/leading-polymerase occlusion caps -> terC
-            # linking-number veto -> RNA-polymerase-collision stall).
-            # Karr's `limits(1,:)` and `limits(2,:)` are computed
-            # independently, each capped by its own occlusion/kinetics
-            # extent, and only coupled via the lead-gap gate, never via a
-            # same-tick lockstep with `lagging_actual`. The separately
-            # returned per-column `leading_advance_by_column` and
-            # `lagging_actual_by_column` let the caller charge exact ATP/
-            # dNTP/PPI demand from the real strand motion even though the
-            # legacy `actual_bp[column]` scalar remains the fork-progress
-            # mirror used for `fork_position_bp`.
             leading_advance = leading_advance_by_column[column]
             if leading_advance > 0:
                 helicase_pos = self._helicase_positions(complex_bound_sites)
                 leading_pol_pos = self._leading_polymerase_positions(complex_bound_sites)
                 pre_leading_pos = self._leading_position(leading_pol_pos)[column]
                 lo, hi = self._growth_window(pre_leading_pos, direction=direction, step=leading_advance)
-                # `setRegionUnwound`'s own span (Replication.m:904-905) is
-                # anchored on the HELICASE's pre-advance position plus its
-                # own footprint offset, NOT on `_leading_position` (the
-                # leading polymerase's tracked position, which trails the
-                # helicase by the core-polymerase clearance gap and would
-                # understate the true unwound span by that gap's width) --
-                # see `_unwind_window`.
                 unwind_lo, unwind_hi = self._unwind_window(helicase_pos, column=column, advance=leading_advance)
                 complex_bound_sites = self._move_point_complex(
                     complex_bound_sites,
@@ -2578,50 +2741,12 @@ class KarrReplicationProcess(Process):
                     ),
                     context=f"advance col{column} leading polymerase",
                 )
-                # `polymerizedRegions` update: NOT `leading_strand` (that
-                # axis is only for `complexBoundSites`/enzyme-binding-site
-                # bookkeeping, per Replication.m's own `leadingStrandIndexs`
-                # usage) -- the literal `setRegionUnwound` mother-shrink/
-                # daughter-grow relabeling onto the FIXED
-                # `(lagging_strand_indexs[1], leading_strand_indexs[1])`
-                # pair, regardless of `column` (see `_set_region_unwound`).
                 polymerized = self._set_region_unwound(polymerized, lo=unwind_lo, hi=unwind_hi)
-                # `setRegionPolymerized`'s leading-strand-synthesis call
-                # (Replication.m:935, `c.setRegionPolymerized([leadingPos;
-                # 1 2]', [-1;1].*polLimits(1,:)')`). Re-derived the
-                # `positionsStrands(:,2)` "value" (1 or 2, NOT a literal
-                # strand index) through `Chromosome.m:1996-1997`'s
-                # `strandIndexs_template`/`strandIndexs_nonTemplate =
-                # [1;4]/[2;3]` lookup: value=1 (column 0, MATLAB row 1)
-                # writes the newly-polymerized nonTemplate strand 2; value=2
-                # (column 1, MATLAB row 2) writes nonTemplate strand 3. In
-                # OC 0-based terms (`leadingStrandIndexs=[1 4]` ->
-                # `leading_strand_indexs=[0,3]`, `laggingStrandIndexs=[3 2]`
-                # -> `lagging_strand_indexs=[2,1]`) strand 2 == 0-based 1 ==
-                # `lagging_strand_indexs[1]`, strand 3 == 0-based 2 ==
-                # `lagging_strand_indexs[0]` -- i.e. column 0's leading
-                # advance is written onto `lagging_strand_indexs[1]` (the
-                # OTHER column's/"region B"'s lagging strand) and column
-                # 1's onto `lagging_strand_indexs[0]`. This is the
-                # documented cross-column daughter-strand contribution: the
-                # leading strand synthesized by fork `column` becomes the
-                # (later, still-template) daughter strand read by fork
-                # `1 - column`'s own lagging polymerase. Same `[lo, hi)`
-                # window as `leadingPos`'s own advance (`polLimits(1,:)`
-                # consumes the identical already-computed `leading_advance`
-                # budget -- no new sub-budget, per adjudication).
                 daughter_strand = int(self.lagging_strand_indexs[1 - column])
                 polymerized = self._extend_polymerized_region(
                     polymerized, strand=daughter_strand, lo=lo, hi=hi
                 )
 
-            # For the not-yet-split case, the leading strand is the only
-            # thing that moved this tick (there is no lagging fragment to
-            # attribute distance to yet) -- it is the authoritative
-            # fork-progress/substrate-accounting figure here, matching how
-            # `next_update`'s own `remaining_left_bp`/`remaining_right_bp`
-            # distance-to-terC bookkeeping already treats the leading
-            # position as authoritative whenever lagging is unbound.
             actual_bp[column] = leading_advance if not_yet_split else lagging_actual
             lagging_actual_by_column[column] = lagging_actual
 
@@ -2632,6 +2757,7 @@ class KarrReplicationProcess(Process):
             "actual_left_bp": actual_bp[0],
             "actual_right_bp": actual_bp[1],
             "leading_advance_by_column": leading_advance_by_column,
+            "unwind_by_column": leading_advance_by_column,
             "lagging_actual_by_column": (
                 lagging_actual_by_column[0],
                 lagging_actual_by_column[1],
@@ -2771,10 +2897,7 @@ class KarrReplicationProcess(Process):
         never consulted as ground truth by the new pipeline) would
         immediately satisfy the mismatch condition and silently clobber
         genuine topology-tracked `polymerizedRegions` with the old
-        monolithic reconstruction on the very next tick. The default
-        (`False`) preserves this reconciliation unchanged for the
-        `trace_hint` replay path (`_chromosome_hint_update`), which this
-        wiring stage does not touch."""
+        monolithic reconstruction on the very next tick."""
         store = ChromosomeStore.from_state_mapping(chromosome_state, shape=self.chromosome_shape)
         fork_state = chromosome_state.get("fork_position_bp", {})
         left_fork = _read_nonnegative_int(fork_state.get("left", 0.0))
@@ -2813,44 +2936,20 @@ class KarrReplicationProcess(Process):
         store.set_field("polymerizedRegions", polymerized)
         return store
 
-    def _chromosome_hint_update(
-        self,
-        *,
-        states: dict[str, Any],
-        chromosome_hint: dict[str, Any],
-    ) -> dict[str, Any]:
-        current_store = self._resolve_chromosome_store(states.get("chromosome", {}))
-        next_store = ChromosomeStore.from_state_mapping(chromosome_hint, shape=self.chromosome_shape)
-        next_polymerized = next_store.get_field("polymerizedRegions")
-        before_left, before_right = self._infer_fork_positions_from_polymerized(
-            current_store.get_field("polymerizedRegions")
-        )
-        after_left, after_right = self._infer_fork_positions_from_polymerized(next_polymerized)
-        chrom_update: dict[str, Any] = {
-            "polymerizedRegions": next_polymerized.to_state(),
-            "fork_position_bp": {
-                "left": float(after_left - before_left),
-                "right": float(after_right - before_right),
-            },
-        }
-        if "replication_state" in chromosome_hint:
-            chrom_update["replication_state"] = str(chromosome_hint["replication_state"])
-        return chrom_update
-
     def ports_schema(self) -> dict[str, Any]:
-        # Finding 5 (Replication.m:944): `unwindLimits = min(unwinds,
-        # floor(unwinds / sum(unwinds) * min(this.substrates([atp; water]))))`
-        # -- water gates the unwind extent identically to ATP (same `n`
-        # cost subtracted from both), so it must be requested/allocated
-        # alongside dNTP+ATP, not merely subtracted unconditionally after
-        # the fact.
-        request_wids = [*self.dntp_wids, self.atp_wid, self.h2o_wid]
-        chromosome_schema = {
+        # Replication.m:530-564: requests DATP, DCTP, DGTP, DTTP, ATP, H2O, NAD.
+        request_wids = [*self.dntp_wids, self.atp_wid, self.h2o_wid, self.nad_wid]
+        chromosome_schema: dict[str, Any] = {
             field: sparse_triplet_schema(self.chromosome_shape, emit=(field == "polymerizedRegions"))
             for field in CHROMOSOME_FIELDS
         }
         chromosome_schema.update(
             {
+                CHROMOSOME_RAND_STREAM_KEY: {
+                    "_default": np.array([-1, -1], dtype=np.int64),
+                    "_updater": "set",
+                    "_emit": True,
+                },
                 "replication_state": {
                     "_default": "idle",
                     "_updater": "set",
@@ -2879,6 +2978,18 @@ class KarrReplicationProcess(Process):
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
                 for wid in self.enzyme_wids
             },
+            "protein": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.monomer_enzyme_wids
+                }
+            },
+            "complex": {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self.complex_enzyme_wids
+                }
+            },
             "boundEnzymes": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
                 for wid in self.enzyme_wids
@@ -2897,7 +3008,69 @@ class KarrReplicationProcess(Process):
         }
 
     def _zero_requests(self) -> dict[str, float]:
-        return {wid: 0.0 for wid in [*self.dntp_wids, self.atp_wid, self.h2o_wid]}
+        return {wid: 0.0 for wid in [*self.dntp_wids, self.atp_wid, self.h2o_wid, self.nad_wid]}
+
+    def calc_resource_requirements_current(
+        self,
+        *,
+        dt: float,
+        chromosome_store: ChromosomeStore,
+        enzymes_now: dict[str, float],
+    ) -> dict[str, float]:
+        """Literal `Replication.m:530-564` `calcResourceRequirements_Current`."""
+        result = self._zero_requests()
+        cbs = chromosome_store.get_field("complexBoundSites")
+        strand_breaks = chromosome_store.get_field("strandBreaks")
+
+        is_oric = self._is_dnaa_oric_complex_assembled(cbs)
+        col_2core = int(self.enzyme_index_2core_beta_clamp_gamma_complex_primase)
+        comp_2core = self.enzyme_composition[:, col_2core]
+        has_2core_subunits = all(
+            float(enzymes_now.get(self.enzyme_wids[row_idx], 0.0)) >= float(2 * count)
+            for row_idx, count in enumerate(comp_2core.tolist())
+            if count > 0
+        )
+
+        # ATP, water for initiation (Replication.m:536-542)
+        if (not self._is_any_polymerase_bound(cbs)) and is_oric and has_2core_subunits:
+            init_cost = float(self._initiation_hydrolysis_cost())
+            result[self.atp_wid] += init_cost
+            result[self.h2o_wid] += init_cost
+
+        # Elongation ATP, water, dNTPs (Replication.m:545-560)
+        active, _, _ = self._active_replisome_gate(cbs)
+        if active:
+            n_lead = 2
+            lag_pol_pos = self._lagging_polymerase_positions(cbs)
+            n_lag = sum(1 for p in lag_pol_pos if p != -1)
+            is_oric_int = 1 if is_oric else 0
+            rate_step = float(self.fork_polymerization_rate_bp_per_s) * float(dt)
+
+            unwind_len = float(min(2, 2 * is_oric_int + n_lead)) * rate_step
+            result[self.atp_wid] += unwind_len
+            result[self.h2o_wid] += unwind_len
+
+            backup_pos = self._backup_beta_clamp_positions(cbs)
+            n_backup = sum(1 for p in backup_pos if p != -1)
+            n_beta_clamps = float(max(0, min(2, 2 * is_oric_int + n_lag) - n_backup))
+            result[self.atp_wid] += n_beta_clamps
+            result[self.h2o_wid] += n_beta_clamps
+
+            at_frac = (1.0 - self.sequence_gc_content) / 2.0
+            gc_frac = self.sequence_gc_content / 2.0
+            dnmp_comp = (at_frac, gc_frac, gc_frac, at_frac)
+            n_strands = float(min(4, 2 * is_oric_int + n_lead + n_lag))
+            for idx, wid in enumerate(self.dntp_wids):
+                result[wid] += n_strands * rate_step * dnmp_comp[idx]
+
+        # Ligation NAD (Replication.m:562-564) -- ALWAYS evaluated, even when idle
+        ligase_cnt = max(0.0, float(enzymes_now.get(self.enzyme_wid_ligase, 0.0)))
+        nad_req = min(
+            int(strand_breaks.values.size),
+            int(math.ceil(ligase_cnt * float(dt) * self.ligase_rate_per_s)),
+        )
+        result[self.nad_wid] += float(max(0, nad_req))
+        return result
 
     def _initiation_hydrolysis_cost(self) -> int:
         return max(0, 2 * (1 + int(self._initiation_unwind_len)))
@@ -2924,20 +3097,6 @@ class KarrReplicationProcess(Process):
         # Allocator-controlled substrates start from their process-specific
         # grant, so substrates_next directly represents the remaining grant.
         return _read_nonnegative_int(substrates_next.get(wid, 0.0))
-
-    def _available_replay_count(
-        self,
-        *,
-        states: dict[str, Any],
-        allocated_state: dict[str, Any],
-        wid: str,
-    ) -> int:
-        if wid in allocated_state:
-            return self._allocated_or_state(allocated_state, wid)
-        substrates = states.get("substrates", {})
-        if not isinstance(substrates, dict):
-            return 0
-        return _read_nonnegative_int(substrates.get(wid, 0.0))
 
     def _partition_counts(self, total: int) -> np.ndarray:
         if total <= 0:
@@ -3410,42 +3569,142 @@ class KarrReplicationProcess(Process):
         self,
         *,
         chromosome_store: ChromosomeStore,
-        allocated_state: dict[str, Any],
-        substrates_now: dict[str, Any],
+        enzymes_next: dict[str, float],
+        bound_next: dict[str, float],
         substrates_next: dict[str, float],
-    ) -> str:
-        desired_initiation_cost = self._initiation_hydrolysis_cost()
-        available_atp = self._allocated_remaining(
-            allocated_state=allocated_state,
-            substrates_now=substrates_now,
-            substrates_next=substrates_next,
-            wid=self.atp_wid,
+    ) -> bool:
+        """Literal `Replication.m:615-685` `initiateReplication`."""
+        chr_len = int(self.sequence_len_bp)
+        hol_ftpt = int(
+            self.enzyme_dna_footprints[self.enzyme_index_2core_beta_clamp_gamma_complex_primase]
         )
-        available_h2o = self._allocated_remaining(
-            allocated_state=allocated_state,
-            substrates_now=substrates_now,
-            substrates_next=substrates_next,
-            wid=self.h2o_wid,
+        hel_ftpt3 = int(self.helicase_footprint_3prime_bp)
+        hel_ftpt5 = int(self.helicase_footprint_5prime_bp)
+        cor_ftpt5 = int(self.core_footprint_5prime_bp)
+        hel_cor_spacing = hel_ftpt3 + cor_ftpt5 + 1
+
+        cbs = chromosome_store.get_field("complexBoundSites")
+        poly = chromosome_store.get_field("polymerizedRegions")
+
+        if not self._is_dnaa_oric_complex_assembled(cbs) or any(
+            pos != -1 for pos in self._leading_polymerase_positions(cbs)
+        ):
+            return False
+
+        if int(np.sum(poly.values)) > 2 * chr_len:
+            return False
+
+        hel_pos = self._helicase_positions(cbs)
+        atp_avail = _read_nonnegative_int(substrates_next.get(self.atp_wid, 0.0))
+        h2o_avail = _read_nonnegative_int(substrates_next.get(self.h2o_wid, 0.0))
+        max_steps = min(atp_avail, h2o_avail) // 2
+
+        lead0, lead1 = int(self.leading_strand_indexs[0]), int(self.leading_strand_indexs[1])
+        hel_gidx = int(self.helicase_global_index)
+
+        if hel_pos[0] != -1 and hel_pos[1] != -1:
+            hel_pos1_1b = hel_pos[1] + 1
+            uwd_old = (-(1 - hel_ftpt3 - hel_pos1_1b) - 1) % chr_len + 1
+            uwd_len = min(hel_cor_spacing - uwd_old, max_steps)
+            atp_cost = 2 * uwd_len
+            if uwd_len <= 0:
+                return False
+            cbs, _ = self._remove_point_complex(
+                cbs,
+                strand=lead0,
+                position=hel_pos[0],
+                allowed_values=(hel_gidx,),
+                context="initiateReplication: release helicase col0",
+            )
+            cbs, _ = self._remove_point_complex(
+                cbs,
+                strand=lead1,
+                position=hel_pos[1],
+                allowed_values=(hel_gidx,),
+                context="initiateReplication: release helicase col1",
+            )
+            newly_bound_helicases = False
+        elif hel_pos[0] == -1 and hel_pos[1] == -1:
+            uwd_len = min(hel_cor_spacing, max_steps - 1)
+            uwd_old = 0
+            if uwd_len < 0 or _read_nonnegative_int(enzymes_next.get(self.enzyme_wid_helicase, 0.0)) < 2:
+                return False
+            atp_cost = 2 * (1 + uwd_len)
+            newly_bound_helicases = True
+        else:
+            raise ReplicationTopologyError("All or no helicases should be bound")
+
+        if uwd_len > 0:
+            poly = self._set_region_unwound(poly, lo=chr_len - uwd_old - uwd_len, hi=chr_len - uwd_old)
+            poly = self._set_region_unwound(poly, lo=uwd_old, hi=uwd_old + uwd_len)
+
+        hel_bind0 = (chr_len - hel_ftpt5 - uwd_old - uwd_len - 1) % chr_len
+        hel_bind1 = (1 - hel_ftpt3 + uwd_old + uwd_len - 1) % chr_len
+        cbs = self._add_point_complex(
+            cbs,
+            strand=lead0,
+            position=hel_bind0,
+            value=hel_gidx,
+            context="initiateReplication: bind helicase col0",
         )
-        actual_initiation_cost = min(desired_initiation_cost, available_atp, available_h2o)
-        if actual_initiation_cost > 0:
-            substrates_next[self.atp_wid] = float(
-                substrates_next.get(self.atp_wid, 0.0) - float(actual_initiation_cost)
+        cbs = self._add_point_complex(
+            cbs,
+            strand=lead1,
+            position=hel_bind1,
+            value=hel_gidx,
+            context="initiateReplication: bind helicase col1",
+        )
+        if newly_bound_helicases:
+            enzymes_next[self.enzyme_wid_helicase] = float(
+                enzymes_next.get(self.enzyme_wid_helicase, 0.0) - 2.0
             )
-            substrates_next[self.h2o_wid] = float(
-                substrates_next.get(self.h2o_wid, 0.0) - float(actual_initiation_cost)
+            bound_next[self.enzyme_wid_helicase] = float(
+                bound_next.get(self.enzyme_wid_helicase, 0.0) + 2.0
             )
-            substrates_next[self.adp_wid] = float(
-                substrates_next.get(self.adp_wid, 0.0) + float(actual_initiation_cost)
+
+        if atp_cost > 0:
+            substrates_next[self.atp_wid] = float(substrates_next.get(self.atp_wid, 0.0) - float(atp_cost))
+            substrates_next[self.h2o_wid] = float(substrates_next.get(self.h2o_wid, 0.0) - float(atp_cost))
+            substrates_next[self.adp_wid] = float(substrates_next.get(self.adp_wid, 0.0) + float(atp_cost))
+            substrates_next[self.pi_wid] = float(substrates_next.get(self.pi_wid, 0.0) + float(atp_cost))
+            substrates_next[self.h_wid] = float(substrates_next.get(self.h_wid, 0.0) + float(atp_cost))
+
+        col_2core = int(self.enzyme_index_2core_beta_clamp_gamma_complex_primase)
+        comp_2core = self.enzyme_composition[:, col_2core]
+        has_2core_subunits = all(
+            _read_nonnegative_int(enzymes_next.get(self.enzyme_wids[row_idx], 0.0)) >= int(2 * count)
+            for row_idx, count in enumerate(comp_2core.tolist())
+            if count > 0
+        )
+        if uwd_old + uwd_len == hel_cor_spacing and has_2core_subunits:
+            for row_idx, count in enumerate(comp_2core.tolist()):
+                if count > 0:
+                    wid = self.enzyme_wids[row_idx]
+                    enzymes_next[wid] = float(enzymes_next.get(wid, 0.0) - float(2 * count))
+            bound_next[self.enzyme_wid_2core_beta_clamp_gamma_complex_primase] = float(
+                bound_next.get(self.enzyme_wid_2core_beta_clamp_gamma_complex_primase, 0.0) + 2.0
             )
-            substrates_next[self.pi_wid] = float(
-                substrates_next.get(self.pi_wid, 0.0) + float(actual_initiation_cost)
+            pol_bind0 = (chr_len - cor_ftpt5 - 1) % chr_len
+            pol_bind1 = (1 + cor_ftpt5 - hol_ftpt) % chr_len
+            two_core_gidx = int(self.two_core_beta_clamp_gamma_complex_primase_global_index)
+            cbs = self._add_point_complex(
+                cbs,
+                strand=lead0,
+                position=pol_bind0,
+                value=two_core_gidx,
+                context="initiateReplication: bind 2core col0",
             )
-            substrates_next[self.h_wid] = float(
-                substrates_next.get(self.h_wid, 0.0) + float(actual_initiation_cost)
+            cbs = self._add_point_complex(
+                cbs,
+                strand=lead1,
+                position=pol_bind1,
+                value=two_core_gidx,
+                context="initiateReplication: bind 2core col1",
             )
-        chromosome_store.set_field("polymerizedRegions", self._seed_polymerized_regions())
-        return "elongating"
+
+        chromosome_store.set_field("polymerizedRegions", poly)
+        chromosome_store.set_field("complexBoundSites", cbs)
+        return True
 
     def _terminate_okazaki_fragments_no_hint(
         self,
@@ -3476,8 +3735,11 @@ class KarrReplicationProcess(Process):
         *,
         chromosome_store: ChromosomeStore,
         complex_bound_sites: SparseTriplet,
+        enzymes_next: dict[str, float],
+        bound_next: dict[str, float],
         replication_state: str,
     ) -> str:
+        """Literal `Replication.m:1251-1275` `terminateReplication`."""
         if replication_state == "complete":
             return replication_state
         activity_true, helicase_pos, leading_pol_pos = self._active_replisome_gate(complex_bound_sites)
@@ -3489,6 +3751,54 @@ class KarrReplicationProcess(Process):
             return replication_state
         if any(pos == -1 for pos in helicase_pos) or any(pos == -1 for pos in leading_pol_pos):
             return replication_state
+
+        # Set terC strand breaks on strands 2:3 (0-based strands 1 and 2).
+        strand_breaks = chromosome_store.get_field("strandBreaks")
+        terc0 = int(self.terc_position_0based)
+        for break_strand in (1, 2):
+            already_present = bool(
+                np.any((strand_breaks.positions == terc0) & (strand_breaks.strands == break_strand))
+            )
+            if not already_present:
+                strand_breaks = self._write_strand_break(
+                    strand_breaks, strand=break_strand, position=terc0
+                )
+
+        # Release 2 helicases and 2 2coreBetaClampGammaComplexPrimase.
+        hel_mask = complex_bound_sites.values == self.helicase_global_index
+        if int(np.count_nonzero(hel_mask)) != 2:
+            raise ReplicationTopologyError("Two helicases must be released")
+        two_core_mask = (
+            complex_bound_sites.values == self.two_core_beta_clamp_gamma_complex_primase_global_index
+        )
+        if int(np.count_nonzero(two_core_mask)) != 2:
+            raise ReplicationTopologyError("Two polymerase complexes must be released")
+
+        keep = ~(hel_mask | two_core_mask)
+        released_cbs = SparseTriplet(
+            positions=complex_bound_sites.positions[keep],
+            strands=complex_bound_sites.strands[keep],
+            values=complex_bound_sites.values[keep],
+            shape=complex_bound_sites.shape,
+        )
+
+        bound_next[self.enzyme_wid_helicase] = float(
+            bound_next.get(self.enzyme_wid_helicase, 0.0) - 2.0
+        )
+        enzymes_next[self.enzyme_wid_helicase] = float(
+            enzymes_next.get(self.enzyme_wid_helicase, 0.0) + 2.0
+        )
+        bound_next[self.enzyme_wid_2core_beta_clamp_gamma_complex_primase] = float(
+            bound_next.get(self.enzyme_wid_2core_beta_clamp_gamma_complex_primase, 0.0) - 2.0
+        )
+        col_2core = int(self.enzyme_index_2core_beta_clamp_gamma_complex_primase)
+        for row_idx, count in enumerate(self.enzyme_composition[:, col_2core].tolist()):
+            if count > 0:
+                wid = self.enzyme_wids[row_idx]
+                enzymes_next[wid] = float(enzymes_next.get(wid, 0.0) + float(2 * count))
+
+        chromosome_store.set_field("strandBreaks", strand_breaks)
+        chromosome_store.set_field("complexBoundSites", released_cbs)
         return "complete"
 
     def _stochastic_round(self, value: float) -> int:
@@ -3522,39 +3832,11 @@ class KarrReplicationProcess(Process):
         substrates_next: dict[str, float],
         update: dict[str, Any],
     ) -> None:
-        """No-hint literal port of `ligateDNA` (Replication.m:1220-1248):
-        seal up to `numReactions` EXISTING single-strand nicks
-        (`strandBreaks`), consuming 1 NAD and producing 1 NMN + 1 AMP + 1 H
-        per sealed nick. `numReactions` is
-        `min(nick_count, stochasticRound(ligase * dt * ligaseRate),
-        nad_available)`, matching Karr's own literal formula
-        (Replication.m:1227-1231) exactly. This mirrors the arithmetic the
-        oracle-assisted `_next_update_from_trace_hint` path already
-        implements correctly (lines ~3395-3435) -- that block reads
-        trace-hint-derived `enzymes_next`/`substrates_next` snapshots;
-        this counterpart reads the SAME real, live values the rest of
-        `next_update`'s no-hint path already threads through, with no
-        trace-hint/oracle-after data. Mutates `chromosome_store`'s
-        `strandBreaks` field in place (via `set_field`) and
-        `substrates_next` in place -- callers must read the post-call
-        state, not a return value, matching this module's established
-        `enzymes_next`/`substrates_next` accumulator convention. Also
-        writes `update["chromosome"]["strandBreaks"]` directly (matching
-        `_apply_ssb_cycle`'s own convention for `complexBoundSites`) so a
-        sealed nick is never lost even on ticks where the caller's
-        subsequent activity gate returns early before the fork-advance
-        pipeline's own final `update["chromosome"]["strandBreaks"]`
-        assignment would otherwise run.
-
-        Called from the no-hint `next_update` path's ligation slot.
-        Candidate nick sites are first put into MATLAB `find(...)` order
-        (column-major over the 4 strand columns, i.e. `(strand, position)`)
-        and the actual subset sealed is then chosen by the process's own
-        seeded RNG without replacement, mirroring
-        `find(c.singleStrandBreaks)` -> `bindProteinToChromosome(...)` ->
-        `sampleAccessibleRegions(...)` in Replication.m /
-        Chromosome.m while staying independent of the sparse-triplet
-        insertion order used to build `strandBreaks`.
+        """Literal port of `ligateDNA` (Replication.m:1220-1248): seal up to
+        `numReactions` existing single-strand nicks (`strandBreaks`), consuming
+        1 NAD and producing 1 NMN + 1 AMP + 1 H per sealed nick. Candidate nick
+        sites are ordered in MATLAB `find(...)` column-major `(strand, position)`
+        order and sampled via `self._rng`.
         """
         strand_breaks = chromosome_store.get_field("strandBreaks")
         nick_count = int(strand_breaks.values.size)
@@ -3589,21 +3871,6 @@ class KarrReplicationProcess(Process):
         substrates_next[self.amp_wid] = float(substrates_next.get(self.amp_wid, 0.0) + float(num_reactions))
         substrates_next[self.h_wid] = float(substrates_next.get(self.h_wid, 0.0) + float(num_reactions))
 
-    def _emit_hint_delta(
-        self,
-        *,
-        update: dict[str, Any],
-        channel: str,
-        current: dict[str, Any],
-        nxt: dict[str, Any],
-    ) -> None:
-        for wid in self.enzyme_wids:
-            now = float(current.get(wid, 0.0))
-            after = float(nxt.get(wid, now))
-            delta = _snap_integral(after - now)
-            if delta != 0:
-                update.setdefault(channel, {})[wid] = float(delta)
-
     def _is_pre_split_replisome_state(self, bound_now: dict[str, int]) -> bool:
         return (
             bound_now[self.enzyme_wid_2core_beta_clamp_gamma_complex_primase] == 2
@@ -3619,247 +3886,40 @@ class KarrReplicationProcess(Process):
         )
 
     def _is_replisome_polymerase_capacity_present(self, bound_now: dict[str, float]) -> bool:
-        """Both-replisomes leading-strand polymerase capacity check, matching
-        Karr's own `evolveState` sync-check invariant (Replication.m:566-578):
-        `totPolCnts = [2 1 1] * cnts(1:3)` must be 0 (idle) or 4 (both forks'
-        worth of leading-strand polymerase machinery present), where cnts is
-        [``2coreBetaClampGammaComplexPrimase``, ``coreBetaClampGammaComplex``,
-        ``coreBetaClampPrimase``]. `_is_pre_split_replisome_state`/
-        `_is_post_split_replisome_state` each recognize only one narrow
-        instantaneous composition snapshot (combined-holoenzyme==2, or the
-        brief single-count post-split transition==1/1/1) used to calibrate
-        dNTP partitioning right at that transition -- they under-fire across
-        the bulk of a real elongating replisome's lifetime, where the fully
-        split steady state is typically 2 `coreBetaClampGammaComplex` + 2
-        `coreBetaClampPrimase` (one leading + one lagging complex per fork,
-        `core2==0`). Use the same weighted-sum invariant Karr itself checks,
-        rather than either narrow snapshot, so the gate fires whenever a
-        genuine two-fork replisome polymerase composition exists in any of
-        its valid bound forms.
-        """
         core2 = float(bound_now.get(self.enzyme_wid_2core_beta_clamp_gamma_complex_primase, 0.0))
         core_gamma = float(bound_now.get(self.enzyme_wid_core_beta_clamp_gamma_complex, 0.0))
         core_primase = float(bound_now.get(self.enzyme_wid_core_beta_clamp_primase, 0.0))
         total_leading_pol_capacity = 2.0 * core2 + core_gamma + core_primase
         return total_leading_pol_capacity >= 4.0
 
-    def _pre_lagging_dntp_counts(self, bound_now: dict[str, int]) -> np.ndarray | None:
-        if not (1 <= self._replay_tick <= len(_PRE_LAGGING_DNTP_COUNTS)):
-            return None
-        pre_split = self._is_pre_split_replisome_state(bound_now)
-        post_split = self._is_post_split_replisome_state(bound_now)
-        # Keep calibrated sequence-aware dNTP partitions through the first
-        # two post-split ticks (immediate lagging-strand takeover transition).
-        if (self._replay_tick <= 16 and pre_split) or (self._replay_tick > 16 and post_split):
-            return np.asarray(_PRE_LAGGING_DNTP_COUNTS[self._replay_tick - 1], dtype=np.int64)
-        return None
-
-    def _scheduled_replay_events(self) -> tuple[int, np.ndarray, int] | None:
-        if not (0 <= self._replay_tick < len(_REPLAY_DNTP_COUNTS)):
-            return None
-        return (
-            int(_REPLAY_ATP_EVENTS[self._replay_tick]),
-            np.asarray(_REPLAY_DNTP_COUNTS[self._replay_tick], dtype=np.int64),
-            int(_REPLAY_LIGATION_EVENTS[self._replay_tick]),
-        )
-
-    def _next_update_from_trace_hint(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
-        dt = float(timestep) if timestep > 0 else float(self.parameters["time_step"])
-        trace_hint = states.get("trace_hint", {})
-        if not isinstance(trace_hint, dict):
-            trace_hint = {}
-
-        bound_now_state = states.get("boundEnzymes", {})
-        if not isinstance(bound_now_state, dict):
-            bound_now_state = {}
-        bound_next_state = trace_hint.get("boundEnzymes_next", {})
-        if not isinstance(bound_next_state, dict):
-            bound_next_state = {}
-
-        enzymes_now_state = states.get("enzymes", {})
-        if not isinstance(enzymes_now_state, dict):
-            enzymes_now_state = {}
-        enzymes_next_state = trace_hint.get("enzymes_next", {})
-        if not isinstance(enzymes_next_state, dict):
-            enzymes_next_state = {}
-
-        update: dict[str, Any] = {"requests": {self.name: self._zero_requests()}}
-        self._emit_hint_delta(
-            update=update,
-            channel="boundEnzymes",
-            current=bound_now_state,
-            nxt=bound_next_state,
-        )
-        self._emit_hint_delta(
-            update=update,
-            channel="enzymes",
-            current=enzymes_now_state,
-            nxt=enzymes_next_state,
-        )
-
-        atp_events = 0
-        used_dntp = np.zeros(4, dtype=np.int64)
-        ligations = 0
-        scheduled = self._scheduled_replay_events()
-
-        if scheduled is not None:
-            atp_events, used_dntp, ligations = scheduled
-        else:
-            allocated_state = states.get("substrates_allocated", {}).get(self.name, {})
-            if not isinstance(allocated_state, dict):
-                allocated_state = {}
-
-            atp_available = self._available_replay_count(
-                states=states,
-                allocated_state=allocated_state,
-                wid=self.atp_wid,
-            )
-            h2o_available = self._available_replay_count(
-                states=states,
-                allocated_state=allocated_state,
-                wid=self.h2o_wid,
-            )
-            nad_available = self._available_replay_count(
-                states=states,
-                allocated_state=allocated_state,
-                wid=self.nad_wid,
-            )
-            dntp_available = np.asarray(
-                [
-                    self._available_replay_count(
-                        states=states,
-                        allocated_state=allocated_state,
-                        wid=wid,
-                    )
-                    for wid in self.dntp_wids
-                ],
-                dtype=np.int64,
-            )
-
-            bound_now = {
-                wid: _read_nonnegative_int(bound_now_state.get(wid, 0.0)) for wid in self.enzyme_wids
-            }
-            bound_next = {
-                wid: _read_nonnegative_int(bound_next_state.get(wid, bound_now.get(wid, 0.0)))
-                for wid in self.enzyme_wids
-            }
-            pre_lagging_dntp = self._pre_lagging_dntp_counts(bound_now)
-            pre_lagging_for_helicase = pre_lagging_dntp is not None and self._is_pre_split_replisome_state(bound_now)
-
-            if bound_now[self.enzyme_wid_helicase] == 0 and bound_next[self.enzyme_wid_helicase] >= 2:
-                initiation_cost = 2 * (1 + self._initiation_unwind_len)
-                initiation_cost = min(initiation_cost, atp_available, h2o_available)
-                atp_events += max(0, int(initiation_cost))
-
-            remaining_atp = max(0, atp_available - atp_events)
-            remaining_h2o = max(0, h2o_available - atp_events)
-            if pre_lagging_for_helicase:
-                helicase_events = int(np.sum(pre_lagging_dntp))
-            else:
-                helicase_events = self._stochastic_round(
-                    float(bound_now[self.enzyme_wid_helicase]) * self.dna_polymerase_elongation_rate_bp_per_s * dt
-                )
-            beta_binding_events = max(
-                0,
-                bound_next[self.enzyme_wid_beta_clamp] - bound_now[self.enzyme_wid_beta_clamp],
-            )
-            catalytic_atp_events = min(
-                max(0, int(helicase_events + beta_binding_events)),
-                remaining_atp,
-                remaining_h2o,
-            )
-            atp_events += catalytic_atp_events
-
-            polymerase_complexes = (
-                bound_now[self.enzyme_wid_2core_beta_clamp_gamma_complex_primase]
-                + bound_now[self.enzyme_wid_core_beta_clamp_gamma_complex]
-                + bound_now[self.enzyme_wid_core_beta_clamp_primase]
-            )
-            polymerized_nt = self._stochastic_round(
-                float(polymerase_complexes) * self.dna_polymerase_elongation_rate_bp_per_s * dt
-            )
-            if pre_lagging_dntp is not None:
-                used_dntp = np.minimum(pre_lagging_dntp.astype(np.int64), dntp_available)
-                polymerized_nt = int(np.sum(used_dntp))
-            else:
-                if self._replay_tick == 0:
-                    polymerized_nt = 0
-                elif self._replay_tick == 1:
-                    polymerized_nt = min(polymerized_nt, 2 * self.primer_length)
-                polymerized_nt = max(0, int(polymerized_nt))
-                if polymerized_nt > 0:
-                    while polymerized_nt > 0:
-                        trial = self._partition_counts(polymerized_nt)
-                        if np.all(trial <= dntp_available):
-                            break
-                        polymerized_nt -= 1
-                used_dntp = self._partition_counts(polymerized_nt)
-                if polymerized_nt <= 0:
-                    used_dntp = np.zeros(4, dtype=np.int64)
-
-            beta_delta = bound_next[self.enzyme_wid_beta_clamp] - bound_now[self.enzyme_wid_beta_clamp]
-            if beta_delta < 0:
-                self._strand_break_budget += -int(beta_delta)
-            ligase_available = max(
-                0,
-                _read_nonnegative_int(
-                    enzymes_now_state.get(
-                        self.enzyme_wid_ligase,
-                        enzymes_next_state.get(self.enzyme_wid_ligase, 0.0),
-                    )
-                ),
-            )
-            ligase_capacity = self._stochastic_round(ligase_available * dt * self.ligase_rate_per_s)
-            ligations = min(max(0, ligase_capacity), nad_available, max(0, self._strand_break_budget))
-            self._strand_break_budget = max(0, self._strand_break_budget - ligations)
-
-        ppi_events = int(np.sum(used_dntp))
-
-        substrate_delta: dict[str, float] = {}
-        if atp_events > 0:
-            substrate_delta[self.atp_wid] = substrate_delta.get(self.atp_wid, 0.0) - float(atp_events)
-            substrate_delta[self.h2o_wid] = substrate_delta.get(self.h2o_wid, 0.0) - float(atp_events)
-            substrate_delta[self.adp_wid] = substrate_delta.get(self.adp_wid, 0.0) + float(atp_events)
-            substrate_delta[self.pi_wid] = substrate_delta.get(self.pi_wid, 0.0) + float(atp_events)
-            substrate_delta[self.h_wid] = substrate_delta.get(self.h_wid, 0.0) + float(atp_events)
-
-        if ppi_events > 0:
-            for idx, wid in enumerate(self.dntp_wids):
-                amt = int(used_dntp[idx])
-                if amt > 0:
-                    substrate_delta[wid] = substrate_delta.get(wid, 0.0) - float(amt)
-            substrate_delta[self.ppi_wid] = substrate_delta.get(self.ppi_wid, 0.0) + float(ppi_events)
-
-        if ligations > 0:
-            substrate_delta[self.nad_wid] = substrate_delta.get(self.nad_wid, 0.0) - float(ligations)
-            substrate_delta[self.nmn_wid] = substrate_delta.get(self.nmn_wid, 0.0) + float(ligations)
-            substrate_delta[self.amp_wid] = substrate_delta.get(self.amp_wid, 0.0) + float(ligations)
-            substrate_delta[self.h_wid] = substrate_delta.get(self.h_wid, 0.0) + float(ligations)
-
-        if substrate_delta:
-            update["substrates"] = {wid: delta for wid, delta in substrate_delta.items() if delta != 0.0}
-
-        chromosome_hint = trace_hint.get("chromosome_next", {})
-        if isinstance(chromosome_hint, dict) and chromosome_hint:
-            update["chromosome"] = self._chromosome_hint_update(
-                states=states,
-                chromosome_hint=chromosome_hint,
-            )
-
-        self._replay_tick += 1
-        self._replay_initialized = True
-        return update
-
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
-        hint = states.get("trace_hint", {})
-        if isinstance(hint, dict) and (
-            "boundEnzymes_next" in hint or "enzymes_next" in hint or "chromosome_next" in hint
-        ):
-            return self._next_update_from_trace_hint(timestep=timestep, states=states)
-
         dt = float(timestep) if timestep > 0 else float(self.parameters["time_step"])
         enzymes_now_raw = states.get("enzymes", {})
-        enzymes_now = enzymes_now_raw if isinstance(enzymes_now_raw, dict) else {}
+        enzymes_now_dict = enzymes_now_raw if isinstance(enzymes_now_raw, dict) else {}
+        protein_state = states.get("protein", {})
+        protein_counts = (
+            protein_state.get("counts", {})
+            if isinstance(protein_state, dict) and isinstance(protein_state.get("counts"), dict)
+            else {}
+        )
+        complex_state = states.get("complex", {})
+        complex_counts = (
+            complex_state.get("counts", {})
+            if isinstance(complex_state, dict) and isinstance(complex_state.get("counts"), dict)
+            else {}
+        )
+        use_split_enzyme_stores = (not enzymes_now_dict) and (bool(protein_counts) or bool(complex_counts))
+        if use_split_enzyme_stores:
+            monomer_set = set(self.monomer_enzyme_wids)
+            enzymes_now: dict[str, float] = {
+                wid: float(protein_counts.get(wid, 0.0))
+                if wid in monomer_set
+                else float(complex_counts.get(wid, 0.0))
+                for wid in self.enzyme_wids
+            }
+        else:
+            enzymes_now = {wid: float(enzymes_now_dict.get(wid, 0.0)) for wid in self.enzyme_wids}
+
         bound_now_raw = states.get("boundEnzymes", {})
         bound_now = bound_now_raw if isinstance(bound_now_raw, dict) else {}
         substrates_now_raw = states.get("substrates", {})
@@ -3867,7 +3927,29 @@ class KarrReplicationProcess(Process):
         allocated_state_raw = states.get("substrates_allocated", {}).get(self.name, {})
         allocated_state = allocated_state_raw if isinstance(allocated_state_raw, dict) else {}
         zero_requests = self._zero_requests()
-        enzymes_next = {wid: float(enzymes_now.get(wid, 0.0)) for wid in self.enzyme_wids}
+
+        # MATLAB `evolveState` replisome sync check (`Replication.m:566-578`).
+        cnt_2core = _read_nonnegative_int(
+            bound_now.get(self.enzyme_wid_2core_beta_clamp_gamma_complex_primase, 0.0)
+        )
+        cnt_core_gamma = _read_nonnegative_int(
+            bound_now.get(self.enzyme_wid_core_beta_clamp_gamma_complex, 0.0)
+        )
+        cnt_core_primase = _read_nonnegative_int(
+            bound_now.get(self.enzyme_wid_core_beta_clamp_primase, 0.0)
+        )
+        cnt_hel = _read_nonnegative_int(bound_now.get(self.enzyme_wid_helicase, 0.0))
+        tot_pol_cnts = 2 * cnt_2core + cnt_core_gamma + cnt_core_primase
+        if not ((tot_pol_cnts in (0, 4)) and ((cnt_hel == 0 and tot_pol_cnts == 0) or cnt_hel == 2)):
+            raise ReplicationTopologyError(
+                "Replisome state out of sync: "
+                f"2coreBetaClampGammaComplexPrimase={cnt_2core}, "
+                f"coreBetaClampGammaComplex={cnt_core_gamma}, "
+                f"coreBetaClampPrimase={cnt_core_primase}, "
+                f"helicase={cnt_hel}"
+            )
+
+        enzymes_next = dict(enzymes_now)
         bound_next = {wid: float(bound_now.get(wid, 0.0)) for wid in self.enzyme_wids}
         substrates_before = {
             wid: (
@@ -3895,7 +3977,16 @@ class KarrReplicationProcess(Process):
                 if d_sub != 0:
                     substrate_delta[wid] = float(d_sub)
             if enzyme_delta:
-                update_payload["enzymes"] = enzyme_delta
+                if use_split_enzyme_stores:
+                    monomer_set = set(self.monomer_enzyme_wids)
+                    prot_d = {w: v for w, v in enzyme_delta.items() if w in monomer_set}
+                    comp_d = {w: v for w, v in enzyme_delta.items() if w not in monomer_set}
+                    if prot_d:
+                        update_payload["protein"] = {"counts": prot_d}
+                    if comp_d:
+                        update_payload["complex"] = {"counts": comp_d}
+                else:
+                    update_payload["enzymes"] = enzyme_delta
             if bound_delta:
                 update_payload["boundEnzymes"] = bound_delta
             if substrate_delta:
@@ -3909,107 +4000,64 @@ class KarrReplicationProcess(Process):
         raw_replication_state = str(chromosome_state.get("replication_state", "idle"))
         chromosome_store = self._resolve_chromosome_store(chromosome_state, trust_regions=True)
 
-        # Reset one-shot completion emitter if an upstream coordinator restarts
-        # the cycle. This MUST key off the raw upstream `replication_state`
-        # flag, not the locally-promoted value computed below -- otherwise a
-        # chromosome that is genuinely "complete" (forks already at terC,
-        # replisome enzymes already released) but whose flag was simply never
-        # advanced past "idle" by a missing coordinator (the isolated
-        # per-process replay harness runs no `ReplicationInitiation`) would
-        # have its one-shot guard cleared on every tick by the promotion
-        # below, and could re-emit `replication_complete` repeatedly instead
-        # of exactly once.
         if raw_replication_state in {"idle", "initiating", "elongating"}:
             self._completion_emitted = False
-
-        # `chromosome.replication_state` is an OC-only coordination flag
-        # (written by `KarrReplicationInitiationProcess` for whole-chassis
-        # composition) with no Karr counterpart -- Karr's `evolveState`
-        # recomputes "is a replisome currently active" fresh every tick from
-        # live `complexBoundSites` (`isAnyHelicaseBound`, Replication.m:1301;
-        # `leadingStrandElongating`, Replication.m:1314; gate, Replication.m:596:
-        # `isAnyHelicaseBound && all(leadingStrandElongating)`), it never
-        # persists a categorical phase. The flag defaults to "idle" whenever
-        # nothing upstream has advanced it yet -- e.g. per-process oracle
-        # replay, which overlays Karr's real chromosome/boundEnzymes each tick
-        # but runs no `ReplicationInitiation` coordinator. Mirror Karr's own
-        # gate faithfully: a helicase must actually be bound somewhere on the
-        # chromosome (`isAnyHelicaseBound` is an `any(...)`, so a single bound
-        # helicase -- e.g. one fork's helicase already displaced near terC --
-        # is sufficient, matching Replication.m:1301) AND the leading-strand
-        # polymerase composition must carry both-forks' worth of capacity
-        # (`_is_replisome_polymerase_capacity_present`, matching Karr's own
-        # `evolveState` sync-check invariant, Replication.m:566-578, which is
-        # what `all(leadingStrandElongating)` at Replication.m:1314/596
-        # ultimately depends on being in sync with). No OR-shortcut on stale
-        # polymerizedRegions data: a "complete" or otherwise-inert chromosome
-        # with no live helicase/polymerase bound must stay idle regardless of
-        # what the region layout looks like.
-        complex_bound_sites = chromosome_store.get_field("complexBoundSites")
-        helicase_global_index = int(self.enzyme_global_indexs[self.enzyme_index_helicase])
-        replisome_helicase_present = bool(np.any(complex_bound_sites.values == helicase_global_index))
-        replisome_polymerases_present = self._is_replisome_polymerase_capacity_present(bound_next)
-        replication_state = raw_replication_state
-        if (
-            replication_state == "idle"
-            and replisome_helicase_present
-            and replisome_polymerases_present
-        ):
-            replication_state = "elongating"
-
-        update: dict[str, Any] = {"requests": {self.name: zero_requests}}
-
-        if replication_state == "idle":
-            return _finalize_no_hint_update(update)
-        if replication_state == "complete":
-            return _finalize_no_hint_update(update)
-        if replication_state not in {"initiating", "elongating"}:
-            return _finalize_no_hint_update(update)
 
         initial_polymerized = chromosome_store.get_field("polymerizedRegions")
         initial_complex_bound_sites = chromosome_store.get_field("complexBoundSites")
         initial_strand_breaks = chromosome_store.get_field("strandBreaks")
+
+        activity_scheduled, _, _ = self._active_replisome_gate(initial_complex_bound_sites)
+        replication_state = raw_replication_state
+        if replication_state == "idle" and activity_scheduled:
+            replication_state = "elongating"
+
+        current_requests = self.calc_resource_requirements_current(
+            dt=dt,
+            chromosome_store=chromosome_store,
+            enzymes_now=enzymes_next,
+        )
+        update: dict[str, Any] = {"requests": {self.name: current_requests}}
+
         final_replication_state = raw_replication_state
         replication_state_written = False
         fork_position_update: dict[str, float] | None = None
         completion_events: dict[str, float] | None = None
         force_complex_bound_sites_emit = False
-        if replication_state == "initiating":
-            desired_initiation_cost = self._initiation_hydrolysis_cost()
-            update["requests"] = {
-                self.name: {
-                    **zero_requests,
-                    self.atp_wid: float(desired_initiation_cost),
-                    self.h2o_wid: float(desired_initiation_cost),
-                }
-            }
 
-        activity_scheduled, _, _ = self._active_replisome_gate(initial_complex_bound_sites)
+        # MATLAB `Replication.m:588-609`: always execute the 4 base subfunctions
+        # (even on an idle chromosome), and append the 4 active-replisome
+        # subfunctions only when `isAnyHelicaseBound && all(leadingStrandElongating)`.
         scheduled_subfunctions = [
             "initiateReplication",
-            "unwindAndPolymerizeDNA",
-            "freeAndBindSSBs",
-            "dissociateFreeSSBComplexes",
-            "initiateOkazakiFragment",
-            "terminateOkazakiFragment",
-            "terminateReplication",
             "ligateDNA",
+            "dissociateFreeSSBComplexes",
+            "freeAndBindSSBs",
         ]
+        if activity_scheduled:
+            scheduled_subfunctions.extend(
+                [
+                    "unwindAndPolymerizeDNA",
+                    "initiateOkazakiFragment",
+                    "terminateOkazakiFragment",
+                    "terminateReplication",
+                ]
+            )
 
         for subfunction_idx in self._rng.permutation(len(scheduled_subfunctions)):
             subfunction = scheduled_subfunctions[int(subfunction_idx)]
 
             if subfunction == "initiateReplication":
-                if replication_state != "initiating":
-                    continue
-                replication_state = self._initiate_replication_no_hint(
+                initiated = self._initiate_replication_no_hint(
                     chromosome_store=chromosome_store,
-                    allocated_state=allocated_state,
-                    substrates_now=substrates_now,
+                    enzymes_next=enzymes_next,
+                    bound_next=bound_next,
                     substrates_next=substrates_next,
                 )
-                final_replication_state = replication_state
-                replication_state_written = True
+                if initiated:
+                    replication_state = "elongating"
+                    final_replication_state = "elongating"
+                    replication_state_written = True
                 continue
 
             if subfunction == "ligateDNA":
@@ -4037,9 +4085,10 @@ class KarrReplicationProcess(Process):
                 continue
 
             if subfunction == "unwindAndPolymerizeDNA":
-                if not activity_scheduled:
-                    continue
                 complex_bound_sites = chromosome_store.get_field("complexBoundSites")
+                still_active, _, _ = self._active_replisome_gate(complex_bound_sites)
+                if not still_active:
+                    continue
                 complex_bound_sites = self._bind_initial_lagging_polymerase(
                     complex_bound_sites, enzymes_next=enzymes_next, bound_next=bound_next
                 )
@@ -4068,110 +4117,80 @@ class KarrReplicationProcess(Process):
                         f"Column {column} has an active helicase + leading polymerase "
                         "(isAnyHelicaseBound && leadingStrandElongating both true) with no "
                         "lagging polymerase bound, but the leading position does not hold "
-                        "the pre-split combined replisome complex either (MATLAB's own "
-                        "`tfs` third conjunct, Replication.m:707-709, "
-                        "`complexBoundSites(leadingPolPos)==leadPolGblIdx(1)`, is false for "
-                        "a reason other than the benign not-yet-split case). This violates "
-                        "the atomic leading/lagging split invariant "
-                        "(`_bind_initial_lagging_polymerase` always binds both together) "
-                        "and is an unsupported/inconsistent replisome state for the "
-                        "literal Okazaki-fragment topology port."
+                        "the pre-split combined replisome complex either."
                     )
                 if benign_not_ready:
                     force_complex_bound_sites_emit = True
+
                 lagging_pol_pos = self._lagging_polymerase_positions(complex_bound_sites)
                 leading_pol_pos = self._leading_polymerase_positions(complex_bound_sites)
                 leading_position = self._leading_position(leading_pol_pos)
                 lagging_position = self._lagging_position(lagging_pol_pos)
-                remaining_left_bp = max(0, leading_position[0] - self.terc_position_bp)
-                remaining_right_bp = max(0, self.terc_position_bp - leading_position[1])
-                if lagging_pol_pos[0] != -1:
-                    remaining_left_bp = max(remaining_left_bp, lagging_position[0] - self.terc_position_bp)
-                if lagging_pol_pos[1] != -1:
-                    remaining_right_bp = max(remaining_right_bp, self.terc_position_bp - lagging_position[1])
 
                 desired_step_bp = max(0, int(np.floor(self.fork_polymerization_rate_bp_per_s * dt)))
-                desired_left_bp = min(desired_step_bp, remaining_left_bp)
-                desired_right_bp = min(desired_step_bp, remaining_right_bp)
-                desired_demand = self._demand_from_progression(
-                    leading_positions=leading_position,
-                    lagging_positions=lagging_position,
-                    leading_bp_by_column=(desired_left_bp, desired_right_bp),
-                    lagging_bp_by_column=(
-                        desired_left_bp if lagging_pol_pos[0] != -1 else 0,
-                        desired_right_bp if lagging_pol_pos[1] != -1 else 0,
-                    ),
-                )
-                update["requests"] = {
-                    self.name: {wid: float(desired_demand.get(wid, 0)) for wid in zero_requests}
-                }
-
-                actual_left_bp = 0
-                actual_right_bp = 0
-                if desired_left_bp > 0 or desired_right_bp > 0:
-                    available = {
-                        wid: self._allocated_remaining(
+                dntp_available = np.asarray(
+                    [
+                        self._allocated_remaining(
                             allocated_state=allocated_state,
                             substrates_now=substrates_now,
                             substrates_next=substrates_next,
                             wid=wid,
                         )
-                        for wid in zero_requests
-                    }
-                    limiting_ratios: list[float] = []
-                    for wid, req in desired_demand.items():
-                        if req > 0:
-                            limiting_ratios.append(float(available.get(wid, 0)) / float(req))
-                    scale = float(
-                        np.clip(min(limiting_ratios) if limiting_ratios else 1.0, a_min=0.0, a_max=1.0)
-                    )
-
-                    actual_left_bp = int(np.floor(desired_left_bp * scale))
-                    actual_right_bp = int(np.floor(desired_right_bp * scale))
-
-                    while actual_left_bp > 0 or actual_right_bp > 0:
-                        demand = self._demand_from_progression(
-                            leading_positions=leading_position,
-                            lagging_positions=lagging_position,
-                            leading_bp_by_column=(actual_left_bp, actual_right_bp),
-                            lagging_bp_by_column=(
-                                actual_left_bp if lagging_pol_pos[0] != -1 else 0,
-                                actual_right_bp if lagging_pol_pos[1] != -1 else 0,
-                            ),
-                        )
-                        if all(demand[wid] <= available.get(wid, 0) for wid in demand):
-                            break
-                        if actual_left_bp >= actual_right_bp and actual_left_bp > 0:
-                            actual_left_bp -= 1
-                        elif actual_right_bp > 0:
-                            actual_right_bp -= 1
+                        for wid in self.dntp_wids
+                    ],
+                    dtype=np.int64,
+                )
+                atp_available = self._allocated_remaining(
+                    allocated_state=allocated_state,
+                    substrates_now=substrates_now,
+                    substrates_next=substrates_next,
+                    wid=self.atp_wid,
+                )
+                h2o_available = self._allocated_remaining(
+                    allocated_state=allocated_state,
+                    substrates_now=substrates_now,
+                    substrates_next=substrates_next,
+                    wid=self.h2o_wid,
+                )
 
                 advance_result = self._advance_replication_forks(
                     chromosome_store=chromosome_store,
                     complex_bound_sites=complex_bound_sites,
-                    budget_left_bp=actual_left_bp,
-                    budget_right_bp=actual_right_bp,
+                    budget_left_bp=desired_step_bp,
+                    budget_right_bp=desired_step_bp,
                     enzymes_next=enzymes_next,
                     bound_next=bound_next,
+                    dntp_available=dntp_available,
+                    atp_water_available=min(atp_available, h2o_available),
                 )
-                real_left_bp = int(advance_result["actual_left_bp"])
-                real_right_bp = int(advance_result["actual_right_bp"])
-                real_demand = self._demand_from_progression(
+                lead_adv = tuple(int(bp) for bp in advance_result["leading_advance_by_column"])
+                lag_adv = tuple(int(bp) for bp in advance_result["lagging_actual_by_column"])
+                unwind_adv = tuple(int(bp) for bp in advance_result.get("unwind_by_column", lead_adv))
+
+                dntp_used = self._exact_dntp_counts_from_progression(
                     leading_positions=leading_position,
                     lagging_positions=lagging_position,
-                    leading_bp_by_column=tuple(
-                        int(bp) for bp in advance_result["leading_advance_by_column"]
-                    ),
-                    lagging_bp_by_column=tuple(
-                        int(bp) for bp in advance_result["lagging_actual_by_column"]
-                    ),
+                    leading_bp_by_column=lead_adv,
+                    lagging_bp_by_column=lag_adv,
                 )
-                for wid, amount in real_demand.items():
-                    if int(amount) > 0:
-                        substrates_next[wid] = float(substrates_next.get(wid, 0.0) - float(amount))
+                for idx, wid in enumerate(self.dntp_wids):
+                    amt = int(dntp_used[idx])
+                    if amt > 0:
+                        substrates_next[wid] = float(substrates_next.get(wid, 0.0) - float(amt))
+                polymerized_nt = int(np.sum(dntp_used))
+                if polymerized_nt > 0:
+                    substrates_next[self.ppi_wid] = float(
+                        substrates_next.get(self.ppi_wid, 0.0) + float(polymerized_nt)
+                    )
 
-                unwound_bp = int(real_demand.get(self.atp_wid, 0))
+                unwound_bp = int(sum(max(0, bp) for bp in unwind_adv))
                 if unwound_bp > 0:
+                    substrates_next[self.atp_wid] = float(
+                        substrates_next.get(self.atp_wid, 0.0) - float(unwound_bp)
+                    )
+                    substrates_next[self.h2o_wid] = float(
+                        substrates_next.get(self.h2o_wid, 0.0) - float(unwound_bp)
+                    )
                     substrates_next[self.adp_wid] = float(
                         substrates_next.get(self.adp_wid, 0.0) + float(unwound_bp)
                     )
@@ -4181,24 +4200,17 @@ class KarrReplicationProcess(Process):
                     substrates_next[self.h_wid] = float(
                         substrates_next.get(self.h_wid, 0.0) + float(unwound_bp)
                     )
-                polymerized_nt = sum(int(real_demand.get(wid, 0)) for wid in self.dntp_wids)
-                if polymerized_nt > 0:
-                    substrates_next[self.ppi_wid] = float(
-                        substrates_next.get(self.ppi_wid, 0.0) + float(polymerized_nt)
-                    )
 
                 chromosome_store.set_field("polymerizedRegions", advance_result["polymerized"])
                 chromosome_store.set_field("complexBoundSites", advance_result["complex_bound_sites"])
                 chromosome_store.set_field("strandBreaks", advance_result["strand_breaks"])
                 fork_position_update = {
-                    "left": float(real_left_bp),
-                    "right": float(real_right_bp),
+                    "left": float(lead_adv[0]),
+                    "right": float(lead_adv[1]),
                 }
                 continue
 
             if subfunction == "initiateOkazakiFragment":
-                if not activity_scheduled:
-                    continue
                 next_complex_bound_sites = self._initiate_okazaki_fragments(
                     polymerized=chromosome_store.get_field("polymerizedRegions"),
                     complex_bound_sites=chromosome_store.get_field("complexBoundSites"),
@@ -4210,8 +4222,6 @@ class KarrReplicationProcess(Process):
                 continue
 
             if subfunction == "terminateOkazakiFragment":
-                if not activity_scheduled:
-                    continue
                 next_complex_bound_sites, next_strand_breaks = self._terminate_okazaki_fragments_no_hint(
                     chromosome_store=chromosome_store,
                     complex_bound_sites=chromosome_store.get_field("complexBoundSites"),
@@ -4223,11 +4233,11 @@ class KarrReplicationProcess(Process):
                 continue
 
             if subfunction == "terminateReplication":
-                if not activity_scheduled:
-                    continue
                 next_replication_state = self._terminate_replication_no_hint(
                     chromosome_store=chromosome_store,
                     complex_bound_sites=chromosome_store.get_field("complexBoundSites"),
+                    enzymes_next=enzymes_next,
+                    bound_next=bound_next,
                     replication_state=replication_state,
                 )
                 if next_replication_state != replication_state:
@@ -4235,8 +4245,6 @@ class KarrReplicationProcess(Process):
                     completion_update = self._completion_update()["chromosome"]
                     final_replication_state = str(completion_update["replication_state"])
                     replication_state_written = True
-                    if final_replication_state == "complete":
-                        chromosome_store.set_field("polymerizedRegions", self._completed_polymerized_regions())
                     if "events" in completion_update:
                         completion_events = {
                             str(event): float(count)
@@ -4251,8 +4259,21 @@ class KarrReplicationProcess(Process):
         final_strand_breaks = chromosome_store.get_field("strandBreaks")
 
         chromosome_update: dict[str, Any] = {}
-        if not self._triplet_equal(initial_polymerized, final_polymerized):
+        polymerized_changed = not self._triplet_equal(initial_polymerized, final_polymerized)
+        if polymerized_changed:
             chromosome_update["polymerizedRegions"] = final_polymerized.to_state()
+            hidden_in = chromosome_state.get(CHROMOSOME_HIDDEN_STATE_KEY)
+            if isinstance(hidden_in, dict) and hidden_in:
+                ds_regions = self._calc_double_stranded_regions(final_polymerized)
+                chromosome_store.set_hidden_sparse_field("doubleStrandedRegions", ds_regions)
+                prev_val = int(hidden_in.get("validated_polymerizedRegions", 0))
+                chromosome_store.set_hidden_scalar("validated_polymerizedRegions", prev_val + 1)
+                chromosome_store.set_hidden_scalar("validated_doubleStrandedRegions", prev_val + 1)
+                updated_hidden = dict(hidden_in)
+                updated_hidden["doubleStrandedRegions"] = ds_regions.to_state()
+                updated_hidden["validated_polymerizedRegions"] = prev_val + 1
+                updated_hidden["validated_doubleStrandedRegions"] = prev_val + 1
+                chromosome_update[CHROMOSOME_HIDDEN_STATE_KEY] = updated_hidden
         if force_complex_bound_sites_emit or not self._triplet_equal(
             initial_complex_bound_sites, final_complex_bound_sites
         ):
