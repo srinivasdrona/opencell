@@ -1,5 +1,20 @@
 # ProteinProcessingI Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`PPI-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(integrated via `fd847c2` / `7e3646c`, cross-branch reconciled at `d37154c`).
+The accepted primary-source repair and source-owned before/projection adapter
+match `ProteinProcessingI.m` cleavage stoichiometry, live precursor/enzyme
+authority, and same-tick grant-backed writeback while preserving Cohort-1
+shared-mass, P10b, and PM-codec closure (`opencell/vivarium/karr_protein_processing_i.py`).
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=20`, 86 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/ProteinProcessingI/latest/`),
+with the registered deterministic-convergence H12 disclosure preserved.
+All text below is the historical pre-repair audit and does not reopen `PPI-DEVIATIONS`.
+
 Process name: `ProteinProcessingI`  
 Audited files:
 - `data/schemas/per_process_wiring/ProteinProcessingI.yaml`

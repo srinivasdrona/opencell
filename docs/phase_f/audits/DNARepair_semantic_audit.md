@@ -1,5 +1,22 @@
 # DNARepair Semantic Wiring Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`DNA-REP-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `75c00e3` / `d90668d`, independently accepted at `932c1a3` / `9780d4e`,
+reconciled at `d37154c`). `opencell/vivarium/karr_dna_repair.py` declares all 26
+active / 277 fixture substrates and 8 consumed substrates, implements exact
+`calcResourceRequirements_Current` with strict `substrates_allocated` bounding,
+full BER/NER/HR/Polymerize/Ligate/RM/DisA pathways in `randperm(8)` order with
+shared `ChromosomeStore` footprints and `_shared_rand_stream_state`, and wires
+same-tick `RequestCalculatorDNARepair -> karr_allocation_step -> KarrDNARepairEvolutionStep`
+in chassis v5/v6.
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=200`, 88 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/DNARepair/latest/`).
+All text below is the historical pre-repair audit and does not reopen `DNA-REP-DEVIATIONS`.
+
 ## Deliberate Action Prefix v2
 ### Beat 1 - Contract
 - Required behavior: verify/falsify row-level DNARepair semantic claims against MATLAB process behavior and OC runtime behavior using claim-level verdicts (`VERIFIED|ROW_WRONG|CODE_DEVIATES|MISSING`).

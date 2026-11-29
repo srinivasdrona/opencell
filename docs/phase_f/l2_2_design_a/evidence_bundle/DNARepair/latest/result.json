@@ -23,24 +23,24 @@
         },
         "conditional_scaled_distance_threshold": 1.0,
         "conditional_scaled_w1_per_component": {
-          "component_1": 0.0,
-          "component_2": 0.0,
+          "component_1": 0.5201342281879194,
+          "component_2": 0.5369127516778524,
           "component_3": 0.0,
           "component_4": 0.0,
           "component_5": 0.0
         },
         "conditional_w1_per_component": {
-          "component_1": 0.0,
-          "component_2": 0.0,
+          "component_1": 0.5201342281879194,
+          "component_2": 0.5369127516778524,
           "component_3": 0.0,
           "component_4": 0.0,
           "component_5": 0.0
         },
-        "event_rate_diff": 0.0013000000000000025,
+        "event_rate_diff": 0.0307,
         "event_rate_threshold": 0.1,
         "joint_verdict": "PASS",
         "n_events_karr": 289,
-        "n_events_oc": 302
+        "n_events_oc": 596
       },
       "is_event_channel": false,
       "is_primary": true,
@@ -52,13 +52,13 @@
       "aggregation": "per_tick_vector_w1_mean",
       "is_event_channel": false,
       "is_primary": false,
-      "ks_pvalue": 1.0,
-      "ks_stat": 9.386281588419365e-06,
+      "ks_pvalue": 0.9970678775841859,
+      "ks_stat": 0.00034079422382671254,
       "n_nonzero_karr": 10892,
-      "n_nonzero_oc": 10918,
+      "n_nonzero_oc": 11836,
       "per_sample_w1_summary": {
-        "max": 0.010830324909747335,
-        "mean": 0.0006227436823104716,
+        "max": 0.02527075812274371,
+        "mean": 0.00108050541516246,
         "min": 0.0
       },
       "q95_null": 6.740843953068657,
@@ -71,19 +71,19 @@
         "stddev": 227.8995757279823
       },
       "samples_oc": {
-        "kurtosis": 1649.6378845046731,
-        "max": 15502.0,
-        "mean": 10.989791696750903,
+        "kurtosis": 1649.519312606886,
+        "max": 15501.0,
+        "mean": 10.990016967509025,
         "min": 0.0,
-        "skew": 35.303158078631824,
-        "stddev": 227.89954667064575
+        "skew": 35.30179386474169,
+        "stddev": 227.89359110190222
       },
       "threshold": 20.222531859205972,
       "verdict": "SEED_NOISE",
-      "w1_oc_vs_karr": 0.0006227436823104716,
+      "w1_oc_vs_karr": 0.00108050541516246,
       "w1_oc_vs_karr_ci95": [
-        6.045903555956737,
-        6.795482861010895
+        6.046148546931466,
+        6.795724963898983
       ]
     }
   },
@@ -150,7 +150,7 @@
     49
   ],
   "ticks": 200,
-  "timestamp": "2026-08-06T10:08:14.675876+00:00",
+  "timestamp": "2026-11-28T22:20:55.671887+00:00",
   "verdict": "PASS",
   "warnings": []
 }

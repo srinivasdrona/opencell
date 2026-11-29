@@ -1,17 +1,399 @@
 {
-  "generated_at": "2026-08-06T11:31:29.121124+00:00",
+  "generated_at": "2026-11-28T21:34:43.092804+00:00",
   "inputs": [
     {
-      "path": "data/m1_sources/karr_native/per_process_traces_v2/ProteinProcessingI_100ticks.mat",
-      "sha256": "0907939bf5d15a0c7a119d7155e6fd373bff2ffc64985f9a0fd2fade30408eb2"
-    },
-    {
       "path": "tests/vivarium/l2_2_design_a_runner.py",
-      "sha256": "5cd107f5e64b252dbe4b2bc41b493d2687450636e5b69e976d3571337422abee"
+      "sha256": "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_runner_helpers.py",
-      "sha256": "a5046d6e3357f898573427e7d32bfac252a26f465578eafac87792c62663aeca"
+      "sha256": "de48156f10769bb445544169873cb57c5709f9a493b54c67ee9fd9d8c547d9e0"
+    },
+    {
+      "path": "tests/vivarium/_l2_2_design_a_projections.py",
+      "sha256": "2de64997bc27fe392a4572e9908dca382c40dc6ca6b62d486da73c91d3692a45"
+    },
+    {
+      "path": "opencell/vivarium/__init__.py",
+      "sha256": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
+    },
+    {
+      "path": "opencell/analysis/cell_mass.py",
+      "sha256": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae"
+    },
+    {
+      "path": "opencell/vivarium/karr_observability_step.py",
+      "sha256": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285"
+    },
+    {
+      "path": "tests/vivarium/l2_replay_common.py",
+      "sha256": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a"
+    },
+    {
+      "path": "scripts/l22_evidence/schema.py",
+      "sha256": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18"
+    },
+    {
+      "path": "opencell/vivarium/protein_state.py",
+      "sha256": "85a626e158b19a68941a40c003f313ac5ba9bd2e9108339f7d11e637bf8a5b8b"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_activation.py",
+      "sha256": "c3cee463dd8919274be9f0d1d41f15b3ef78c7668c1b550c50a813449272cb76"
+    },
+    {
+      "path": "opencell/m1/karr_metabolism.py",
+      "sha256": "837f513dd9949fa59cd7d3dcce5c9c70176e7213c57cb8f208492bce63a12a06"
+    },
+    {
+      "path": "opencell/m2/transcription.py",
+      "sha256": "d36eea6470a5843b02679e08ae847199335dcde3b62487d03abeae7e6fa5590f"
+    },
+    {
+      "path": "opencell/m3/translation.py",
+      "sha256": "e360d220e7c920f6c7e2c913187899867a042888d57804ee96d8e29b17b5c122"
+    },
+    {
+      "path": "opencell/data/__init__.py",
+      "sha256": "4a49dfb9a8940ebeca133c80910beccb60a93341730558b24bb35a0d14029f54"
+    },
+    {
+      "path": "opencell/data/substrate_mass_classes.py",
+      "sha256": "8253863216b39261275b02db88b9e4494a5cee3356f818029c5c9248e89a0e76"
+    },
+    {
+      "path": "data/karr_fixtures/parameters.json",
+      "sha256": "d93c9af3bcaf47cefb893d048fa2055008d3cb47b5a3c27f8e2b051eec13cd47"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3_vocab.json",
+      "sha256": "4f46664cba1f7c010f2cd4bcea7adf03da72aa151716cef181165b9d1a12da27"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.json",
+      "sha256": "f2b4f8cdcd27b4f56443a1e4334b6c7f96693d1cae038e787b958de062edb869"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.npz",
+      "sha256": "0d72b003f68f7efaf0d138f0f762fea20eba8a242964ad9880d34ffab76ec3ab"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.json",
+      "sha256": "fb795fbba29372867c05d82aa1c5d46e9e226ddac352beb6d3365aa9ffcd8b3d"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.npz",
+      "sha256": "25fcce837a96e85b66e180b4d3f15e16dcf8145bc76ff22db115dd055e93f9c4"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.json",
+      "sha256": "12f989039f32a92355472ee8dbca803c329605566dfbe81a95e1e8f1673634a8"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.npz",
+      "sha256": "9351eefacb327a6df7bad8bdb8f367c9ad17e2333f2756de03f4c3d0a03dd32c"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Rna_flat.mat",
+      "sha256": "67b8bd3ee6965e4220de3f8ca7f9faeeb7f3f5199e7c21eee1b616c1d9a7fc1d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinMonomer_flat.mat",
+      "sha256": "4b59dbd5d2e07bb724ec9145c0f2488062866c8dab208be7de0701cbbca70e27"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinComplex_flat.mat",
+      "sha256": "ca12556ff283f60106213eec85e77fadd068d37d32c8319ec0a06be6257dab13"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinActivation_flat.mat",
+      "sha256": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingI_flat.mat",
+      "sha256": "0a4ce7ad57266e4c1241f7fba34e6e9a20183855f8f396ca70e7b23d63acd535"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingII_flat.mat",
+      "sha256": "a386207b68bc7d306b8385a0a0aa34ea28bc68d2af0f1530da113f80808699af"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinModification_flat.mat",
+      "sha256": "b89663e37c5ab6a68a8f978e670ecbedf05c5a2af4a5569b4e83d803b2c5807b"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinTranslocation_flat.mat",
+      "sha256": "1c02cba3d4422d7384a3d0c369b4bb02585705b9bed37d72c9c7b87515b0b41d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/TerminalOrganelleAssembly_flat.mat",
+      "sha256": "cdf3c89d8f32cd429d130cc650b01c53f855a520faa796e318dbead75bcbeabe"
+    },
+    {
+      "path": "opencell/vivarium/karr_trna_aminoacylation.py",
+      "sha256": "52b8e27ed12c2debfae601bff26b94e2debd440f4d5900c64ab08700fd3626df"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_processing_i.py",
+      "sha256": "74d05194ccbde2aa7838417dcc2be73047b110b68ef347f4ac4d7ce25ca4b705"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/MacromolecularComplexation_flat.mat",
+      "sha256": "658e25f30acd8ea84f7bf4b1b2536bf994ad389d9cb575dfeefbf628fe151f01"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/RibosomeAssembly_flat.mat",
+      "sha256": "d1b17ea39a9b90fe1dd3ae400e4c976e507aa22802d65f8c2544daeda76020ec"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2/ProteinProcessingI_100ticks.mat",
+      "seed": 0,
+      "sha256": "0907939bf5d15a0c7a119d7155e6fd373bff2ffc64985f9a0fd2fade30408eb2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s001/ProteinProcessingI_100ticks.mat",
+      "seed": 1,
+      "sha256": "8a8491532d39deaaf8f2f7100ce3c7bd8432c3628f8f3c9929008c99476dbef7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s002/ProteinProcessingI_100ticks.mat",
+      "seed": 2,
+      "sha256": "b866d2d3a3cd4b07a36ddf8cedff39f4c9c687694905dafd6dc4e26f30719e28"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s003/ProteinProcessingI_100ticks.mat",
+      "seed": 3,
+      "sha256": "721e6f2d5d186e32ac8697de1bea29b9eb5dc5a70f715b06da48d482e18cb7ed"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s004/ProteinProcessingI_100ticks.mat",
+      "seed": 4,
+      "sha256": "e2e727e82763073dce645504c233aee6b967a899f804ae3d4e77a26db6babf24"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s005/ProteinProcessingI_100ticks.mat",
+      "seed": 5,
+      "sha256": "b8e45dd89e1089ef8bd58c23c3d736d81a731eeb565a432f06ea140c71d975e8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s006/ProteinProcessingI_100ticks.mat",
+      "seed": 6,
+      "sha256": "b1f4b527e364a57a9cc9dbeb28426cc4686bbf4c331bd7364d0b591ca94e424f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s007/ProteinProcessingI_100ticks.mat",
+      "seed": 7,
+      "sha256": "635d78b123d0bf973842f83ea153b15e5e1e74611ade4bc179d670a40ee08bae"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s008/ProteinProcessingI_100ticks.mat",
+      "seed": 8,
+      "sha256": "fd87fc91a29ad832aa3b8f54675417991ad994868781a3cce0f5947c504a3bca"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s009/ProteinProcessingI_100ticks.mat",
+      "seed": 9,
+      "sha256": "db07587e53190e8da57663bc51dfe1e65dcf621be2831924905ae6f6a7d6e2cb"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s010/ProteinProcessingI_100ticks.mat",
+      "seed": 10,
+      "sha256": "3ab9567191157ad12cbb96547750525da94035aad19db877d3f591557b72e804"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s011/ProteinProcessingI_100ticks.mat",
+      "seed": 11,
+      "sha256": "58e9230862b99928905a8d513eb16de59916dd5dbd583dfcf169f3fc44864865"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s012/ProteinProcessingI_100ticks.mat",
+      "seed": 12,
+      "sha256": "5a51cb0cadd6bc5f5329c3dcd7411c1194d62adfc2c8a0bcfe9d45e0abb21e17"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s013/ProteinProcessingI_100ticks.mat",
+      "seed": 13,
+      "sha256": "61e57093f86d6d9879928bf847e38ec899abe6de1c3d87530dd874179412dba7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s014/ProteinProcessingI_100ticks.mat",
+      "seed": 14,
+      "sha256": "98a94f17c4353f3499b612fc43a7af3e54dc1a37cb6664ceeea4e645b69015e8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s015/ProteinProcessingI_100ticks.mat",
+      "seed": 15,
+      "sha256": "b62222820f303c5ac78635626ae322a2c26ede27e3548f60aa9a466d1b720e3d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s016/ProteinProcessingI_100ticks.mat",
+      "seed": 16,
+      "sha256": "3a042c5bbefa643b0b81cc48aa1c4a9a43c5b99dc5f0f65442026d190fda82a4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s017/ProteinProcessingI_100ticks.mat",
+      "seed": 17,
+      "sha256": "9bb9087063c1ab913dbb1ce5d2f715774a6f8cd638e415c000ac0de0cc905028"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s018/ProteinProcessingI_100ticks.mat",
+      "seed": 18,
+      "sha256": "3b26fb4db4b1888f275b7a3aeedf6f3a4c998303b32e35f58c2dd9b95b251e16"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s019/ProteinProcessingI_100ticks.mat",
+      "seed": 19,
+      "sha256": "44cb86b350ea2425c2d01cfd088a7a28675f7a748e7605c6c196a6e9ce9c378a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s020/ProteinProcessingI_100ticks.mat",
+      "seed": 20,
+      "sha256": "e3b214dc82ab69564b550b65cef039cdc8b23b537fda7e8205a28afc849eb243"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s021/ProteinProcessingI_100ticks.mat",
+      "seed": 21,
+      "sha256": "f219c6ebe1b292df2b7ce0ca0a146424bf6a84d3b7cb680108a0cbf396655e02"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s022/ProteinProcessingI_100ticks.mat",
+      "seed": 22,
+      "sha256": "41fb69bc150d8d4d5770d6cbc15badf7a2e44c05cb61bcea4a5f201cd3c15415"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s023/ProteinProcessingI_100ticks.mat",
+      "seed": 23,
+      "sha256": "54853ab56bd965fcb36fdd1a874aa50a318641387852ab3b11663dc1cd95f829"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s024/ProteinProcessingI_100ticks.mat",
+      "seed": 24,
+      "sha256": "20bff452a23659934aea3c0ae937d0f2d7d3957a1090bfdb6b641c1ee4c1f4c6"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s025/ProteinProcessingI_100ticks.mat",
+      "seed": 25,
+      "sha256": "632dde1e465494ab7e4cb9b5a402a777f16e28408bbe1a2ecc8bbe0f753a94da"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s026/ProteinProcessingI_100ticks.mat",
+      "seed": 26,
+      "sha256": "f7b5ee09736c9af1db63141db2e2ab221bc2088527c7fa926f5b395e72fcbbe7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s027/ProteinProcessingI_100ticks.mat",
+      "seed": 27,
+      "sha256": "8152a0c5586e29d4bbe02551186057e23610e45ada1b1d6bd9c13751488c0bee"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s028/ProteinProcessingI_100ticks.mat",
+      "seed": 28,
+      "sha256": "7cd6498fbdfa2f7857bd5d1787350e9587ff81221ea1fde61b5a2d0d47b346a9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s029/ProteinProcessingI_100ticks.mat",
+      "seed": 29,
+      "sha256": "98ecb99431d6d5561887fc6ccab1ae647492254833b7ee9d6ed6a249262c28cc"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s030/ProteinProcessingI_100ticks.mat",
+      "seed": 30,
+      "sha256": "315e08ac25c38bda00330008991385bd37315e880758e214c5df18334a11b151"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s031/ProteinProcessingI_100ticks.mat",
+      "seed": 31,
+      "sha256": "ddfabbb80e7a5f36a8682b5c48b1022eb38db91de6072faf31d5ef7930452733"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s032/ProteinProcessingI_100ticks.mat",
+      "seed": 32,
+      "sha256": "23e34bb9a0c04a1b8bd53db8519701fefcdaab08fb9537487c91ad57e929bb27"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s033/ProteinProcessingI_100ticks.mat",
+      "seed": 33,
+      "sha256": "a686fb959aeac0b5305c51635fc95e97de45323460f8ecfbe47c53f15c621a1e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s034/ProteinProcessingI_100ticks.mat",
+      "seed": 34,
+      "sha256": "786c92ba9052a95e56c786fd2ca6c9865dad83b7ad98bbc6220e4d4b7a5a2169"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s035/ProteinProcessingI_100ticks.mat",
+      "seed": 35,
+      "sha256": "f864163908cd735ea8c350052829531d26852162fa9578ed360aa254f7c10ee9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s036/ProteinProcessingI_100ticks.mat",
+      "seed": 36,
+      "sha256": "946ff9ddaf91a1225fae9027ca9c6c0830eae5e400f0f010f8d6d8db0e7edfaa"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s037/ProteinProcessingI_100ticks.mat",
+      "seed": 37,
+      "sha256": "962612eb99f1ec7d640ff4a843a75779604fcbfd76d520cf2705f4fdf6779e97"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s038/ProteinProcessingI_100ticks.mat",
+      "seed": 38,
+      "sha256": "4a164556a878f1b376f79f230207c30e957356254800f3b8cffe4b859d4c66f2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s039/ProteinProcessingI_100ticks.mat",
+      "seed": 39,
+      "sha256": "a44d964bfd3bf36430b559fc54fb0a7b3b52e3f44a213bfb99d8f93314813d93"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s040/ProteinProcessingI_100ticks.mat",
+      "seed": 40,
+      "sha256": "db5cad39b70d70d30afc5fc809cdff8e18630f4a891166edb812df7b4d91e98e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s041/ProteinProcessingI_100ticks.mat",
+      "seed": 41,
+      "sha256": "ddef117fa8801101a76d131289a8af36bdf834b1d3e32937c1b19d0bd516bf1f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s042/ProteinProcessingI_100ticks.mat",
+      "seed": 42,
+      "sha256": "0119ecda4a156e1b57ab1d208fd9866a0cf7e889f27b76aa8314290b5821a75d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s043/ProteinProcessingI_100ticks.mat",
+      "seed": 43,
+      "sha256": "6e472210512dc02c143f6962b3986fd0a88dc52de28a252199ba07932a890088"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s044/ProteinProcessingI_100ticks.mat",
+      "seed": 44,
+      "sha256": "199972bf84d7927fa4a24520952012ac666e4e1c6d2d7b957c0ba0c5d216de42"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s045/ProteinProcessingI_100ticks.mat",
+      "seed": 45,
+      "sha256": "7734c3c961d9fd6df05d18637e4b7076d6ba1661aa186a6a4b46f15378cde773"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s046/ProteinProcessingI_100ticks.mat",
+      "seed": 46,
+      "sha256": "96022ea1b0fa173bc0f95410a0bf568fabde2e9358e228310d79c2ed7814ea18"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s047/ProteinProcessingI_100ticks.mat",
+      "seed": 47,
+      "sha256": "86ff72e8bc6709cfff637d7a61ebbef47d49abfcd3ea40e73b28525c70c09bf3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s048/ProteinProcessingI_100ticks.mat",
+      "seed": 48,
+      "sha256": "95fd4f8f82e73bbc9d6edcadd7fb6026ea0df06054bfc46739e5aa2f18a9894d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s049/ProteinProcessingI_100ticks.mat",
+      "seed": 49,
+      "sha256": "5bf7897d06c1d16dd6dd8abd909f0fba6b62ab276e7a2edbed7414c0bfdf93ed"
     }
   ],
   "m_ticks": 20,

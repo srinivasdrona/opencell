@@ -178,12 +178,12 @@
     {
       "kind": "code",
       "path": "opencell/vivarium/karr_ftsz_polymerization.py",
-      "sha256": "5e14d726723f01c6fb126725840add3d5a77da17701288db3cfd0c88bcace0cb"
+      "sha256": "1959485b63c2845cec5615b80819effd611400733d37af354b31c54d14dec899"
     },
     {
       "kind": "code",
       "path": "tests/vivarium/l2_replay_common.py",
-      "sha256": "1a534b3fadc53a08bbc2365c95505c9d35766878b6286461cc4381d40ffe1215"
+      "sha256": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a"
     }
   ],
   "m_ticks": 200,

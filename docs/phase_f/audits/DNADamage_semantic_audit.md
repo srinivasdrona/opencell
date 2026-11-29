@@ -1,5 +1,23 @@
 # DNADamage Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`DNA-DMG-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `922b221` / `ab3c901`, independently accepted at `4ad2aa0` / `363e5ae`,
+reconciled at `d37154c`). `opencell/vivarium/karr_dna_damage.py` coerces logical
+damage channels to 1, excludes canonical `m6ADIndexs` (481) from `damagedSites`
+and accessibility, updates in-tick chromosome state sequentially, enforces
+strict `substrates_allocated` H2O grant bounding, advances shared
+`chromosome._shared_rand_stream_state`, implements MATLAB 5'/3' shifts across
+all 7 damage channels, wires `RequestCalculatorDNADamage` in chassis v6, and
+conserves all 8 small-molecule species (including `CSN`) in `CellMassProjection`.
+
+Fresh common-HEAD `0edda225` event-class gate (`N=50`, `M=20`, `uvb_mechanism`,
+60 consumed inputs, `inputs_verified=true`, tracked `canary_verify.json` and
+`full_verify.json`) scores `PASS` with `reasons=[]` on both portable and strict
+(`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/DNADamage/latest_event/`).
+All text below is the historical pre-repair audit and does not reopen `DNA-DMG-DEVIATIONS`.
+
 ## Header
 - Process name: `DNADamage` (`dna_damage`)
 - Header note: `COMPLETE`

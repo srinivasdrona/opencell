@@ -1,5 +1,20 @@
 # ProteinDecay Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`PDEC-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `546e5fb` / `40b8494`, Design-A full-matrix adapter at `722cd7f`,
+independently accepted at `9990cf1` / `c29f811`, reconciled at `d37154c`).
+`opencell/vivarium/karr_protein_decay_light.py` implements the full 5-stage
+`ProteinDecay.m` order with canonical 6-compartment vectors, elementwise
+`_accumulate_vector` Engine updaters, strict `substrates_allocated` grant
+bounding across all 6 consumed substrates, and exact 4-branch `RequestCalculatorPD`.
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=200`, 85 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/ProteinDecay/latest/`).
+All text below is the historical pre-repair audit and does not reopen `PDEC-DEVIATIONS`.
+
 ## Header
 - Process name: `ProteinDecay` (`protein_decay`)
 - Audited files:

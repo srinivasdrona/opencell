@@ -1,5 +1,21 @@
 # ReplicationInitiation Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`REPLINIT-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `134bf42`, M200 1-based `metadata/rng_seed` loader hardened at `2cfbbc3`,
+independently accepted at `886c903` / `9d14663`, reconciled at `d37154c`).
+`opencell/vivarium/karr_replication_initiation.py` implements exact MATLAB
+`calcResourceRequirements_Current`, same-tick request->allocation->evolution
+step handshake, shared allocated ATP budget, fixture-derived `membraneConc`,
+canonical `complex.counts` conservation, and reconciled wiring metadata.
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=200`, 89 consumed inputs,
+`inputs_verified=true`, all 50 1-based `rng_seed` traces verified) scores `PASS`
+with `reasons=[]` on both portable and strict (`--verify-input-files`) audits
+(`docs/phase_f/l2_2_design_a/evidence_bundle/ReplicationInitiation/latest/`).
+All text below is the historical pre-repair audit and does not reopen `REPLINIT-DEVIATIONS`.
+
 ## Header
 - Process name: `ReplicationInitiation`
 - Process slug: `replication_initiation`

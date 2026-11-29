@@ -1,5 +1,22 @@
 # Cytokinesis Semantic Wiring Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`CYT-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `5009ce6` / `89c542f`, independently accepted at `c3fb65b` / `c24ce1d`,
+reconciled at `d37154c`). `opencell/vivarium/karr_cytokinesis.py` removes the
+legacy zero-GTP compatibility slot (`gtp_wid`/`GTP`), implements MATLAB
+`calc_resource_requirements_lifecycle()` (`Cytokinesis.m:138-159,286-300`),
+wires same-tick `RequestCalculatorCytokinesis -> karr_allocation_step -> KarrCytokinesisEvolutionStep`
+with `H2O` allocation and shared `geometry`/`ftsZRing`/`complex.counts`/`boundEnzymes`
+stores in chassis v5/v6 conserving `CellMassProjection`.
+
+Fresh common-HEAD `0edda225` event-class gate (`N=20`, `M=5000`, 26 consumed
+inputs, `inputs_verified=true`, division-cohort selector) scores `PASS` with
+`reasons=[]` on both portable and strict (`--verify-input-files`) audits
+(`docs/phase_f/l2_2_design_a/evidence_bundle/Cytokinesis/latest_event/`).
+All text below is the historical pre-repair audit and does not reopen `CYT-DEVIATIONS`.
+
 ## Header
 - Process name: `Cytokinesis` (`cytokinesis`)
 - Audited files: `data/schemas/per_process_wiring/Cytokinesis.yaml`; `data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/+process/Cytokinesis.m`; `opencell/vivarium/karr_cytokinesis.py`; `data/m1_sources/WholeCell/src/+edu/+stanford/+covert/+cell/+sim/@Simulation/evolveState.m`; `opencell/vivarium/karr_composite.py`

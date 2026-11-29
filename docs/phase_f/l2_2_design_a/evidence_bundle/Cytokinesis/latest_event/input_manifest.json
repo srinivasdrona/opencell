@@ -163,7 +163,7 @@
     {
       "kind": "code",
       "path": "scripts/l2_event/cytokinesis_n20_gate.py",
-      "sha256": "cf5ef8586d43114a4601ecdb8862106ed49f81253c333d03b4cdca355151a0ae"
+      "sha256": "8466849802d4512f199657876d7757e5a17baaf09c3f0ccf695df346d80e91c2"
     },
     {
       "kind": "code",
@@ -183,7 +183,7 @@
     {
       "kind": "code",
       "path": "opencell/vivarium/karr_cytokinesis.py",
-      "sha256": "eb0e21990b1acc0513bc627d956ea32d052c9b4ecd5ec76bb59ed21581deaab3"
+      "sha256": "33dffb32cff6de0d342927135de4592144e49dd52a638d7383b3de9398dc8c61"
     },
     {
       "kind": "code",

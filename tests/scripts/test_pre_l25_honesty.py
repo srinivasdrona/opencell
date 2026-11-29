@@ -268,17 +268,38 @@ def test_tracked_baseline_is_current_and_fail_closed() -> None:
         for row in evidence["rows"]
         if row["mechanical_verdict"] == "PASS" and row["green"] and not row["reasons"]
     }
-    copied = json.loads(
-        (
-            REPO_ROOT
-            / "docs/phase_f/pre_l25/acceptance/cohort1_final_10393/COPIED_FILES.json"
-        ).read_text(encoding="utf-8")
-    )
-    accepted_cohort = {
-        Path(path).parts[-3] for path in copied["accepted_packet"]
+    expected_passing = {
+        # 5 Cohort-1 refreshed on 0edda225
+        "ProteinModification",
+        "ProteinProcessingII",
+        "ProteinTranslocation",
+        "RNAModification",
+        "RNAProcessing",
+        # 8 Tranche-2/3/4 Design-A on 0edda225
+        "DNARepair",
+        "MacromolecularComplexation",
+        "Metabolism",
+        "ProteinDecay",
+        "ProteinProcessingI",
+        "Replication",
+        "ReplicationInitiation",
+        "tRNAAminoacylation",
+        # 3 Tranche-4 event/windowed authority on 0edda225
+        "Cytokinesis",
+        "DNADamage",
+        "FtsZPolymerization",
     }
-    assert accepted_cohort
-    assert passing == accepted_cohort
+    assert passing == expected_passing
+    expected_blocked = {
+        "ChromosomeCondensation",
+        "DNASupercoiling",
+        "ProteinFolding",
+        "RNADecay",
+        "RibosomeAssembly",
+        "Transcription",
+        "TranscriptionalRegulation",
+        "Translation",
+    }
     retained = {
         name
         for name, row in processes.items()
@@ -289,7 +310,11 @@ def test_tracked_baseline_is_current_and_fail_closed() -> None:
     eligible = {
         name for name, row in processes.items() if row["eligibility"] == "ELIGIBLE"
     }
-    assert eligible == accepted_cohort | retained
+    blocked = set(registry) - eligible
+    assert eligible == expected_passing | retained
+    assert blocked == expected_blocked
+    assert len(eligible) == 20
+    assert len(blocked) == 8
     for name in eligible:
         assert not any(
             finding["disposition"] in honesty.BLOCKING_DISPOSITIONS
@@ -307,8 +332,21 @@ def test_tracked_baseline_is_current_and_fail_closed() -> None:
         assert not any(
             f"ProteinTranslocation/{finding_id}" in item for item in result.blockers
         )
-    assert any("Metabolism/MET-CODE-DEVIATIONS" in item for item in result.blockers)
-    assert any("Metabolism/MET-EVIDENCE-CONFIG" in item for item in result.blockers)
+    metabolism = {
+        finding["id"]: finding
+        for finding in processes["Metabolism"]["findings"]
+    }
+    for finding_id in ("MET-CODE-DEVIATIONS", "MET-EVIDENCE-CONFIG"):
+        assert metabolism[finding_id]["disposition"] == "RESOLVED"
+        assert not any(
+            f"Metabolism/{finding_id}" in item for item in result.blockers
+        )
+    assert any("DNASupercoiling/DNA-SUP-DEVIATIONS" in item for item in result.blockers)
+    assert any(
+        "TranscriptionalRegulation/TXREG-SHARED-CHROMOSOME-WRITEBACK" in item
+        for item in result.blockers
+    )
+    assert any("Translation/TL-DEVIATIONS" in item for item in result.blockers)
 
 
 def test_txreg_stage_a_production_files_included_in_provenance_and_dependencies() -> None:

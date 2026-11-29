@@ -1,5 +1,20 @@
 # MacromolecularComplexation Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`MCX-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `7d5cce8`, independently accepted at `6856552` / `81a2ab8`, reconciled at `d37154c`).
+`opencell/vivarium/karr_macromolecular_complexation.py` fails closed on cluster-1
+overlap without silent Monte Carlo fallback, removes the non-MATLAB clamp in
+`_per_cluster_mc`, emits `complex.compartment_counts` alongside physical monomer
+and modified-RNA subunit decrements conserving `CellMassProjection` dry mass,
+and honors explicit `np.random.Generator` RNG discipline.
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=100`, 84 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/MacromolecularComplexation/latest/`).
+All text below is the historical pre-repair audit and does not reopen `MCX-DEVIATIONS`.
+
 ## Header
 - process name: `MacromolecularComplexation` (`macromolecular_complexation`)
 - audited files:

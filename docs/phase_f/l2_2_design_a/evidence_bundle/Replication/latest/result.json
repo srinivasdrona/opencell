@@ -9,13 +9,13 @@
       "aggregation": "per_tick_vector_w1_mean",
       "is_event_channel": false,
       "is_primary": false,
-      "ks_pvalue": 0.03873191273102694,
-      "ks_stat": 0.00778461538461539,
+      "ks_pvalue": 0.02864840356863585,
+      "ks_stat": 0.008076923076923093,
       "n_nonzero_karr": 22213,
-      "n_nonzero_oc": 22047,
+      "n_nonzero_oc": 22165,
       "per_sample_w1_summary": {
-        "max": 0.9230769230769227,
-        "mean": 0.1284923076923076,
+        "max": 0.9230769230769225,
+        "mean": 0.12490769230769225,
         "min": 0.0
       },
       "q95_null": 0.1519084615384614,
@@ -28,19 +28,19 @@
         "stddev": 7.0183813192056705
       },
       "samples_oc": {
-        "kurtosis": 11.704761525714755,
+        "kurtosis": 11.695593171009255,
         "max": 33.0,
-        "mean": 2.346276923076923,
+        "mean": 2.3510923076923076,
         "min": 0.0,
-        "skew": 3.613202583712219,
-        "stddev": 6.929670875762466
+        "skew": 3.611799072526811,
+        "stddev": 6.931964670385971
       },
       "threshold": 1.0,
       "verdict": "SEED_NOISE",
-      "w1_oc_vs_karr": 0.1284923076923076,
+      "w1_oc_vs_karr": 0.12490769230769225,
       "w1_oc_vs_karr_ci95": [
-        0.1682453846153845,
-        0.18458461538461526
+        0.16399846153846143,
+        0.18054076923076912
       ]
     },
     "chromosome": {
@@ -56,18 +56,18 @@
           "polymerizedRegions.delta_value_sum_strand_4": 4265
         },
         "component_n_nonzero_oc": {
-          "polymerizedRegions.delta_nnz": 446,
+          "polymerizedRegions.delta_nnz": 424,
           "polymerizedRegions.delta_value_sum_strand_1": 0,
-          "polymerizedRegions.delta_value_sum_strand_2": 3207,
-          "polymerizedRegions.delta_value_sum_strand_3": 4278,
-          "polymerizedRegions.delta_value_sum_strand_4": 4457
+          "polymerizedRegions.delta_value_sum_strand_2": 3202,
+          "polymerizedRegions.delta_value_sum_strand_3": 4254,
+          "polymerizedRegions.delta_value_sum_strand_4": 4453
         },
         "component_raw_w1": {
-          "polymerizedRegions.delta_nnz": 0.005600000000000072,
+          "polymerizedRegions.delta_nnz": 0.003600000000000046,
           "polymerizedRegions.delta_value_sum_strand_1": 0.0,
-          "polymerizedRegions.delta_value_sum_strand_2": 2.2816,
-          "polymerizedRegions.delta_value_sum_strand_3": 3.7231999999999985,
-          "polymerizedRegions.delta_value_sum_strand_4": 8.050200000000004
+          "polymerizedRegions.delta_value_sum_strand_2": 2.6028000000000002,
+          "polymerizedRegions.delta_value_sum_strand_3": 3.4835999999999996,
+          "polymerizedRegions.delta_value_sum_strand_4": 7.678400000000005
         },
         "component_scales": {
           "polymerizedRegions.delta_nnz": 2.0,
@@ -84,11 +84,11 @@
           "polymerizedRegions.delta_value_sum_strand_4": "PASS"
         },
         "joint_verdict": "PASS",
-        "polymerizedRegions.delta_nnz": 0.002800000000000036,
+        "polymerizedRegions.delta_nnz": 0.001800000000000023,
         "polymerizedRegions.delta_value_sum_strand_1": 0.0,
-        "polymerizedRegions.delta_value_sum_strand_2": 0.022816,
-        "polymerizedRegions.delta_value_sum_strand_3": 0.018615999999999994,
-        "polymerizedRegions.delta_value_sum_strand_4": 0.040251000000000016,
+        "polymerizedRegions.delta_value_sum_strand_2": 0.026028000000000003,
+        "polymerizedRegions.delta_value_sum_strand_3": 0.017418,
+        "polymerizedRegions.delta_value_sum_strand_4": 0.03839200000000002,
         "scaled_distance_threshold": 1.0
       },
       "verdict": "PASS",
@@ -99,13 +99,13 @@
       "aggregation": "per_tick_vector_w1_mean",
       "is_event_channel": false,
       "is_primary": false,
-      "ks_pvalue": 0.0005789297697380548,
-      "ks_stat": 0.010087499999999971,
+      "ks_pvalue": 0.0021162454730925674,
+      "ks_stat": 0.00924999999999998,
       "n_nonzero_karr": 47918,
-      "n_nonzero_oc": 48546,
+      "n_nonzero_oc": 48535,
       "per_sample_w1_summary": {
         "max": 112.5,
-        "mean": 13.0535625,
+        "mean": 12.786075,
         "min": 0.0
       },
       "q95_null": 169082.0404275,
@@ -118,19 +118,19 @@
         "stddev": 6418144.368154613
       },
       "samples_oc": {
-        "kurtosis": 11.992542249572056,
+        "kurtosis": 11.992542367650515,
         "max": 29121910.0,
-        "mean": 1640199.341225,
+        "mean": 1640199.3183375,
         "min": 0.0,
-        "skew": 3.7244671966923484,
-        "stddev": 6418142.16748739
+        "skew": 3.7244672103235765,
+        "stddev": 6418142.280650343
       },
       "threshold": 338164.080855,
       "verdict": "SEED_NOISE",
-      "w1_oc_vs_karr": 13.0535625,
+      "w1_oc_vs_karr": 12.786075,
       "w1_oc_vs_karr_ci95": [
-        139020.3175953125,
-        171429.2478534375
+        139020.278263125,
+        171429.32557906248
       ]
     }
   },
@@ -197,7 +197,7 @@
     49
   ],
   "ticks": 100,
-  "timestamp": "2026-08-11T22:28:45.576813+00:00",
+  "timestamp": "2026-11-28T22:59:42.457435+00:00",
   "verdict": "PASS",
   "warnings": []
 }

@@ -1,5 +1,24 @@
 # Metabolism Semantic Audit (Worked Example)
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+Both `MET-CODE-DEVIATIONS` (A1-A4) and `MET-EVIDENCE-CONFIG` are resolved on
+frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b` (repaired at `82d049b`,
+independently accepted at `f1d4bca` / `fc5a405`, reconciled at `d37154c`).
+Chassis v5/v6 and Design-A now unify on `dynamic_bounds=True`,
+`enable_karr_substrate_writeback=True`, `solver='glpk'`, `pfba=False`, and
+`use_full_objective=True`; `opencell/vivarium/karr_metabolism.py` computes exact
+`calcResourceRequirements_Current`, drives `calcFluxBounds` from live
+`substrates_allocated` and live enzymes with fail-closed zero deltas on
+infeasible LP, preserves compartmented `(c,d,e,m,tc,tm)` writeback with
+`CellMassProjection` cellular-compartment summation, and wires seeded Karr
+`randperm` evaluation order preserving `tRNAAminoacylation < Translation`.
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=20`, 89 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/Metabolism/latest/`).
+All text below is the historical pre-repair audit and does not reopen `MET-CODE-DEVIATIONS` or `MET-EVIDENCE-CONFIG`.
+
 Process: `Metabolism`
 
 Row file:

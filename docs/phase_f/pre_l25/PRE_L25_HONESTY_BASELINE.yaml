@@ -1,6 +1,6 @@
 schema_version: "1.0"
 title: "Pre-L2.5 no-known-gap honesty baseline"
-audit_base_commit: "3df0f7f"
+audit_base_commit: "0edda225"
 canonical_process_count: 28
 policy: >-
   A lower-gate PASS is necessary but not sufficient for L2.5 eligibility.
@@ -8,19 +8,23 @@ policy: >-
   production configuration mismatch, or stale/missing semantic adjudication
   blocks the affected process.
 source_tree:
-  sha256: "a479e3386f209d6aa0d7b20aa71684208df0fb1f49b8b3eb4625e328e0984e3a"
+  sha256: "6f99316ccc664a86c67bf3e6075d691f79499fdfea3199d18b9c2deed83e49af"
   file_count: 140
 authorities:
   l1b_method_completeness: "PASS 115/115"
   l1b_wiring_conformance: "PASS 28/28"
-  l2_2_distributional_fidelity: "NON_GREEN: 5 PASS / 17 FAIL (stale unrelated provenance) / 2 MISSING_EVIDENCE / 24 required"
+  l2_2_distributional_fidelity: "NON_GREEN: 16 PASS / 6 FAIL (stale blocked processes) / 2 MISSING_EVIDENCE / 24 required"
   l2_4_chassis_conservation: "PASS 4 seeds x 100 ticks"
   qualification: >-
     These authorities retain their existing meanings. This baseline adds the
     no-known-gap eligibility property that none of them independently proves.
-    The current generated index rejects stale inherited source attestations;
-    those FAIL rows are not newly executed biological failures. Historical
-    raw bundles and unresolved findings are retained without hash replacement.
+    On frozen common source HEAD 0edda225, 16 in-scope L2.2/event/windowed
+    processes (5 refreshed Cohort-1 + 11 newly integrated Tranche-2/3/4) have
+    fresh PASS packets verified under both portable and strict
+    (--verify-input-files) audits, joining the 4 accepted L2.1 GENUINE
+    processes for 20/28 eligible. The remaining 8/28 processes remain
+    explicitly blocked (data/MATLAB-license limited for full statistical/event
+    gates plus preserved open semantic findings without hash replacement).
 
 processes:
   - name: ChromosomeCondensation
@@ -122,48 +126,73 @@ processes:
 
   - name: Cytokinesis
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: CYT-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Request formulas, lifecycle resource behavior, and the retained
-          zero-GTP compatibility surface differ from MATLAB.
+          Resolved on frozen source 0edda225 (5009ce6/89c542f, accepted
+          c3fb65b/c24ce1d, reconciled d37154c): removed legacy zero-GTP
+          compatibility surface, implemented MATLAB lifecycle resource
+          requirements and same-tick H2O request->allocation->evolution steps
+          with shared geometry/ftsZRing/complex/boundEnzymes chassis wiring.
+          Fresh 0edda225 event-class gate (N=20, M=5000, 26 inputs,
+          inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/Cytokinesis_semantic_audit.md
-            lines: "53-65"
+            lines: "3-18"
+          - path: opencell/vivarium/karr_cytokinesis.py
+            lines: "1-967"
 
   - name: DNADamage
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: DNA-DMG-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Small-molecule stoichiometry, rate semantics, and allocator/writeback
-          behavior retain unresolved MATLAB-to-OpenCell differences.
+          Resolved on frozen source 0edda225 (922b221/ab3c901, accepted
+          4ad2aa0/363e5ae, reconciled d37154c): logical damage coercion,
+          canonical m6ADIndexs exclusion, sequential in-tick chromosome state,
+          strict substrates_allocated H2O bounding, shared
+          _shared_rand_stream_state, 5'/3' shifts across all 7 damage channels,
+          chassis v6 pre-allocation RequestCalculatorDNADamage, and 8-species
+          CellMassProjection conservation. Fresh 0edda225 event-class gate
+          (N=50, M=20, 60 inputs, tracked canary/full verifier JSONs,
+          inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/DNADamage_semantic_audit.md
-            lines: "48-67"
+            lines: "3-19"
+          - path: opencell/vivarium/karr_dna_damage.py
+            lines: "1-1723"
 
   - name: DNARepair
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: DNA-REP-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Consumed/produced species, random subfunction ordering, and allocator
-          mediation remain non-equivalent to MATLAB.
+          Resolved on frozen source 0edda225 (75c00e3/d90668d, accepted
+          932c1a3/9780d4e, reconciled d37154c): full 26 active / 8 consumed
+          substrate stoichiometry, exact calcResourceRequirements_Current with
+          strict substrates_allocated bounding, full BER/NER/HR/Polymerize/
+          Ligate/RM/DisA pathways in randperm(8) order with shared
+          ChromosomeStore footprints and _shared_rand_stream_state, and
+          same-tick chassis v5/v6 request->allocation->evolution wiring. Fresh
+          0edda225 Design-A gate (N=50, M=200, 88 inputs, inputs_verified=true)
+          passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/DNARepair_semantic_audit.md
-            lines: "59-82"
+            lines: "3-18"
+          - path: opencell/vivarium/karr_dna_repair.py
+            lines: "1-2831"
 
   - name: DNASupercoiling
     behavior_gate: L2.2
@@ -175,7 +204,8 @@ processes:
         disposition: OPEN
         summary: >-
           The request formula differs and request-allocation-evolve ordering is
-          not represented equivalently.
+          not represented equivalently; full statistical/event gate remains
+          data/MATLAB-license blocked.
         evidence:
           - path: docs/phase_f/audits/DNASupercoiling_semantic_audit.md
             lines: "44-58"
@@ -194,18 +224,26 @@ processes:
 
   - name: FtsZPolymerization
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: FTSZ-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Non-GTP species bypass allocation and the exact MATLAB request
-          semantics remain unavailable for direct re-adjudication.
+          Resolved on frozen source 0edda225 (e4c23e6/71501da, accepted
+          56330f4/57a4dd1, reconciled d37154c): current-state GTP request
+          without next-tick peek, strict-zero substrates_allocated reads across
+          all 5 substrates, same-tick chassis v4/v5/v6 request->allocation->
+          evolution steps, and single active owner surface emission conserving
+          CellMassProjection. Fresh 0edda225 windowed-continuous gate (N=20,
+          M=200, 25 inputs, inputs_verified=true) passes portable and strict
+          audits.
         evidence:
           - path: docs/phase_f/audits/FtsZPolymerization_semantic_audit.md
-            lines: "26-48"
+            lines: "3-18"
+          - path: opencell/vivarium/karr_ftsz_polymerization.py
+            lines: "1-884"
 
   - name: HostInteraction
     behavior_gate: L2.1
@@ -226,45 +264,63 @@ processes:
 
   - name: MacromolecularComplexation
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: MCX-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          The cluster-1 fallback guard is behaviorally different and complete
-          substrate coverage is not yet established.
+          Resolved on frozen source 0edda225 (7d5cce8, accepted
+          6856552/81a2ab8, reconciled d37154c): removed cluster-1 silent Monte
+          Carlo fallback and non-MATLAB _per_cluster_mc clamp, emitted
+          complex.compartment_counts with physical monomer/modified-RNA subunit
+          decrements conserving CellMassProjection dry mass, and enforced
+          explicit np.random.Generator discipline. Fresh 0edda225 Design-A gate
+          (N=50, M=100, 84 inputs, inputs_verified=true) passes portable and
+          strict audits.
         evidence:
           - path: docs/phase_f/audits/MacromolecularComplexation_semantic_audit.md
-            lines: "44-81"
+            lines: "3-16"
+          - path: opencell/vivarium/karr_macromolecular_complexation.py
+            lines: "1-459"
 
   - name: Metabolism
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: MET-CODE-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Request/allocation integration, execution order, LP-bound input
-          source, and compartment projection remain behaviorally different.
+          Resolved on frozen source 0edda225 (82d049b, accepted
+          f1d4bca/fc5a405, reconciled d37154c): exact MATLAB
+          calcResourceRequirements_Current with pre-evolve compartmented
+          allocation delivery (A1), seeded Karr randperm process ordering
+          preserving tRNAAminoacylation < Translation (A2), live
+          substrates_allocated + live enzyme calcFluxBounds with fail-closed
+          infeasible LP handling (A3), and compartmented (c,d,e,m,tc,tm)
+          substrate writeback with cellular-compartment CellMassProjection
+          summation (A4). Fresh 0edda225 Design-A gate (N=50, M=20, 89 inputs,
+          inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/Metabolism_semantic_audit.md
-            lines: "40-50"
+            lines: "3-20"
+          - path: opencell/vivarium/karr_metabolism.py
+            lines: "1-899"
       - id: MET-EVIDENCE-CONFIG
         kind: EVIDENCE_CONFIG_MISMATCH
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          L2.2 uses dynamic bounds, Karr writeback, and GLPK, while the v6
-          chassis enables allocator budgeting but retains the default solver
-          and writeback behavior.
+          Resolved on frozen source 0edda225 (82d049b, accepted
+          f1d4bca/fc5a405, reconciled d37154c): build_karr_chassis_v5/v6 and
+          Design-A now unify on dynamic_bounds=True,
+          enable_karr_substrate_writeback=True, solver='glpk', pfba=False, and
+          use_full_objective=True.
         evidence:
-          - path: tests/vivarium/_l2_2_design_a_runner_helpers.py
-            lines: "1517-1544"
-          - path: opencell/vivarium/karr_composite.py
-            lines: "1620-1628"
+          - path: docs/phase_f/audits/Metabolism_semantic_audit.md
+            lines: "3-20"
           - path: opencell/vivarium/karr_metabolism.py
             lines: "124-150"
 
@@ -305,18 +361,26 @@ processes:
 
   - name: ProteinDecay
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: PDEC-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Substrate stoichiometry and process formulas retain unresolved
-          differences, with additional required claims missing.
+          Resolved on frozen source 0edda225 (546e5fb/40b8494/722cd7f, accepted
+          9990cf1/c29f811, reconciled d37154c): full 5-stage ProteinDecay.m
+          order with canonical 6-compartment vectors, elementwise
+          _accumulate_vector Engine updaters, strict substrates_allocated grant
+          bounding across all 6 consumed substrates, exact 4-branch
+          RequestCalculatorPD, and full-matrix Design-A before/projection
+          adapter. Fresh 0edda225 Design-A gate (N=50, M=200, 85 inputs,
+          inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/ProteinDecay_semantic_audit.md
-            lines: "52-55"
+            lines: "3-16"
+          - path: opencell/vivarium/karr_protein_decay_light.py
+            lines: "1-1489"
 
   - name: ProteinFolding
     behavior_gate: L2.2
@@ -328,7 +392,8 @@ processes:
         disposition: OPEN
         summary: >-
           The recorded prosthetic-group versus ATP consumption difference is
-          unresolved and direct source completeness remains unverified.
+          unresolved and direct source completeness remains unverified; full
+          statistical/event gate remains data/MATLAB-license blocked.
         evidence:
           - path: docs/phase_f/audits/ProteinFolding_semantic_audit.md
             lines: "75-77"
@@ -343,8 +408,9 @@ processes:
       disposition: RESOLVED
       summary: Independently accepted exact live source requests/evolution and once-only grants,
         private MCG16807/neutral codec with source one-uniform sampler and unchanged exact persistent100tick/all5observable
-        replay. Fresh PM178/mass81/caller controls and actual full964 N50/M100/B1000 current-source
-        portable/strict gate accepted;85 consumed records. Old tick53/source-capture blockers are
+        replay. Fresh PM178/mass81/caller controls and actual full964 N50/M100/B1000 gate accepted
+        in Cohort 1 (10393d59) and refreshed on frozen common source 0edda225 (85 consumed inputs,
+        inputs_verified=true, portable/strict PASS). Old tick53/source-capture blockers are
         resolved, not waived.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
@@ -356,17 +422,25 @@ processes:
 
   - name: ProteinProcessingI
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: PPI-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Formula and writeback behavior retain two unresolved deviations.
+          Resolved on frozen source 0edda225 (fd847c2/7e3646c, reconciled
+          d37154c): primary-source ProteinProcessingI.m cleavage stoichiometry,
+          live precursor/enzyme authority, same-tick grant-backed writeback,
+          and source-owned before/projection adapter preserving Cohort-1
+          shared-mass, P10b, and PM-codec closure. Fresh 0edda225 Design-A gate
+          (N=50, M=20, 86 inputs, inputs_verified=true) passes portable and
+          strict audits with registered deterministic-convergence H12 disclosure.
         evidence:
           - path: docs/phase_f/audits/ProteinProcessingI_semantic_audit.md
-            lines: "77-80"
+            lines: "3-16"
+          - path: opencell/vivarium/karr_protein_processing_i.py
+            lines: "1-485"
 
   - name: ProteinProcessingII
     behavior_gate: L2.2
@@ -377,8 +451,9 @@ processes:
       kind: CODE_DEVIATION
       disposition: RESOLVED
       summary: Accepted source demand, live precursor/enzyme authority, same-tick grant-backed once-only
-        evolution and signal writeback remain unchanged. Current source10393 full482 N50/M20/B1000
-        evidence accepted,83 actual consumed records; historical65df evidence retained separately.
+        evolution and signal writeback remain unchanged. Cohort-1 source10393 full482 N50/M20/B1000
+        evidence accepted and refreshed on frozen common source 0edda225 (83 actual consumed records,
+        inputs_verified=true, portable/strict PASS); historical65df evidence retained separately.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 111-130
@@ -391,7 +466,7 @@ processes:
       disposition: RESOLVED
       summary: Accepted existing PP1 processed_counts to Folding unfolded_counts ownership without
         mature-pool drain/global migration remains byte-identical. Actual handoff/mature-poison/once-only/v5-v6
-        witnesses retained; current-source83-input gate and shared full-mass reader accepted.
+        witnesses retained; 0edda225 83-input gate and shared full-mass reader accepted.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 111-130
@@ -403,9 +478,8 @@ processes:
       kind: EVIDENCE_CONFIG_MISMATCH
       disposition: RESOLVED
       summary: All50 current accepted traces contain all6 before/after families including signalSequenceMonomers.
-        Accepted persistent100tick/six-family replay retained; current full482 N50/M20/B1000 portable/strict
-        gate has83 inputs, not historical61. Delayed completed-run sentinel remains explicit, not
-        a contemporaneous sweep.
+        Accepted persistent100tick/six-family replay retained; fresh 0edda225 full482 N50/M20/B1000
+        portable/strict gate has83 inputs, inputs_verified=true, contemporaneous sweep_provenance.json.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 111-130
@@ -436,8 +510,8 @@ processes:
       kind: CODE_DEVIATION
       disposition: RESOLVED
       summary: Accepted119-WID compartment authority, exact capacity-clipped ATP/GTP/H2O request
-        without pool floor and one-based persistent RNG remain unchanged on source10393. Full current
-        source/fixture bindings and accepted2892-coordinate gate are retained.
+        without pool floor and one-based persistent RNG remain unchanged on frozen common source
+        0edda225. Full current source/fixture bindings and refreshed2892-coordinate gate are retained.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 91-110
@@ -448,7 +522,7 @@ processes:
     - id: PTRANS-GENUINE-EVIDENCE
       kind: EVIDENCE_CONFIG_MISMATCH
       disposition: RESOLVED
-      summary: Current source10393 full2892-coordinate N50/M100/B1000 gate uses50 genuine distinct
+      summary: Refreshed 0edda225 full2892-coordinate N50/M100/B1000 gate uses50 genuine distinct
         seed files and per-sample execution owners; mechanical portable/strict PASS with no reasons/warnings.
         Historical65df/9f53 gate is not relabelled as current.
       evidence:
@@ -461,10 +535,9 @@ processes:
     - id: PTRANS-COMPLETE-ATTESTATION
       kind: EVIDENCE_CONFIG_MISMATCH
       disposition: RESOLVED
-      summary: Current source10393 independently accepted87 consumed records bind50 distinct seeds
-        plus37 actual runtime/parameter inputs, registered sources and exact sidecars. Documented
-        completed-run revalidation/sentinel and original-to-normalized byte lineage preserved; not
-        a new run or historical hash refresh.
+      summary: Refreshed 0edda225 87 consumed records bind50 distinct seeds plus37 actual runtime/parameter
+        inputs, registered sources and exact sidecars with contemporaneous sweep_provenance.json
+        (inputs_verified=true, portable/strict PASS).
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 91-110
@@ -497,7 +570,8 @@ processes:
         disposition: OPEN
         summary: >-
           One implementation deviation remains open and two required semantic
-          claims are missing.
+          claims are missing; full statistical/event gate remains
+          data/MATLAB-license blocked.
         evidence:
           - path: docs/phase_f/audits/RNADecay_semantic_audit.md
             lines: "62-65"
@@ -511,10 +585,10 @@ processes:
       kind: CODE_DEVIATION
       disposition: RESOLVED
       summary: Independently accepted exact request/stochastic source loop,347 processed/mature
-        rows,309 pass-throughs, aliases and same-tick grant-backed evolution; full694-coordinate
-        N50/M100/B1000 gate portable/strict PASS,87 consumed records. Common source-complete mass/caller
-        binding accepted; no hinted/no-op historical replay recertification. Consumer tRNA/Translation/full1041
-        lifecycle is not claimed repaired.
+        rows,309 pass-throughs, aliases and same-tick grant-backed evolution; refreshed on frozen
+        common source 0edda225 full694-coordinate N50/M100/B1000 gate portable/strict PASS,87
+        consumed records, inputs_verified=true. Common source-complete mass/caller binding accepted;
+        Translation/full1041 lifecycle remains explicitly OPEN on Translation's own row.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 72-90
@@ -532,10 +606,11 @@ processes:
       kind: CODE_DEVIATION
       disposition: RESOLVED
       summary: Independently accepted exact requests, whole-class worst-reactant cap, random ordering,
-        full335nascent/347processed/11global-fragment production and source-bound693-coordinate
-        N50/M100/B1000 gate;88 consumed records. Current common full-form/complex mass and genuine
-        observer/CSV schema proof accepted. RNADecay consumer lifecycle remains explicitly OPEN
-        on its own row, not an omitted producer output or mass reader.
+        full335nascent/347processed/11global-fragment production and refreshed 0edda225 source-bound
+        693-coordinate N50/M100/B1000 gate;88 consumed records, inputs_verified=true, portable/strict
+        PASS. Current common full-form/complex mass and genuine observer/CSV schema proof accepted.
+        RNADecay consumer lifecycle remains explicitly OPEN on its own row, not an omitted producer
+        output or mass reader.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 47-71
@@ -546,33 +621,52 @@ processes:
 
   - name: Replication
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: REPL-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Two implementation deviations, four missing claims, and five wrong
-          row claims remain unresolved.
+          Resolved on frozen source 0edda225 (983d6c3/f23edcd, accepted
+          65f20c3/65b3eda, reconciled d37154c): removed trace_hint and
+          hardcoded replay tables, added NAD to 7-substrate
+          calcResourceRequirements_Current with strict substrates_allocated
+          bounding, implemented initiateReplication/terminateReplication,
+          replisome sync and 4-vs-8 subfunction scheduling, sequence-exact
+          polymerize() dNTP limiting, shared _shared_rand_stream_state and
+          monomerBoundSites occlusion, and use_split_enzyme_stores=True in
+          chassis v5/v6 conserving CellMassProjection. Fresh 0edda225 Design-A
+          gate (N=50, M=100, 89 inputs, inputs_verified=true) passes portable
+          and strict audits.
         evidence:
           - path: docs/phase_f/audits/Replication_semantic_audit.md
-            lines: "72-75"
+            lines: "3-18"
+          - path: opencell/vivarium/karr_replication.py
+            lines: "1-4304"
 
   - name: ReplicationInitiation
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: REPLINIT-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Two implementation deviations remain, with one missing and two wrong
-          row claims.
+          Resolved on frozen source 0edda225 (134bf42/2cfbbc3, accepted
+          886c903/9d14663, reconciled d37154c): exact MATLAB
+          calcResourceRequirements_Current, same-tick request->allocation->
+          evolution step handshake, shared allocated ATP budget,
+          fixture-derived membraneConc, canonical complex.counts conservation,
+          reconciled wiring metadata, and fail-closed M200 1-based rng_seed
+          trace loader. Fresh 0edda225 Design-A gate (N=50, M=200, 89 inputs,
+          inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/ReplicationInitiation_semantic_audit.md
-            lines: "59-62"
+            lines: "3-17"
+          - path: opencell/vivarium/karr_replication_initiation.py
+            lines: "1-3218"
 
   - name: RibosomeAssembly
     behavior_gate: L2.2
@@ -583,7 +677,8 @@ processes:
         kind: CODE_DEVIATION
         disposition: OPEN
         summary: >-
-          Two implementation deviations and one missing semantic claim remain.
+          Two implementation deviations and one missing semantic claim remain;
+          full statistical/event gate remains data/MATLAB-license blocked.
         evidence:
           - path: docs/phase_f/audits/RibosomeAssembly_semantic_audit.md
             lines: "54-57"
@@ -661,7 +756,8 @@ processes:
         disposition: OPEN
         summary: >-
           Four implementation deviations remain open and two row claims are
-          wrong.
+          wrong; full statistical/event gate remains data/MATLAB-license
+          blocked.
         evidence:
           - path: docs/phase_f/audits/Transcription_semantic_audit.md
             lines: "81-83"
@@ -745,26 +841,35 @@ processes:
         disposition: OPEN
         summary: >-
           Five implementation deviations remain open and four wiring-row
-          claims are wrong.
+          claims are wrong; full statistical/event gate remains
+          data/MATLAB-license blocked.
         evidence:
           - path: docs/phase_f/audits/Translation_semantic_audit.md
             lines: "70-73"
 
   - name: tRNAAminoacylation
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: TRNA-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Two implementation deviations and three missing semantic claims
-          remain.
+          Resolved on frozen source 0edda225 (4ceca28/23102fa, reconciled
+          d37154c): primary-source tRNAAminoacylation.m producer repair and
+          bounded RNA37 pre-Translation exposure/ordering boundary preserving
+          Cohort-1 shared-mass, P10b, and PM-codec closure (downstream
+          Translation kinetics remain explicitly OPEN on Translation's own
+          row). Fresh 0edda225 Design-A gate (N=50, M=50, 86 inputs,
+          inputs_verified=true) passes portable and strict audits with
+          registered deterministic-convergence H12 disclosure.
         evidence:
           - path: docs/phase_f/audits/tRNAAminoacylation_semantic_audit.md
-            lines: "40-43"
+            lines: "3-16"
+          - path: opencell/vivarium/karr_trna_aminoacylation.py
+            lines: "1-502"
 
 summary:
-  eligible: 9
-  blocked: 19
+  eligible: 20
+  blocked: 8

@@ -1,17 +1,411 @@
 {
-  "generated_at": "2026-08-11T22:28:45.576813+00:00",
+  "generated_at": "2026-11-28T22:59:42.457435+00:00",
   "inputs": [
     {
-      "path": "data/m1_sources/karr_native/per_process_traces_v2/Replication_100ticks.mat",
-      "sha256": "6d96e9b9e403cae68cd3689952a23c3745cd9582b770e74f5a7f595064b1a77f"
-    },
-    {
       "path": "tests/vivarium/l2_2_design_a_runner.py",
-      "sha256": "5cd107f5e64b252dbe4b2bc41b493d2687450636e5b69e976d3571337422abee"
+      "sha256": "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_runner_helpers.py",
-      "sha256": "a5046d6e3357f898573427e7d32bfac252a26f465578eafac87792c62663aeca"
+      "sha256": "de48156f10769bb445544169873cb57c5709f9a493b54c67ee9fd9d8c547d9e0"
+    },
+    {
+      "path": "tests/vivarium/_l2_2_design_a_projections.py",
+      "sha256": "2de64997bc27fe392a4572e9908dca382c40dc6ca6b62d486da73c91d3692a45"
+    },
+    {
+      "path": "opencell/vivarium/__init__.py",
+      "sha256": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
+    },
+    {
+      "path": "opencell/analysis/cell_mass.py",
+      "sha256": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae"
+    },
+    {
+      "path": "opencell/vivarium/karr_observability_step.py",
+      "sha256": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285"
+    },
+    {
+      "path": "tests/vivarium/l2_replay_common.py",
+      "sha256": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a"
+    },
+    {
+      "path": "scripts/l22_evidence/schema.py",
+      "sha256": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18"
+    },
+    {
+      "path": "opencell/vivarium/protein_state.py",
+      "sha256": "85a626e158b19a68941a40c003f313ac5ba9bd2e9108339f7d11e637bf8a5b8b"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_activation.py",
+      "sha256": "c3cee463dd8919274be9f0d1d41f15b3ef78c7668c1b550c50a813449272cb76"
+    },
+    {
+      "path": "opencell/m1/karr_metabolism.py",
+      "sha256": "837f513dd9949fa59cd7d3dcce5c9c70176e7213c57cb8f208492bce63a12a06"
+    },
+    {
+      "path": "opencell/m2/transcription.py",
+      "sha256": "d36eea6470a5843b02679e08ae847199335dcde3b62487d03abeae7e6fa5590f"
+    },
+    {
+      "path": "opencell/m3/translation.py",
+      "sha256": "e360d220e7c920f6c7e2c913187899867a042888d57804ee96d8e29b17b5c122"
+    },
+    {
+      "path": "opencell/data/__init__.py",
+      "sha256": "4a49dfb9a8940ebeca133c80910beccb60a93341730558b24bb35a0d14029f54"
+    },
+    {
+      "path": "opencell/data/substrate_mass_classes.py",
+      "sha256": "8253863216b39261275b02db88b9e4494a5cee3356f818029c5c9248e89a0e76"
+    },
+    {
+      "path": "data/karr_fixtures/parameters.json",
+      "sha256": "d93c9af3bcaf47cefb893d048fa2055008d3cb47b5a3c27f8e2b051eec13cd47"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3_vocab.json",
+      "sha256": "4f46664cba1f7c010f2cd4bcea7adf03da72aa151716cef181165b9d1a12da27"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.json",
+      "sha256": "f2b4f8cdcd27b4f56443a1e4334b6c7f96693d1cae038e787b958de062edb869"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.npz",
+      "sha256": "0d72b003f68f7efaf0d138f0f762fea20eba8a242964ad9880d34ffab76ec3ab"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.json",
+      "sha256": "fb795fbba29372867c05d82aa1c5d46e9e226ddac352beb6d3365aa9ffcd8b3d"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.npz",
+      "sha256": "25fcce837a96e85b66e180b4d3f15e16dcf8145bc76ff22db115dd055e93f9c4"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.json",
+      "sha256": "12f989039f32a92355472ee8dbca803c329605566dfbe81a95e1e8f1673634a8"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.npz",
+      "sha256": "9351eefacb327a6df7bad8bdb8f367c9ad17e2333f2756de03f4c3d0a03dd32c"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Rna_flat.mat",
+      "sha256": "67b8bd3ee6965e4220de3f8ca7f9faeeb7f3f5199e7c21eee1b616c1d9a7fc1d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinMonomer_flat.mat",
+      "sha256": "4b59dbd5d2e07bb724ec9145c0f2488062866c8dab208be7de0701cbbca70e27"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinComplex_flat.mat",
+      "sha256": "ca12556ff283f60106213eec85e77fadd068d37d32c8319ec0a06be6257dab13"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinActivation_flat.mat",
+      "sha256": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingI_flat.mat",
+      "sha256": "0a4ce7ad57266e4c1241f7fba34e6e9a20183855f8f396ca70e7b23d63acd535"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingII_flat.mat",
+      "sha256": "a386207b68bc7d306b8385a0a0aa34ea28bc68d2af0f1530da113f80808699af"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinModification_flat.mat",
+      "sha256": "b89663e37c5ab6a68a8f978e670ecbedf05c5a2af4a5569b4e83d803b2c5807b"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinTranslocation_flat.mat",
+      "sha256": "1c02cba3d4422d7384a3d0c369b4bb02585705b9bed37d72c9c7b87515b0b41d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/TerminalOrganelleAssembly_flat.mat",
+      "sha256": "cdf3c89d8f32cd429d130cc650b01c53f855a520faa796e318dbead75bcbeabe"
+    },
+    {
+      "path": "opencell/state/chromosome_store.py",
+      "sha256": "06b0a6b0128fe21041f41bd2dfb4ecdaff2ac4a7e2d9c05b84ce320764bc360e"
+    },
+    {
+      "path": "opencell/m_gen_constants.py",
+      "sha256": "bbfea3ac477e4a3eb93edcfae355350c9d5b8c1501ea574ef9b83acfaebce8ae"
+    },
+    {
+      "path": "opencell/state/__init__.py",
+      "sha256": "6f1ff7401f505cfcc68d89d912d2af35776adb08643069e176e922ac912b50ec"
+    },
+    {
+      "path": "opencell/m1/protein_complexes.py",
+      "sha256": "6ec74c2ea0b35cd0273a37084745339e6df751ea80090f914766a66a8e2fcfa1"
+    },
+    {
+      "path": "opencell/util/__init__.py",
+      "sha256": "dbdea5b4ad6dba7019f05cbb59ae20d8db0065804327daa4c74fc6ef3e63264e"
+    },
+    {
+      "path": "opencell/vivarium/karr_replication.py",
+      "sha256": "bfa12eaee7f48f6bd6cd813727086bfbf601d169143c8eea89b57717039a82a5"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Replication_flat.mat",
+      "sha256": "a6b55bf9392153c3cddbc9d4407b0bac518870028d6919f91015f7c6a4df1662"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2/Replication_100ticks.mat",
+      "seed": 0,
+      "sha256": "6d96e9b9e403cae68cd3689952a23c3745cd9582b770e74f5a7f595064b1a77f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s001/Replication_100ticks.mat",
+      "seed": 1,
+      "sha256": "8f87a152a7086293f9a3eb925dc946b898ec5d800dcb8d4cdeb0de6c48d70f91"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s002/Replication_100ticks.mat",
+      "seed": 2,
+      "sha256": "437c07a0df52bf29b5dd090e9bff58d6ceaa2ecfe6da826eb882af0475df65d1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s003/Replication_100ticks.mat",
+      "seed": 3,
+      "sha256": "42b62ed656e61d0161f2f3c6ce7e113adb357c0eb574fadbdc5e604965a75808"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s004/Replication_100ticks.mat",
+      "seed": 4,
+      "sha256": "bf261868beabf6a4cdf9b8a1c35de9115a13b77493ee6b33d3e7b1cd8eaf9ee3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s005/Replication_100ticks.mat",
+      "seed": 5,
+      "sha256": "a4a05de86837dbd845cbbe6df5823a628c017dea5ea82b2a3c5c3945e8807b6a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s006/Replication_100ticks.mat",
+      "seed": 6,
+      "sha256": "1e2e8d535a5bbb097b9e6e06bdd44b82d587d02ac9d177bcfa7ce2384fd9fd4c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s007/Replication_100ticks.mat",
+      "seed": 7,
+      "sha256": "c98378be547b98e5a58f8b231a61ffe0eb8ec048955bef776f66794fb0eba149"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s008/Replication_100ticks.mat",
+      "seed": 8,
+      "sha256": "45b40ba37a3b111e8924cad4c2d47ac5d2ae4487292405685376137c1c72f30a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s009/Replication_100ticks.mat",
+      "seed": 9,
+      "sha256": "0a0e77a84433b636e912970ee15511c1c6433a34d952478d7cc4fc50c216387f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s010/Replication_100ticks.mat",
+      "seed": 10,
+      "sha256": "13bc544123496ef2c14eb48ca8e9e95b228f719006e750b0bc9b25de2cea0f14"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s011/Replication_100ticks.mat",
+      "seed": 11,
+      "sha256": "15cf363f4f4cc3427fe03a6bc5bedd74afadd7f42a50746ba463760e92801194"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s012/Replication_100ticks.mat",
+      "seed": 12,
+      "sha256": "956d4f17a6daaacd368db781bded093eed8264ecd12bbe43ddab5f2db830d2db"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s013/Replication_100ticks.mat",
+      "seed": 13,
+      "sha256": "ccfd8c32d501b686c1adcd1b98986a72fa18d5dcd88e94386137d8c3ff80bae1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s014/Replication_100ticks.mat",
+      "seed": 14,
+      "sha256": "7ff45d15c3f1aaf893f218d50feeec6c773c8d802cff38ddaac0c9ad08880b39"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s015/Replication_100ticks.mat",
+      "seed": 15,
+      "sha256": "3937fe7a97450b2368dcc680eece597e06cdc4bdd49c8f7aeeb01a8904154d7a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s016/Replication_100ticks.mat",
+      "seed": 16,
+      "sha256": "ba9d61e44d0fc89fe595445b822ab493ee8e9ec32c85fa57f5686c2a6e082281"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s017/Replication_100ticks.mat",
+      "seed": 17,
+      "sha256": "869a8476d65733490b8a19796fc8f1b69a81c782106f23a870e19d89c6e24b50"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s018/Replication_100ticks.mat",
+      "seed": 18,
+      "sha256": "f7e185d169c8d1d9e6ea64eecbb760a8151bbc5f1f7899d855c66c4721b6d53e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s019/Replication_100ticks.mat",
+      "seed": 19,
+      "sha256": "04d060d60d819c920e85dc283cbd28d058cb8b3b431393871c94ff9005baacee"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s020/Replication_100ticks.mat",
+      "seed": 20,
+      "sha256": "c5c1aa979cb7782bfcc6e676dae24ea7f77a89a9a71c9b18d93d8b9d688484ce"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s021/Replication_100ticks.mat",
+      "seed": 21,
+      "sha256": "f7da76ffb0a42ac5ed2a5e38aa07f07354bdb8ff03b00ffb1aa58b239ef46fdb"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s022/Replication_100ticks.mat",
+      "seed": 22,
+      "sha256": "279b51062caee35edd45bbbfb64238ac48d2f24fa05e3d038abd02122d84a873"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s023/Replication_100ticks.mat",
+      "seed": 23,
+      "sha256": "3b986d26f2fdd77966c0614320b6faed49463d6193dc18ec7c8639e83adfe795"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s024/Replication_100ticks.mat",
+      "seed": 24,
+      "sha256": "0a5d3553f246b8188665c7f8acc3af8aa7c4b9af2363aa16d3c046390e49f2de"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s025/Replication_100ticks.mat",
+      "seed": 25,
+      "sha256": "1b2019af16f2bf502e12cdb4c172f63f0805f37a14f7286da32aad742254b1f8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s026/Replication_100ticks.mat",
+      "seed": 26,
+      "sha256": "6cf7bfb3ca73aed43a22dc1cc294145d42c02f5f49ada7333532b2ae21fdd2e5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s027/Replication_100ticks.mat",
+      "seed": 27,
+      "sha256": "025167d18391bab42296820b4710267c1d4c7328162698178bf43fcb8fd80aa4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s028/Replication_100ticks.mat",
+      "seed": 28,
+      "sha256": "dbf07e14464c9baed897ecdc427a7679f4d95ab0f02fb9e44e761640b3abb2ca"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s029/Replication_100ticks.mat",
+      "seed": 29,
+      "sha256": "114ef45506f1a8fa303f0c96d26a8be1acd7438e34e8cf88824a6b6a094e0af0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s030/Replication_100ticks.mat",
+      "seed": 30,
+      "sha256": "489bf8fb9bee67b6092f2d2a3d20e0684eff3c49b502a02db71a1460fad1ed41"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s031/Replication_100ticks.mat",
+      "seed": 31,
+      "sha256": "5e6f2f7ba8899740a6dca090bec3f4c812310dca8146f34c3b29d0a4a7b6981e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s032/Replication_100ticks.mat",
+      "seed": 32,
+      "sha256": "a0ae21c39ed020eed557201d5a9b7a83ff0c418264e6896ef4f153c530325ef6"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s033/Replication_100ticks.mat",
+      "seed": 33,
+      "sha256": "7f9c540d43e04afe99ca2329593405a391aec1b01233b6782c04c5ce798a6fa9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s034/Replication_100ticks.mat",
+      "seed": 34,
+      "sha256": "0a36f96e63a5fb6171deff6436eabe8484cba2984e97d08b5a8bb39db47c7296"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s035/Replication_100ticks.mat",
+      "seed": 35,
+      "sha256": "58209ea4d3e9d2e0313ff8c1b99f9e5515b1a4b856950d5badc3c3b04bf95bb3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s036/Replication_100ticks.mat",
+      "seed": 36,
+      "sha256": "fb0c8ff6dd03c1df102f056baef195dfbab32090020d956559695372beedbb63"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s037/Replication_100ticks.mat",
+      "seed": 37,
+      "sha256": "86c86e5fc236f7a0c5f984512098a87625e60d96e4e93786c29aba8c1a55072b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s038/Replication_100ticks.mat",
+      "seed": 38,
+      "sha256": "4bb9b2b788154d20448d1dd0cf874e06858dcb7461790e949dbce532e430877f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s039/Replication_100ticks.mat",
+      "seed": 39,
+      "sha256": "804634aada81103ed1b459bcfa3512cb28068364ffb0c8a73a6b2d9460ea1c31"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s040/Replication_100ticks.mat",
+      "seed": 40,
+      "sha256": "4e8cb295b2e9f5d11d8e372dca094f9c7eab7ab1cb3baa27c04e09d93a74eb36"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s041/Replication_100ticks.mat",
+      "seed": 41,
+      "sha256": "d1bb7c2b0019077c595517017ccbe8a829e564e384406208ca2f970c548c828d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s042/Replication_100ticks.mat",
+      "seed": 42,
+      "sha256": "3a4ea4a7213e9d9b0b1d4248e132ee108b4b22e10d785102c2ad45c9eb41a7be"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s043/Replication_100ticks.mat",
+      "seed": 43,
+      "sha256": "b426d043144f320d8b2bcc8ab30a71a2c700161944642a5a15dc420da7d519d9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s044/Replication_100ticks.mat",
+      "seed": 44,
+      "sha256": "5b3591920066446d90c942a2ffdd9dd69a415c0bf4f59248ae005bf9b67cab3b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s045/Replication_100ticks.mat",
+      "seed": 45,
+      "sha256": "c3764d6e4dc12b9e10ee407d0ab0db3e28e87296d00d5e763a1bb6f73084d897"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s046/Replication_100ticks.mat",
+      "seed": 46,
+      "sha256": "a94d641d2f51e0b1780a673de0e49920d53bfab971d141ce945ef5ed3a8c9196"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s047/Replication_100ticks.mat",
+      "seed": 47,
+      "sha256": "fbcdb8b95421eb70f3f65dc4a55481fbf0ca8aa7955713d959353740d78239fa"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s048/Replication_100ticks.mat",
+      "seed": 48,
+      "sha256": "7fcac04414314950a3c55c235e51dda5137140fbc378d5863750540cee32489b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s049/Replication_100ticks.mat",
+      "seed": 49,
+      "sha256": "accba1944be79a4cb69373e872aea0a41e109e9cd2861598af2d556da44068f7"
     }
   ],
   "m_ticks": 100,

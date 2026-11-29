@@ -1,5 +1,22 @@
 # Replication Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`REPL-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `983d6c3` / `f23edcd`, independently accepted at `65f20c3` / `65b3eda`,
+reconciled at `d37154c`). `opencell/vivarium/karr_replication.py` removes
+`trace_hint` and hardcoded replay tables, adds `NAD` to 7-substrate
+`calcResourceRequirements_Current` with strict `substrates_allocated` bounding,
+implements `initiateReplication` / `terminateReplication`, replisome sync and
+4-vs-8 subfunction scheduling, sequence-exact `polymerize()` dNTP limiting,
+shared `_shared_rand_stream_state` and `monomerBoundSites` occlusion, and
+`use_split_enzyme_stores=True` in chassis v5/v6 conserving `CellMassProjection`.
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=100`, 89 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/Replication/latest/`).
+All text below is the historical pre-repair audit and does not reopen `REPL-DEVIATIONS`.
+
 ## Header
 - Process name: `Replication`
 - Process slug: `replication`

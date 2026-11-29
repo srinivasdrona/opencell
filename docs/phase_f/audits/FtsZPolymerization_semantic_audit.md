@@ -1,5 +1,22 @@
 # FtsZPolymerization Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`FTSZ-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(repaired at `e4c23e6` / `71501da`, independently accepted at `56330f4` / `57a4dd1`,
+reconciled at `d37154c`). `opencell/vivarium/karr_ftsz_polymerization.py`
+computes current-state GTP requests (`FtsZ + FtsZ_GDP`) without next-tick peek,
+enforces strict-zero `substrates_allocated` reads across all 5 substrates
+(`GDP, GTP, PI, H2O, H`), wires same-tick request->allocation->evolution steps
+in chassis v4/v5/v6, and emits enzyme/polymer deltas strictly to the single
+active owner surface conserving `CellMassProjection`.
+
+Fresh common-HEAD `0edda225` windowed-continuous gate (`N=20`, `M=200`, 25
+consumed inputs, `inputs_verified=true`, division-cohort selector) scores `PASS`
+with `reasons=[]` on both portable and strict (`--verify-input-files`) audits
+(`docs/phase_f/l2_2_design_a/evidence_bundle/FtsZPolymerization/latest_windowed/`).
+All text below is the historical pre-repair audit and does not reopen `FTSZ-DEVIATIONS`.
+
 ## INTENT
 1. One-sentence summary: execute a semantic S1-S6 wiring audit for `FtsZPolymerization` against raw MATLAB + current OC code and classify each claim with the required verdict vocabulary.
 2. Contract (Beat 1): row semantics must match executable MATLAB and OC behavior (not just anchor presence); done means claim-level verdict reproducibility from cited sources.

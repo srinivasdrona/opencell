@@ -18,47 +18,47 @@
           "adv_pse": {
             "attempts": 284052,
             "failures": 3454,
-            "iterations": 111790513,
+            "iterations": 98566906,
             "successes": 280598,
-            "wall_time_s": 1761.59569735908
+            "wall_time_s": 2133.311184399886
           },
           "adv_pse_presolve": {
             "attempts": 8,
             "failures": 0,
             "iterations": 1411,
             "successes": 8,
-            "wall_time_s": 0.030542086000195923
+            "wall_time_s": 0.03122998000071675
           },
           "adv_std": {
             "attempts": 3392,
             "failures": 63,
-            "iterations": 23246844,
+            "iterations": 17124200,
             "successes": 3329,
-            "wall_time_s": 651.6824831699998
+            "wall_time_s": 658.800072875018
           },
           "std_pse": {
             "attempts": 125,
             "failures": 8,
-            "iterations": 3430800,
+            "iterations": 2464911,
             "successes": 117,
-            "wall_time_s": 80.79039167899933
+            "wall_time_s": 81.07978226100136
           }
         },
         "total_solves": 284052,
-        "total_wall_time_s": 2494.0991142940793
+        "total_wall_time_s": 2873.2222695159057
       },
       "fva_threshold": 0.99,
       "fva_tolerance": 2.0,
       "is_event_channel": false,
       "is_primary": true,
-      "ks_pvalue": 2.9995744580608198e-176,
-      "ks_stat": 0.026304273504273556,
+      "ks_pvalue": 1.7406719933547291e-177,
+      "ks_stat": 0.02639658119658117,
       "n_nonzero_karr": 119229,
-      "n_nonzero_oc": 122564,
+      "n_nonzero_oc": 121174,
       "per_sample_w1_summary": {
-        "max": 223.97435897435824,
-        "mean": 158.5044632478627,
-        "min": 121.19316239316197
+        "max": 230.6683760683753,
+        "mean": 165.1855213675208,
+        "min": 127.87863247863203
       },
       "q95_null": 111.5763617948714,
       "samples_karr": {
@@ -70,19 +70,19 @@
         "stddev": 5928919221005.267
       },
       "samples_oc": {
-        "kurtosis": 579.9984651653775,
-        "max": 143525205685468.0,
-        "mean": 246903256104.71915,
+        "kurtosis": 579.998465165375,
+        "max": 143525205686133.0,
+        "mean": 246903256107.4305,
         "min": -450.0,
-        "skew": 24.124517974903235,
-        "stddev": 5928919220365.52
+        "skew": 24.124517974903153,
+        "stddev": 5928919220392.924
       },
       "threshold": 223.1527235897428,
       "verdict": "PASS",
-      "w1_oc_vs_karr": 158.5044632478627,
+      "w1_oc_vs_karr": 165.1855213675208,
       "w1_oc_vs_karr_ci95": [
-        197.55584777777707,
-        217.2822028632471
+        203.4304670940164,
+        223.2230580769223
       ]
     }
   },
@@ -149,7 +149,7 @@
     49
   ],
   "ticks": 20,
-  "timestamp": "2026-08-06T10:13:39.706599+00:00",
+  "timestamp": "2026-11-28T23:00:24.460655+00:00",
   "verdict": "PASS",
   "warnings": []
 }

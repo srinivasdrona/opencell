@@ -1,17 +1,411 @@
 {
-  "generated_at": "2026-08-06T10:13:39.706599+00:00",
+  "generated_at": "2026-11-28T23:00:24.460655+00:00",
   "inputs": [
     {
-      "path": "data/m1_sources/karr_native/per_process_traces_v2/Metabolism_100ticks.mat",
-      "sha256": "c72ee57816eca01a647c6d7bf5d467810b31c61e50d325996b9509b51eb979e3"
-    },
-    {
       "path": "tests/vivarium/l2_2_design_a_runner.py",
-      "sha256": "5cd107f5e64b252dbe4b2bc41b493d2687450636e5b69e976d3571337422abee"
+      "sha256": "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_runner_helpers.py",
-      "sha256": "a5046d6e3357f898573427e7d32bfac252a26f465578eafac87792c62663aeca"
+      "sha256": "de48156f10769bb445544169873cb57c5709f9a493b54c67ee9fd9d8c547d9e0"
+    },
+    {
+      "path": "tests/vivarium/_l2_2_design_a_projections.py",
+      "sha256": "2de64997bc27fe392a4572e9908dca382c40dc6ca6b62d486da73c91d3692a45"
+    },
+    {
+      "path": "opencell/vivarium/__init__.py",
+      "sha256": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
+    },
+    {
+      "path": "opencell/analysis/cell_mass.py",
+      "sha256": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae"
+    },
+    {
+      "path": "opencell/vivarium/karr_observability_step.py",
+      "sha256": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285"
+    },
+    {
+      "path": "tests/vivarium/l2_replay_common.py",
+      "sha256": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a"
+    },
+    {
+      "path": "scripts/l22_evidence/schema.py",
+      "sha256": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18"
+    },
+    {
+      "path": "opencell/vivarium/protein_state.py",
+      "sha256": "85a626e158b19a68941a40c003f313ac5ba9bd2e9108339f7d11e637bf8a5b8b"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_activation.py",
+      "sha256": "c3cee463dd8919274be9f0d1d41f15b3ef78c7668c1b550c50a813449272cb76"
+    },
+    {
+      "path": "opencell/m1/karr_metabolism.py",
+      "sha256": "837f513dd9949fa59cd7d3dcce5c9c70176e7213c57cb8f208492bce63a12a06"
+    },
+    {
+      "path": "opencell/m2/transcription.py",
+      "sha256": "d36eea6470a5843b02679e08ae847199335dcde3b62487d03abeae7e6fa5590f"
+    },
+    {
+      "path": "opencell/m3/translation.py",
+      "sha256": "e360d220e7c920f6c7e2c913187899867a042888d57804ee96d8e29b17b5c122"
+    },
+    {
+      "path": "opencell/data/__init__.py",
+      "sha256": "4a49dfb9a8940ebeca133c80910beccb60a93341730558b24bb35a0d14029f54"
+    },
+    {
+      "path": "opencell/data/substrate_mass_classes.py",
+      "sha256": "8253863216b39261275b02db88b9e4494a5cee3356f818029c5c9248e89a0e76"
+    },
+    {
+      "path": "data/karr_fixtures/parameters.json",
+      "sha256": "d93c9af3bcaf47cefb893d048fa2055008d3cb47b5a3c27f8e2b051eec13cd47"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3_vocab.json",
+      "sha256": "4f46664cba1f7c010f2cd4bcea7adf03da72aa151716cef181165b9d1a12da27"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.json",
+      "sha256": "f2b4f8cdcd27b4f56443a1e4334b6c7f96693d1cae038e787b958de062edb869"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.npz",
+      "sha256": "0d72b003f68f7efaf0d138f0f762fea20eba8a242964ad9880d34ffab76ec3ab"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.json",
+      "sha256": "fb795fbba29372867c05d82aa1c5d46e9e226ddac352beb6d3365aa9ffcd8b3d"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.npz",
+      "sha256": "25fcce837a96e85b66e180b4d3f15e16dcf8145bc76ff22db115dd055e93f9c4"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.json",
+      "sha256": "12f989039f32a92355472ee8dbca803c329605566dfbe81a95e1e8f1673634a8"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.npz",
+      "sha256": "9351eefacb327a6df7bad8bdb8f367c9ad17e2333f2756de03f4c3d0a03dd32c"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Rna_flat.mat",
+      "sha256": "67b8bd3ee6965e4220de3f8ca7f9faeeb7f3f5199e7c21eee1b616c1d9a7fc1d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinMonomer_flat.mat",
+      "sha256": "4b59dbd5d2e07bb724ec9145c0f2488062866c8dab208be7de0701cbbca70e27"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinComplex_flat.mat",
+      "sha256": "ca12556ff283f60106213eec85e77fadd068d37d32c8319ec0a06be6257dab13"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinActivation_flat.mat",
+      "sha256": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingI_flat.mat",
+      "sha256": "0a4ce7ad57266e4c1241f7fba34e6e9a20183855f8f396ca70e7b23d63acd535"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingII_flat.mat",
+      "sha256": "a386207b68bc7d306b8385a0a0aa34ea28bc68d2af0f1530da113f80808699af"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinModification_flat.mat",
+      "sha256": "b89663e37c5ab6a68a8f978e670ecbedf05c5a2af4a5569b4e83d803b2c5807b"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinTranslocation_flat.mat",
+      "sha256": "1c02cba3d4422d7384a3d0c369b4bb02585705b9bed37d72c9c7b87515b0b41d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/TerminalOrganelleAssembly_flat.mat",
+      "sha256": "cdf3c89d8f32cd429d130cc650b01c53f855a520faa796e318dbead75bcbeabe"
+    },
+    {
+      "path": "opencell/m1/fva.py",
+      "sha256": "6e6ba906174d6ecde9c8f7291094690492f9f54b1a48a11972534d5c5204a5e2"
+    },
+    {
+      "path": "opencell/m1/calc_flux_bounds.py",
+      "sha256": "8c17bae8821133dc2bb624874c233902215e600a684ec739793b436ffc7c36b7"
+    },
+    {
+      "path": "opencell/m1/karr_metabolism_writeback.py",
+      "sha256": "534854cd6cf8a9f69180db9f60099982299d4a13d8b27999f7f8852be7ccfd4a"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_decay_light.py",
+      "sha256": "7658f7d4f143bdbe3d717cf9e4ca100be312e25db4706d9109ac17bf455c8f75"
+    },
+    {
+      "path": "opencell/m1/__init__.py",
+      "sha256": "768bbe92060dd1014bc0ef56a0e91979f3631ba5a226b1ffbb0cf106d91713cb"
+    },
+    {
+      "path": "opencell/vivarium/karr_metabolism.py",
+      "sha256": "92415d21443d4bfffc5226ffccadcc1f65afde4badcab4148b0615f115a2c13a"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Metabolism_flat.mat",
+      "sha256": "331a90c56aec5af19072ea39d3e5a69977c9986075fe5ec1c645031ac4d1f670"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2/Metabolism_100ticks.mat",
+      "seed": 0,
+      "sha256": "c72ee57816eca01a647c6d7bf5d467810b31c61e50d325996b9509b51eb979e3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s001/Metabolism_100ticks.mat",
+      "seed": 1,
+      "sha256": "de0d2784b5f82b3e6ad28143642c9b4b1434b64c70b6ff52717f83afd378ad67"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s002/Metabolism_100ticks.mat",
+      "seed": 2,
+      "sha256": "5ce95b8754b30b70e67b17978e58a825815797e14bf6f3353bf961ab9d6ebdda"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s003/Metabolism_100ticks.mat",
+      "seed": 3,
+      "sha256": "4a196d588b73d68951eca2fc0f9c53f48a7972c6a0277df875c2bbb1ec42b823"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s004/Metabolism_100ticks.mat",
+      "seed": 4,
+      "sha256": "e1cbb6d6a29d3974feaf7bd8f0eab80e5381a43d88f7f99ffe670310c04e4201"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s005/Metabolism_100ticks.mat",
+      "seed": 5,
+      "sha256": "681706f7e09fa6661769640c1bf108a3b61dad3b00b4364b6871fec88f86f07e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s006/Metabolism_100ticks.mat",
+      "seed": 6,
+      "sha256": "f80a989b1f8f89accf12afc54ad84a19838f89bcc96fe2c80fdbfbfd31a5eeb6"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s007/Metabolism_100ticks.mat",
+      "seed": 7,
+      "sha256": "65fcd8f9e0c543cd82cba2beadfbb7afd8da070711c3b865e2813e378335bbad"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s008/Metabolism_100ticks.mat",
+      "seed": 8,
+      "sha256": "534de4d3c8d4d43ec3ee0d9c9373ba548fa9bdc698b81cdf73a81961b0df46a4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s009/Metabolism_100ticks.mat",
+      "seed": 9,
+      "sha256": "4c675ba297550f1d1a350a71037b27d159c04e304e1f413cd46222a3af09c574"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s010/Metabolism_100ticks.mat",
+      "seed": 10,
+      "sha256": "140ade03b4c64ca36218f631c82e6dfd866abaa91213bd85ad5743134ab387b8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s011/Metabolism_100ticks.mat",
+      "seed": 11,
+      "sha256": "6f73bec59f03df6539bf8aa4ea6088bde7f16a3f77f8036a93b03e59b7a6f91f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s012/Metabolism_100ticks.mat",
+      "seed": 12,
+      "sha256": "1e2d3f5d5ff9fa4b9719e7137ccc19b7b6ea66cb1b351c99f6d416b4cca1b917"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s013/Metabolism_100ticks.mat",
+      "seed": 13,
+      "sha256": "839d9f8f8bbd20fbdf4e90a2a928c06d5d503f0bb37f8213cd081bba3701e436"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s014/Metabolism_100ticks.mat",
+      "seed": 14,
+      "sha256": "211fe5f054792396a2061f4c58b6c0e7cf67e15434ac2aa851ba5301bd32a893"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s015/Metabolism_100ticks.mat",
+      "seed": 15,
+      "sha256": "38e69bad40c7ef8e37a970d0096769b263b93e70db5a7677ccfe7fadb792505f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s016/Metabolism_100ticks.mat",
+      "seed": 16,
+      "sha256": "8c3cbde8d5aecada1137c6a2a8ceeed578ce201a8b80b6e970c3c3bc85e8c206"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s017/Metabolism_100ticks.mat",
+      "seed": 17,
+      "sha256": "3170e4d638e8189df263b0a564fe38f30738e1ccaebbbd79e2005fd9b1df51f3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s018/Metabolism_100ticks.mat",
+      "seed": 18,
+      "sha256": "ca24e0a1e265704a74c67cbc5f57e40edf6242713d61724f190221f614e6ae67"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s019/Metabolism_100ticks.mat",
+      "seed": 19,
+      "sha256": "6d291ba290e6616c9ab84f145425ac49113ef250bcd2377e4c3969700b85be39"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s020/Metabolism_100ticks.mat",
+      "seed": 20,
+      "sha256": "a214a787b3ff426d715076d9a7f3a8188193f476114e4a920e7bdf35b3bb1b9c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s021/Metabolism_100ticks.mat",
+      "seed": 21,
+      "sha256": "ce6a000ef0ea89bfa0d085db03c9428e2b18a7ddcacfb0d4a60aa1b347bcf147"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s022/Metabolism_100ticks.mat",
+      "seed": 22,
+      "sha256": "44e1d0dc8db1a825f178f2bdeb5c80f556ff564edbcba8aeadef24f238b4ffae"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s023/Metabolism_100ticks.mat",
+      "seed": 23,
+      "sha256": "e7a2bfb6d714ff144040a828efa74b79d0a3e4f1fbdae5a6ac139a29a9cf97cd"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s024/Metabolism_100ticks.mat",
+      "seed": 24,
+      "sha256": "432dd874384ce2306d1cd8169dba7d18551b8ba3c0f85e97f944e9393608df9b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s025/Metabolism_100ticks.mat",
+      "seed": 25,
+      "sha256": "e030da390085b235c60a93bf4e66907e1e0073daa9dbb26fef33749345da13c7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s026/Metabolism_100ticks.mat",
+      "seed": 26,
+      "sha256": "7cf454b92697658d6cba26ff12bd67c40a87a9f66d8b95abda75c3a1340d5b5c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s027/Metabolism_100ticks.mat",
+      "seed": 27,
+      "sha256": "f02d7e5eb8c30e6015ae02696e906ec2fe6b8cae8a91bf174b3dd36962a4c242"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s028/Metabolism_100ticks.mat",
+      "seed": 28,
+      "sha256": "3892ca5bcbfcd912ffc402eca7176002d95c9921252dcd6edd510bc624c1e255"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s029/Metabolism_100ticks.mat",
+      "seed": 29,
+      "sha256": "5d907228995b419d6931bd536e2b90b5d21d9f6f192f7d412f81d2d5c24b878d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s030/Metabolism_100ticks.mat",
+      "seed": 30,
+      "sha256": "1825ba3dd19e900b756c96d32f355936a7af9f56f67776da0e464041f6526580"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s031/Metabolism_100ticks.mat",
+      "seed": 31,
+      "sha256": "5047b23efbee4836278238ada420170218fdbff63179440de3978693ee6cade4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s032/Metabolism_100ticks.mat",
+      "seed": 32,
+      "sha256": "17e413127ddd2d62a958fd38240282b46426c426886c95d53c6d04125883d693"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s033/Metabolism_100ticks.mat",
+      "seed": 33,
+      "sha256": "aaab40e633a26b94f3442329c30f694897a7647d5b8fe4af9998b681973b2331"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s034/Metabolism_100ticks.mat",
+      "seed": 34,
+      "sha256": "f93e1de70d8acdfe6c6889d5652bbdb474e1c46061baee00543b887d26041d69"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s035/Metabolism_100ticks.mat",
+      "seed": 35,
+      "sha256": "e5cc33cff2e5023cd1345d3e37edfd6e434f0f80b0c4a6faa1942aa28f4d0d48"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s036/Metabolism_100ticks.mat",
+      "seed": 36,
+      "sha256": "f91418e86c2d058106a58d391dd639638c9113603cc581ce07b1f41c59de620e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s037/Metabolism_100ticks.mat",
+      "seed": 37,
+      "sha256": "07b255a2652f2c9e645d759c18ae00f5d5840b54da358aea818d4a886a4f7d63"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s038/Metabolism_100ticks.mat",
+      "seed": 38,
+      "sha256": "f4dcf75b6a76c53506a7025267ea74de6aeff77f000042cc5db3545529717a52"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s039/Metabolism_100ticks.mat",
+      "seed": 39,
+      "sha256": "a6f3b19dbfa000b830332bf01a9987dae973341eb524cd0c21a702d284dfd9d7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s040/Metabolism_100ticks.mat",
+      "seed": 40,
+      "sha256": "42a12cb1fb1e59916d220ce70bf02ac0bda646059ab88ad08f526a193aa0fc9e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s041/Metabolism_100ticks.mat",
+      "seed": 41,
+      "sha256": "f4f680911ae91d5a004d76a7aa0410629e75b3638ccc5a2719f491e75b50b1cd"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s042/Metabolism_100ticks.mat",
+      "seed": 42,
+      "sha256": "410d4a445b38f9988cc1bf490d9b9cd8d1f301df28af2318ea8440291bb53666"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s043/Metabolism_100ticks.mat",
+      "seed": 43,
+      "sha256": "c5d488b006c65335a95e5299dd18ebacc94651be7be6ef2f950aeae55b1a700b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s044/Metabolism_100ticks.mat",
+      "seed": 44,
+      "sha256": "7ff34e40000ed2bf7a73413762cb37fbe2c5a422d90939e2a6ba3769aac12618"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s045/Metabolism_100ticks.mat",
+      "seed": 45,
+      "sha256": "e6eca770e73355f586f80424406364398efeb7764bc0b1835f06bd98545fbed5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s046/Metabolism_100ticks.mat",
+      "seed": 46,
+      "sha256": "c1a42de22fa72ab8d8131cdbdeb5fbbf43833e80e98ee8579af50dde5bec9cc0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s047/Metabolism_100ticks.mat",
+      "seed": 47,
+      "sha256": "5f4b014bfb9b38210e0398ae69196d6052c5b042f74037a909b17804e5b8594c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s048/Metabolism_100ticks.mat",
+      "seed": 48,
+      "sha256": "c84b4fcfc105cf74c7b84ae2c5f72ace67637c1c1d67c6e78bb66a76df994134"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s049/Metabolism_100ticks.mat",
+      "seed": 49,
+      "sha256": "bc649790d946431109f31731b6e7e6e88739f29f53467d0bffe8fcfa5fde1057"
     }
   ],
   "m_ticks": 20,

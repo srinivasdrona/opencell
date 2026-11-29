@@ -1,5 +1,20 @@
 # tRNAAminoacylation Semantic Audit
 
+## Current-source independent acceptance — 2026-11-29 (frozen source `0edda225`)
+
+`TRNA-DEVIATIONS` is resolved on frozen source `0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b`
+(integrated via `4ceca28` / `23102fa`, cross-branch reconciled at `d37154c`).
+The accepted primary-source producer repair and bounded RNA37 pre-Translation
+exposure/ordering boundary match `tRNAAminoacylation.m` while preserving
+Cohort-1 shared-mass, P10b, and PM-codec closure (`opencell/vivarium/karr_trna_aminoacylation.py`).
+Downstream `Translation` RNA consumption/kinetics remain explicitly `OPEN` on `Translation`'s own row.
+
+Fresh common-HEAD `0edda225` Design-A gate (`N=50`, `M=50`, 86 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/tRNAAminoacylation/latest/`),
+with the registered deterministic-convergence H12 disclosure preserved.
+All text below is the historical pre-repair audit and does not reopen `TRNA-DEVIATIONS`.
+
 ## INTENT (Deliberate Action Prefix v2)
 - Beat 1 (contract): Validate whether the row for `tRNAAminoacylation` semantically matches MATLAB behavior and OC behavior for S1-S6, using executable logic rather than anchor presence.
 - Beat 2 (surface): Read row schema, MATLAB process code, OC process code, OC request-calculator code, plus MATLAB simulation ordering/allocation and OC composite flow where ordering/allocation coupling is claimed.

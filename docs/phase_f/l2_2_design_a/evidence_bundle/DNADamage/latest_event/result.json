@@ -52,11 +52,11 @@
           "component_6": 0.0,
           "component_7": 0.0
         },
-        "event_rate_diff": 0.015,
+        "event_rate_diff": 0.013000000000000012,
         "event_rate_threshold": 0.1,
         "joint_verdict": "PASS",
         "n_events_karr": 99,
-        "n_events_oc": 84
+        "n_events_oc": 86
       },
       "is_event_channel": false,
       "is_primary": true,
@@ -74,8 +74,8 @@
         {
           "karr_nonzero_count": 99,
           "karr_sum": 99.0,
-          "oc_nonzero_count": 84,
-          "oc_sum": 84.0,
+          "oc_nonzero_count": 86,
+          "oc_sum": 86.0,
           "token": "damage_event_present"
         },
         {
@@ -109,8 +109,8 @@
         {
           "karr_nonzero_count": 99,
           "karr_sum": 99.0,
-          "oc_nonzero_count": 84,
-          "oc_sum": 84.0,
+          "oc_nonzero_count": 86,
+          "oc_sum": 86.0,
           "token": "intrastrandCrossLinks.delta_nnz"
         },
         {
@@ -134,10 +134,10 @@
   },
   "dna_damage_event_verifier": {
     "canary_verify_ref": "docs/phase_f/l2_2_design_a/evidence_bundle/DNADamage/latest_event/canary_verify.json",
-    "canary_verify_sha256": "b51a5da10cb56028c03b3a7e10b43333a8895a0a7a1ed75ba1979c436cc23758",
+    "canary_verify_sha256": "7762c2d74bd526b040fab5add9bf30790699495cb84ddf6524e5c4d277728fcf",
     "condition": "uvb_mechanism",
     "full_verify_ref": "docs/phase_f/l2_2_design_a/evidence_bundle/DNADamage/latest_event/full_verify.json",
-    "full_verify_sha256": "7178d93152fdb039645a0673bced13f5cf8abd76a5d7bc232e24e9767ee935dd",
+    "full_verify_sha256": "82ea0a40ce2f877f0618ecbec5fb5445c4aee769901f02e84b0b4959bda74a9f",
     "mode": "genuine_stimulus_replay",
     "overlay_hash_metadata_provenance": {
       "all_traces_carry_overlay_hashes": true,
@@ -262,7 +262,7 @@
     49
   ],
   "ticks": 20,
-  "timestamp": "2026-09-07T20:45:35.662659+00:00",
+  "timestamp": "2026-11-28T23:50:13.446218+00:00",
   "verdict": "PASS",
   "warnings": []
 }
