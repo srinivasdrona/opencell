@@ -601,6 +601,206 @@ def _pp1_source_count_vector(
     return vector
 
 
+def _folding_source_axes(process: Any) -> dict[str, list[str]]:
+    return {
+        "substrates": list(process.substrate_wids),
+        "enzymes": list(process.enzyme_wids),
+        "boundEnzymes": list(process.enzyme_wids),
+        "unfoldedMonomers": list(process.unfolded_monomer_wids),
+        "unfoldedComplexs": list(process.unfolded_complex_wids),
+        "foldedMonomers": list(process.folded_monomer_wids),
+        "foldedComplexs": list(process.folded_complex_wids),
+    }
+
+
+def _folding_source_check_counts(
+    values: Any, label: str, *, nonnegative: bool = True
+) -> np.ndarray:
+    array = np.asarray(values)
+    if array.dtype.kind not in "iuf" or not np.all(np.isfinite(array)):
+        raise ValueError(f"ProteinFolding {label}: counts must be finite real numbers")
+    if not np.array_equal(array, np.rint(array)):
+        raise ValueError(f"ProteinFolding {label}: counts must be integral")
+    if nonnegative and np.any(array < 0):
+        raise ValueError(f"ProteinFolding {label}: counts must be nonnegative")
+    return array
+
+
+def _folding_source_validate_before(
+    process: Any, families: dict[str, np.ndarray]
+) -> None:
+    axes = _folding_source_axes(process)
+    missing = [name for name in axes if name not in families]
+    if missing:
+        raise ValueError(f"ProteinFolding missing source-before families: {missing}")
+    prefix = np.asarray(families["substrates"]).shape[:-1]
+    for name, wids in axes.items():
+        array = _folding_source_check_counts(families[name], name)
+        if array.ndim not in (1, 3) or array.shape != (*prefix, len(wids)):
+            raise ValueError(f"ProteinFolding {name} source shape/axis mismatch: {array.shape}")
+    for idx, wid in enumerate(process.enzyme_wids):
+        if wid in process.complex_enzyme_wids:
+            cidx = process.folded_complex_wids.index(wid)
+            if not np.array_equal(
+                np.asarray(families["enzymes"])[..., idx],
+                np.asarray(families["foldedComplexs"])[..., cidx],
+            ):
+                raise ValueError(
+                    f"ProteinFolding {wid}: captured enzymes/foldedComplexs disagree "
+                    "on the same mature source row"
+                )
+
+
+def _folding_source_context(process: Any, state: dict[str, Any]) -> dict[str, Any]:
+    from opencell.vivarium.karr_protein_folding import KarrProteinFoldingProcess
+
+    if not isinstance(process, KarrProteinFoldingProcess):
+        raise ValueError("ProteinFolding source context requires the real process")
+    context = state.setdefault(
+        "_folding_source_context",
+        {"process": process, "before": {}, "folded_physical_before": {}},
+    )
+    if context["process"] is not process:
+        raise ValueError("ProteinFolding source context belongs to a different process")
+    return context
+
+
+def _folding_source_overlay(
+    process: Any, state: dict[str, Any], observable: str, vector: np.ndarray, wids: list[str]
+) -> None:
+    axes = _folding_source_axes(process)
+    values = _folding_source_check_counts(vector, observable)
+    if list(wids) != axes[observable] or values.shape != (len(wids),):
+        raise ValueError(f"ProteinFolding {observable} source WID axis/length mismatch")
+    context = _folding_source_context(process, state)
+    before = context["before"]
+    if observable == "enzymes" and "foldedComplexs" in before:
+        for idx, wid in enumerate(wids):
+            if wid in process.complex_enzyme_wids:
+                cidx = process.folded_complex_wids.index(wid)
+                if values[idx] != before["foldedComplexs"][cidx]:
+                    raise ValueError(f"ProteinFolding {wid}: mature source enzyme count mismatch")
+    if observable == "foldedComplexs" and "enzymes" in before:
+        for idx, wid in enumerate(process.enzyme_wids):
+            if wid in process.complex_enzyme_wids:
+                cidx = process.folded_complex_wids.index(wid)
+                if values[cidx] != before["enzymes"][idx]:
+                    raise ValueError(f"ProteinFolding {wid}: mature source enzyme count mismatch")
+    before[observable] = values.copy()
+    if observable in {"substrates", "enzymes", "boundEnzymes"}:
+        store = _ensure_nested_mapping(state, (observable,))
+        store.update(zip(wids, values, strict=True))
+        if observable == "substrates":
+            allocated = _ensure_nested_mapping(state, ("substrates_allocated", process.name))
+            allocated.update(zip(wids, values, strict=True))
+        if observable == "enzymes":
+            for idx, wid in enumerate(wids):
+                owner = "complex" if wid in process.complex_enzyme_wids else "protein"
+                physical = _ensure_nested_mapping(state, (owner, "counts"))
+                physical[wid] = values[idx]
+                if owner == "protein" and "foldedMonomers" in before:
+                    context["folded_physical_before"][wid] = values[idx]
+        return
+    if observable == "unfoldedComplexs":
+        nascent = _ensure_nested_mapping(state, ("complex", "nascent_counts"))
+        nascent.update(zip(wids, values, strict=True))
+        state["unfoldedComplexs"] = nascent
+        return
+    if observable == "foldedComplexs":
+        mature = _ensure_nested_mapping(state, ("complex", "counts"))
+        mature.update(zip(wids, values, strict=True))
+        return
+    protein_counts = _ensure_nested_mapping(state, ("protein", "counts"))
+    for idx, wid in enumerate(wids):
+        if wid in process.migrated_compartment_by_wid:
+            form = "processed_ii" if observable == "unfoldedMonomers" else "folded"
+            home = process.migrated_compartment_by_wid[wid]
+            store = _ensure_nested_mapping(state, ("protein", "compartment_counts", form, wid))
+            store[home] = values[idx]
+        elif observable == "unfoldedMonomers":
+            store = _ensure_nested_mapping(state, ("protein", "unfolded_counts"))
+            store[wid] = values[idx]
+        else:
+            if wid not in process.protein_enzyme_wids:
+                protein_counts[wid] = values[idx]
+            context["folded_physical_before"][wid] = protein_counts.get(wid, 0)
+
+
+def _folding_source_project(
+    process: Any, state: dict[str, Any], observable: str, wids: list[str]
+) -> np.ndarray:
+    if list(wids) != _folding_source_axes(process)[observable]:
+        raise ValueError(f"ProteinFolding {observable} projection source WID axis mismatch")
+    context = _folding_source_context(process, state)
+    if observable in {"substrates", "enzymes", "boundEnzymes"}:
+        store = state.get(observable, {})
+        return _folding_source_check_counts(
+            [store.get(wid, 0) for wid in wids], f"{observable} after"
+        )
+    if observable in {"unfoldedComplexs", "foldedComplexs"}:
+        key = "nascent_counts" if observable == "unfoldedComplexs" else "counts"
+        store = state.get("complex", {}).get(key, {})
+        return _folding_source_check_counts(
+            [store.get(wid, 0) for wid in wids], f"{observable} after"
+        )
+    protein = state.get("protein", {})
+    values = []
+    for idx, wid in enumerate(wids):
+        if wid in process.migrated_compartment_by_wid:
+            form = "processed_ii" if observable == "unfoldedMonomers" else "folded"
+            home = process.migrated_compartment_by_wid[wid]
+            value = protein.get("compartment_counts", {}).get(form, {}).get(wid, {}).get(home, 0)
+        elif observable == "unfoldedMonomers":
+            value = protein.get("unfolded_counts", {}).get(wid, 0)
+        else:
+            value = protein.get("counts", {}).get(wid, 0)
+            if "foldedMonomers" in context["before"]:
+                value = (
+                    context["before"]["foldedMonomers"][idx]
+                    + value
+                    - context["folded_physical_before"][wid]
+                )
+        values.append(value)
+    return _folding_source_check_counts(values, f"{observable} after")
+
+
+def _folding_source_apply_count_update(state: dict[str, Any], update: dict[str, Any]) -> None:
+    context = state["_folding_source_context"]
+    _folding_source_context(context["process"], state)
+    physical_update = dict(update)
+    if "unfoldedComplexs" in update:
+        complex_update = dict(update.get("complex", {}))
+        if "nascent_counts" in complex_update:
+            raise ValueError("ProteinFolding duplicate nascent source delta")
+        complex_update["nascent_counts"] = update["unfoldedComplexs"]
+        physical_update["complex"] = complex_update
+    roots = ("substrates", "protein", "complex", "enzymes", "boundEnzymes")
+
+    def validate(node: dict[str, Any]) -> None:
+        for key, value in node.items():
+            if isinstance(value, dict):
+                validate(value)
+            else:
+                array = _folding_source_check_counts(value, f"delta {key}", nonnegative=False)
+                if array.shape != ():
+                    raise ValueError(f"ProteinFolding delta {key}: scalar count required")
+
+    for key in roots:
+        if key in physical_update:
+            validate(physical_update[key])
+
+    def accumulate(target: dict[str, Any], delta: dict[str, Any]) -> None:
+        for key, value in delta.items():
+            if isinstance(value, dict):
+                accumulate(_ensure_nested_mapping(target, (key,)), value)
+            else:
+                target[key] = target.get(key, 0) + value
+
+    for key in roots:
+        if key in physical_update:
+            accumulate(_ensure_nested_mapping(state, (key,)), physical_update[key])
+
+
 def overlay_observable_into_state(
     *,
     process: Any,
@@ -610,6 +810,12 @@ def overlay_observable_into_state(
     wids: list[str],
     store_path_override: dict[str, tuple[str, ...]] | None = None,
 ) -> None:
+    if (
+        getattr(process, "name", None) == "karr_protein_folding"
+        and observable in _folding_source_axes(process)
+    ):
+        _folding_source_overlay(process, state, observable, vector, wids)
+        return
     if _is_pp1_process(process) and observable in {
         "substrates", "enzymes", "boundEnzymes",
         "monomers", "unprocessedMonomers", "processedMonomers",
@@ -724,6 +930,11 @@ def project_observable_from_state(
     store_path_override: dict[str, tuple[str, ...]] | None = None,
     before_vector: np.ndarray | None = None,
 ) -> np.ndarray:
+    if (
+        getattr(process, "name", None) == "karr_protein_folding"
+        and observable in _folding_source_axes(process)
+    ):
+        return _folding_source_project(process, state, observable, wids)
     if _is_pp1_process(process) and observable in {
         "monomers", "unprocessedMonomers", "processedMonomers",
     }:
@@ -1399,6 +1610,9 @@ def collect_count_delta_dicts(update: dict[str, Any]) -> list[tuple[str, dict[st
 
 
 def apply_count_update(state: dict[str, Any], update: dict[str, Any]) -> None:
+    if "_folding_source_context" in state:
+        _folding_source_apply_count_update(state, update)
+        return
     def _accumulate(target: dict[str, Any], delta: dict[str, Any]) -> None:
         for key, value in delta.items():
             if isinstance(value, dict):

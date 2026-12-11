@@ -678,8 +678,16 @@ def _required_ensemble_keys(process_name: str) -> tuple[tuple[str, ...], tuple[s
             "enzymes",
             "boundEnzymes",
             "unfoldedMonomers",
+            "unfoldedComplexs",
             "foldedMonomers",
-        ), ("substrates", "unfoldedMonomers", "foldedMonomers")
+            "foldedComplexs",
+        ), (
+            "substrates",
+            "unfoldedMonomers",
+            "unfoldedComplexs",
+            "foldedMonomers",
+            "foldedComplexs",
+        )
     if process_name == "ProteinTranslocation":
         return ("substrates", "enzymes", "boundEnzymes", "monomers"), (
             "substrates",
@@ -733,6 +741,15 @@ def _format_ensemble_oracle(
     before_channels: dict[str, np.ndarray],
     after_channels: dict[str, np.ndarray],
 ) -> dict[str, Any]:
+    if process_name == "ProteinFolding":
+        required_before, required_after = _required_ensemble_keys(process_name)
+        missing_before = [name for name in required_before if name not in before_channels]
+        missing_after = [name for name in required_after if name not in after_channels]
+        if missing_before or missing_after:
+            raise ValueError(
+                f"ProteinFolding missing source families: before={missing_before}, "
+                f"after={missing_after}; fixture/legacy backfill is not observed input"
+            )
     if process_name in {"RNAProcessing", "RNAModification"}:
         required_before, required_after = _required_ensemble_keys(process_name)
         missing_before = [channel for channel in required_before if channel not in before_channels]
@@ -763,6 +780,48 @@ def _format_ensemble_channels(
     before_channels: dict[str, np.ndarray],
     after_channels: dict[str, np.ndarray],
 ) -> dict[str, Any]:
+    if process_name == "ProteinFolding":
+        from l2_replay_common import (
+            _folding_source_axes,
+            _folding_source_check_counts,
+            _folding_source_validate_before,
+        )
+
+        required_before, required_after = _required_ensemble_keys(process_name)
+        missing_before = [name for name in required_before if name not in before_channels]
+        missing_after = [name for name in required_after if name not in after_channels]
+        if missing_before or missing_after:
+            raise ValueError(
+                f"ProteinFolding missing source families: before={missing_before}, "
+                f"after={missing_after}; fixture/legacy backfill is not observed input"
+            )
+        process = _protein_folding_process(0)
+        _folding_source_validate_before(process, before_channels)
+        substrates = np.asarray(before_channels["substrates"])
+        if substrates.ndim != 3 or substrates.shape[0] != len(seed_paths):
+            raise ValueError("ProteinFolding ensemble seed/tick/count shape mismatch")
+        axes = _folding_source_axes(process)
+        for name in required_after:
+            array = _folding_source_check_counts(after_channels[name], f"{name} after")
+            if array.shape != (*substrates.shape[:2], len(axes[name])):
+                raise ValueError(f"ProteinFolding {name} after source shape/axis mismatch")
+        forms = ("unfoldedMonomers", "unfoldedComplexs", "foldedMonomers", "foldedComplexs")
+        return {
+            "process": process_name,
+            "oracle_path": oracle_path,
+            "canonical_seed_count": len(seed_paths),
+            "n_ticks_available": substrates.shape[1],
+            "before_substrates": substrates,
+            "before_enzymes": np.asarray(before_channels["enzymes"]),
+            "before_bound_enzymes": np.asarray(before_channels["boundEnzymes"]),
+            "before_monomers": np.concatenate([before_channels[name] for name in forms], axis=2),
+            "before_unfolded_complexs": np.asarray(before_channels["unfoldedComplexs"]),
+            "before_folded_complexs": np.asarray(before_channels["foldedComplexs"]),
+            "after_substrates": np.asarray(after_channels["substrates"]),
+            "after_monomers": np.concatenate([after_channels[name] for name in forms], axis=2),
+            "ensemble_missing_before_channels": (),
+            "ensemble_missing_after_channels": (),
+        }
     canonical_seed_count = int(len(seed_paths))
     n_ticks_available = int(next(iter(before_channels.values())).shape[1]) if before_channels else 0
     required_before, required_after = _required_ensemble_keys(process_name)
@@ -991,28 +1050,6 @@ def _format_ensemble_channels(
             "after_monomers": _concatenate_channel_cubes(
                 after_channel("unmodifiedMonomers", "after_monomers"),
                 after_channel("modifiedMonomers", "after_monomers"),
-            ),
-            "ensemble_missing_before_channels": tuple(missing_before),
-            "ensemble_missing_after_channels": tuple(missing_after),
-        }
-
-    if process_name == "ProteinFolding":
-        return {
-            "process": process_name,
-            "oracle_path": oracle_path,
-            "canonical_seed_count": canonical_seed_count,
-            "n_ticks_available": n_ticks_available,
-            "before_substrates": before_channel("substrates", "before_substrates"),
-            "before_enzymes": before_channel("enzymes", "before_enzymes"),
-            "before_bound_enzymes": before_channel("boundEnzymes", "before_bound_enzymes"),
-            "before_monomers": _concatenate_channel_cubes(
-                before_channel("unfoldedMonomers", "before_monomers"),
-                before_channel("foldedMonomers", "before_monomers"),
-            ),
-            "after_substrates": after_channel("substrates", "after_substrates"),
-            "after_monomers": _concatenate_channel_cubes(
-                after_channel("unfoldedMonomers", "after_monomers"),
-                after_channel("foldedMonomers", "after_monomers"),
             ),
             "ensemble_missing_before_channels": tuple(missing_before),
             "ensemble_missing_after_channels": tuple(missing_after),
@@ -1817,7 +1854,12 @@ def _protein_modification_process(seed: int) -> KarrProteinModificationProcess:
 def _protein_folding_process(seed: int) -> KarrProteinFoldingProcess:
     with forbid_sut_oracle_file_io():
         process = KarrProteinFoldingProcess({"rng_seed": int(seed)})
-    process.monomer_wids = list(process.unfolded_monomer_wids) + list(process.folded_monomer_wids)
+    process.monomer_wids = (
+        list(process.unfolded_monomer_wids)
+        + list(process.unfolded_complex_wids)
+        + list(process.folded_monomer_wids)
+        + list(process.folded_complex_wids)
+    )
     return process
 
 
@@ -2496,79 +2538,81 @@ def _run_protein_modification_tick(seed: int, tick: int, state: dict[str, Any]) 
 
 
 def _run_protein_folding_tick(seed: int, tick: int, state: dict[str, Any]) -> dict[str, Any]:
-    """Run one OpenCell ProteinFolding tick from a prepared state snapshot."""
-    process = _protein_folding_process(_sample_seed(seed, tick))
-    runtime_state = build_state_template(process)
-    substrate_wids = list(state["substrate_wids"])
-    enzyme_wids = list(state["enzyme_wids"])
-    bound_enzymes_before = np.asarray(
-        state.get("oracle_before_bound_enzymes", np.zeros(len(enzyme_wids), dtype=np.float64)),
-        dtype=np.float64,
-    )
-    unfolded_before, folded_before = _split_rna_vector(
-        np.asarray(state["oracle_before_monomers"], dtype=np.float64),
-        (len(process.unfolded_monomer_wids), len(process.folded_monomer_wids)),
+    """Run the public process from four complete, distinct source-form blocks."""
+    from l2_replay_common import (
+        _folding_source_axes,
+        _folding_source_check_counts,
+        _folding_source_validate_before,
     )
 
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="substrates",
-        vector=np.asarray(state["oracle_before_substrates"], dtype=np.float64),
-        wids=substrate_wids,
+    process = _protein_folding_process(_sample_seed(seed, tick))
+    axes = _folding_source_axes(process)
+    forms = ("unfoldedMonomers", "unfoldedComplexs", "foldedMonomers", "foldedComplexs")
+    required_payload = (
+        "oracle_before_substrates",
+        "oracle_before_enzymes",
+        "oracle_before_bound_enzymes",
+        "oracle_before_monomers",
     )
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="enzymes",
-        vector=np.asarray(state["oracle_before_enzymes"], dtype=np.float64),
-        wids=enzyme_wids,
-    )
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="unfoldedMonomers",
-        vector=unfolded_before,
-        wids=list(process.unfolded_monomer_wids),
-    )
-    overlay_observable_into_state(
-        process=process,
-        state=runtime_state,
-        observable="foldedMonomers",
-        vector=folded_before,
-        wids=list(process.folded_monomer_wids),
-    )
-    refresh_allocator_views(process, runtime_state)
+    missing = [name for name in required_payload if name not in state]
+    if missing:
+        raise ValueError(f"ProteinFolding missing source-before payload: {missing}")
+    for key, expected in (
+        ("substrate_wids", axes["substrates"]),
+        ("enzyme_wids", axes["enzymes"]),
+        ("monomer_wids", process.monomer_wids),
+    ):
+        if list(state.get(key, ())) != expected:
+            raise ValueError(f"ProteinFolding {key} source WID axis mismatch")
+    combined = _folding_source_check_counts(state["oracle_before_monomers"], "monomers before")
+    if combined.shape != (sum(len(axes[name]) for name in forms),):
+        raise ValueError(
+            f"ProteinFolding four-form source length/shape mismatch: {combined.shape}"
+        )
+    before = {
+        "substrates": np.asarray(state["oracle_before_substrates"]),
+        "enzymes": np.asarray(state["oracle_before_enzymes"]),
+        "boundEnzymes": np.asarray(state["oracle_before_bound_enzymes"]),
+    }
+    offset = 0
+    for name in forms:
+        length = len(axes[name])
+        before[name] = combined[offset : offset + length]
+        offset += length
+    for name, key in (
+        ("unfoldedComplexs", "oracle_before_unfolded_complexs"),
+        ("foldedComplexs", "oracle_before_folded_complexs"),
+    ):
+        if key in state:
+            explicit = _folding_source_check_counts(state[key], name)
+            if explicit.shape != before[name].shape or not np.array_equal(explicit, before[name]):
+                raise ValueError(f"ProteinFolding {name} explicit source shape/axis mismatch")
+    _folding_source_validate_before(process, before)
+    runtime_state = build_state_template(process)
+    for name in axes:
+        overlay_observable_into_state(
+            process=process,
+            state=runtime_state,
+            observable=name,
+            vector=before[name],
+            wids=axes[name],
+        )
     with forbid_sut_oracle_file_io():
         update = process.next_update(1.0, runtime_state)
     apply_count_update(runtime_state, update)
-
-    unfolded_after = project_observable_from_state(
-        process=process,
-        state=runtime_state,
-        observable="unfoldedMonomers",
-        wids=list(process.unfolded_monomer_wids),
-        bound_enzymes_before=bound_enzymes_before,
-    )
-    folded_after = project_observable_from_state(
-        process=process,
-        state=runtime_state,
-        observable="foldedMonomers",
-        wids=list(process.folded_monomer_wids),
-        bound_enzymes_before=bound_enzymes_before,
-    )
+    after = {
+        name: project_observable_from_state(
+            process=process,
+            state=runtime_state,
+            observable=name,
+            wids=axes[name],
+            bound_enzymes_before=before["boundEnzymes"],
+        )
+        for name in ("substrates", *forms)
+    }
     return {
-        "substrates": np.asarray(
-            project_observable_from_state(
-                process=process,
-                state=runtime_state,
-                observable="substrates",
-                wids=substrate_wids,
-                bound_enzymes_before=bound_enzymes_before,
-            ),
-            dtype=np.float64,
-        ),
-        "monomers": np.asarray(np.concatenate([unfolded_after, folded_after]), dtype=np.float64),
+        "substrates": after["substrates"],
+        "monomers": np.concatenate([after[name] for name in forms]),
         "sample_seed": _sample_seed(seed, tick),
     }
 
