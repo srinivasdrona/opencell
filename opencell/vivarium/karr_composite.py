@@ -2187,12 +2187,14 @@ def build_karr_chassis_v5(
             # initialization, not a replay of MATLAB's real seed-0
             # evolveState() sequence, even though the process's default
             # rng_seed (0) falls inside the reserved 0-199 real-ledger
-            # range. Opt out of the process-RNG ledger here so
-            # build_default_initialized_state()'s gyrase-binding draws use
-            # the process's own approximate proxy stream, matching the
-            # other synthetic/test call sites' established convention (see
-            # dnas_process_rng_ledger.py).
+            # range. Opt out of all three real-trace seed-0 ledgers here
+            # so build_default_initialized_state() and multi-tick chassis
+            # execution read live chromosome state and use the process's
+            # own approximate proxy RNG stream, matching the other
+            # synthetic/test call sites' established convention.
             "process_rng_ledger_path": False,
+            "superhelical_density_ledger_path": False,
+            "chromosome_release_rng_ledger_path": False,
             "defer_evolution_to_step": True,
         }
     )

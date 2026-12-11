@@ -545,7 +545,7 @@ class KarrDNASupercoilingProcess(Process):
         "rng_seed": 0,
         "time_step": 1.0,
         "chromosome_length_bp": float(GENOME_LENGTH_BP),
-        "bp_per_turn": 10.5,
+        "bp_per_turn": None,
         "equilibrium_supercoil_density": -0.06,
         "supercoil_density_min": -0.2,
         "supercoil_density_max": 0.2,
@@ -854,6 +854,13 @@ class KarrDNASupercoilingProcess(Process):
             fx,
             fallback=float(self.parameters["equilibrium_supercoil_density"]),
         )
+        fixture_bp_per_turn = self._load_chromosome_fixture_scalar(
+            fx,
+            "relaxedBasesPerTurn",
+            fallback=10.5,
+        )
+        self.relaxed_bases_per_turn = self._cfg("bp_per_turn", fixture_bp_per_turn)
+        self.parameters["bp_per_turn"] = float(self.relaxed_bases_per_turn)
 
         self.fold_change_slopes = np.asarray(
             getattr(fx, "foldChangeSlopes", np.array([], dtype=np.float64)),
@@ -896,14 +903,26 @@ class KarrDNASupercoilingProcess(Process):
             if 0 <= int(tu_index) < self.num_transcription_units
         )
 
-    def _load_equilibrium_sigma(self, fixture: object, fallback: float) -> float:
+    def _load_chromosome_fixture_scalar(
+        self,
+        fixture: object,
+        attr: str,
+        fallback: float,
+    ) -> float:
         states = np.asarray(getattr(fixture, "states", []), dtype=object).ravel()
         for state in states:
             if getattr(state, "x_class_", "") != "edu.stanford.covert.cell.sim.state.Chromosome":
                 continue
-            if hasattr(state, "equilibriumSuperhelicalDensity"):
-                return float(state.equilibriumSuperhelicalDensity)
+            if hasattr(state, attr):
+                return float(getattr(state, attr))
         return float(fallback)
+
+    def _load_equilibrium_sigma(self, fixture: object, fallback: float) -> float:
+        return self._load_chromosome_fixture_scalar(
+            fixture,
+            "equilibriumSuperhelicalDensity",
+            fallback=fallback,
+        )
 
     def build_default_chromosome_state(
         self,
@@ -1051,10 +1070,6 @@ class KarrDNASupercoilingProcess(Process):
             "substrates": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": True}
                 for wid in self.substrate_wids
-            },
-            "enzymes": {
-                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
-                for wid in self.enzyme_wids
             },
             "boundEnzymes": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
