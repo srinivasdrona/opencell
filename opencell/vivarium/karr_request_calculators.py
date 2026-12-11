@@ -1293,6 +1293,40 @@ class RequestCalculatorCytokinesis(Step):
         }
 
 
+class RequestCalculatorRNADecay(Step):
+    """Compute pre-allocation RNADecay H2O request via exact MATLAB formula.
+
+    Delegates directly to `RnaDecayLightProcess.calculate_request`
+    (`RNADecay.m:282-294`, deterministic and independent of Vivarium's
+    `timestep=0.0` Step invocation).
+    """
+
+    name = "request_calculator_rna_decay"
+    defaults: dict[str, Any] = {"rna_decay_proc": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        from opencell.vivarium.karr_rna_decay import RnaDecayLightProcess
+
+        _require_process_dependencies(
+            type(self).__name__,
+            self.parameters,
+            {"rna_decay_proc": RnaDecayLightProcess},
+        )
+        self._rna_decay_proc = self.parameters["rna_decay_proc"]
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self._rna_decay_proc.request_ports_schema()
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        return {
+            "requests": {
+                self._rna_decay_proc.name: self._rna_decay_proc.calculate_request(states)
+            }
+        }
+
+
 __all__ = [
     "RequestCalculatorCytokinesis",
     "RequestCalculatorD2",
@@ -1301,6 +1335,7 @@ __all__ = [
     "RequestCalculatorFtsZ",
     "RequestCalculatorPD",
     "RequestCalculatorRibAsm",
+    "RequestCalculatorRNADecay",
     "RequestCalculatorTRNA",
     "RequestCalculatorRNAPathway",
     "RequestCalculatorProteinPathway",

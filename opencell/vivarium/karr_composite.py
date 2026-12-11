@@ -120,13 +120,18 @@ from opencell.vivarium.karr_request_calculators import (
     RequestCalculatorPTransloc,
     RequestCalculatorRepInit,
     RequestCalculatorRibAsm,
+    RequestCalculatorRNADecay,
     RequestCalculatorRNAPathway,
     RequestCalculatorTranscription,
     RequestCalculatorTranslation,
     RequestCalculatorTRNA,
 )
 from opencell.vivarium.karr_ribosome_assembly import KarrRibosomeAssemblyProcess
-from opencell.vivarium.karr_rna_decay import RnaDecayLightProcess
+from opencell.vivarium.karr_rna_decay import (
+    RNA_DECAY_PHASE_STORE_KEY,
+    KarrRNADecayEvolutionStep,
+    KarrRNADecayRequestProcess,
+)
 from opencell.vivarium.karr_rna_modification import (
     RNA_MODIFICATION_PHASE,
     KarrRNAModificationEvolutionStep,
@@ -2157,6 +2162,8 @@ def build_karr_chassis_v5(
     rna_request = KarrRNAProcessingRequestProcess({"time_step": time_step_s})
     rna_mod_proc = KarrRNAModificationEvolutionStep({"time_step": time_step_s})
     rna_mod_request = KarrRNAModificationRequestProcess({"time_step": time_step_s})
+    rna_decay_proc = KarrRNADecayRequestProcess({"time_step": time_step_s})
+    rna_decay_evolution_step = KarrRNADecayEvolutionStep({"rna_decay_process": rna_decay_proc})
     pp1_proc = KarrProteinProcessingIEvolutionStep({"time_step": time_step_s})
     pp1_request = KarrProteinProcessingIRequestProcess({"time_step": time_step_s})
     pp2_proc = KarrProteinProcessingIIProcess({"time_step": time_step_s})
@@ -2262,6 +2269,7 @@ def build_karr_chassis_v5(
         | set(ribasm_proc.substrate_wids)
         | set(rna_proc_consumed)
         | set(rna_mod_consumed)
+        | set(rna_decay_proc.substrate_wids)
         | {pp1_proc.substrate_wids[pp1_proc.substrate_idx_water]}
         | set(pp2_consumed)
         | set(p_mod_consumed)
@@ -2294,6 +2302,7 @@ def build_karr_chassis_v5(
                 (trna_proc.name, trna_consumed),
                 (rna_proc.name, rna_proc_consumed),
                 (rna_mod_proc.name, rna_mod_consumed),
+                (rna_decay_proc.name, [rna_decay_proc.water_wid]),
                 (pp1_proc.name, [pp1_proc.substrate_wids[pp1_proc.substrate_idx_water]]),
                 (pp2_proc.name, pp2_consumed),
                 (p_mod_proc.name, p_mod_consumed),
@@ -2335,6 +2344,7 @@ def build_karr_chassis_v5(
             "rna_modification_proc": rna_mod_proc,
         }
     )
+    req_rna_decay = RequestCalculatorRNADecay({"rna_decay_proc": rna_decay_proc})
     req_protein = RequestCalculatorProteinPathway(
         {
             "protein_processing_i_proc": pp1_proc,
@@ -2665,6 +2675,22 @@ def build_karr_chassis_v5(
             "phase": (RNA_MODIFICATION_PHASE,),
         },
         "karr_rna_modification_request": {"phase": (RNA_MODIFICATION_PHASE,)},
+        "karr_rna_decay": {"phase": (RNA_DECAY_PHASE_STORE_KEY,)},
+        "karr_rna_decay_evolution": {
+            "rna": ("rna",),
+            "enzymes": ("protein", "counts"),
+            "boundEnzymes": ("boundEnzymes",),
+            "substrates": ("substrates",),
+            "substrates_allocated": ("substrates_allocated",),
+            "transcripts": ("transcripts",),
+            "phase": (RNA_DECAY_PHASE_STORE_KEY,),
+        },
+        "request_calculator_rna_decay": {
+            "rna": ("rna",),
+            "enzymes": ("protein", "counts"),
+            "transcripts": ("transcripts",),
+            "requests": ("requests",),
+        },
         "karr_protein_processing_i": {
             "substrates": ("substrates",),
             "protein": ("protein",),
@@ -2972,6 +2998,7 @@ def build_karr_chassis_v5(
         "tx_rate_fold_change": tx_rate_fold_init,
         "boundEnzymes": bound_enzymes_init,
         PHASE_STORE_KEY: {"request_ready": False},
+        RNA_DECAY_PHASE_STORE_KEY: {"request_ready": False},
         PP2_PHASE_STORE_KEY: {"request_ready": False},
         REP_INIT_PHASE_STORE_KEY: {"request_ready": False},
         DNA_REPAIR_PHASE_STORE_KEY: {"request_ready": False},
@@ -3040,6 +3067,7 @@ def build_karr_chassis_v5(
             "karr_rna_processing_request": rna_request,
             "karr_rna_modification": rna_mod_proc,
             "karr_rna_modification_request": rna_mod_request,
+            "karr_rna_decay": rna_decay_proc,
             "karr_protein_processing_i": pp1_proc,
             "karr_protein_processing_i_request": pp1_request,
             "karr_protein_processing_ii": pp2_request_proc,
@@ -3065,6 +3093,7 @@ def build_karr_chassis_v5(
             "request_calculator_ribasm": req_ribasm,
             "request_calculator_trna": req_trna,
             "request_calculator_rna_pathway": req_rna,
+            "request_calculator_rna_decay": req_rna_decay,
             "request_calculator_protein_pathway": req_protein,
             "request_calculator_protein_translocation": req_protein_translocation,
             "request_calculator_metabolism": req_metabolism,
@@ -3074,6 +3103,7 @@ def build_karr_chassis_v5(
             "request_calculator_dna_damage": req_dna_damage,
             "request_calculator_dna_repair": req_dna_repair,
             "karr_allocation_step": allocation_step,
+            "karr_rna_decay_evolution": rna_decay_evolution_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
             "karr_replication_initiation_evolution": rep_init_evolution_step,
@@ -3094,6 +3124,7 @@ def build_karr_chassis_v5(
             "request_calculator_ribasm": [("protein_flat_projection_pre",)],
             "request_calculator_trna": [],
             "request_calculator_rna_pathway": [],
+            "request_calculator_rna_decay": [],
             "karr_rna_modification": [("karr_allocation_step",)],
             "karr_rna_modification_request": [],
             "karr_rna_processing": [("karr_allocation_step",)],
@@ -3113,6 +3144,7 @@ def build_karr_chassis_v5(
                 ("request_calculator_ribasm",),
                 ("request_calculator_trna",),
                 ("request_calculator_rna_pathway",),
+                ("request_calculator_rna_decay",),
                 ("request_calculator_protein_pathway",),
                 ("request_calculator_protein_translocation",),
                 ("request_calculator_metabolism",),
@@ -3122,6 +3154,7 @@ def build_karr_chassis_v5(
                 ("request_calculator_dna_damage",),
                 ("request_calculator_dna_repair",),
             ],
+            "karr_rna_decay_evolution": [("karr_allocation_step",)],
             "karr_replication_initiation_evolution": [("karr_allocation_step",)],
             "karr_chromosome_condensation_evolution": [("karr_allocation_step",)],
             "karr_protein_processing_i": [("karr_allocation_step",)],
@@ -3234,14 +3267,6 @@ def build_karr_chassis_v6(
     topology["karr_cell_cycle_coordinator"] = topology.pop("cell_cycle_coordinator")
     flow.pop("cell_cycle_coordinator", None)
 
-    rna_decay_proc = RnaDecayLightProcess({"time_step": time_step_s})
-    processes["karr_rna_decay"] = rna_decay_proc
-    topology["karr_rna_decay"] = {
-        "rna": ("rna",),
-        "substrates": ("substrates",),
-        "requests": ("requests",),
-        "substrates_allocated": ("substrates_allocated",),
-    }
     host_interaction_proc = KarrHostInteractionProcess({"time_step": time_step_s})
     processes["karr_host_interaction"] = host_interaction_proc
     topology["karr_host_interaction"] = {
@@ -3280,8 +3305,6 @@ def build_karr_chassis_v6(
         if old_key in consumer_map:
             existing = consumer_map.get(new_key, [])
             consumer_map[new_key] = sorted(set(existing) | set(consumer_map.pop(old_key)))
-    existing_rna_wids = consumer_map.get(rna_decay_proc.name, [])
-    consumer_map[rna_decay_proc.name] = sorted(set(existing_rna_wids) | {"H2O"})
     consumer_processes = [(proc_name, wids) for proc_name, wids in consumer_map.items()]
     substrate_wids = sorted(set(allocation_step.parameters["substrate_wids"]) | {"H2O"})
     steps["karr_allocation_step"] = KarrAllocationStep(
@@ -3312,6 +3335,7 @@ def build_karr_chassis_v6(
         "phenotype_observables": ("phenotype_observables",),
     }
     flow["karr_observability_step"] = [
+        ("karr_rna_decay_evolution",),
         ("karr_replication_initiation_evolution",),
         ("karr_chromosome_condensation_evolution",),
         ("karr_chromosome_segregation_evolution",),
