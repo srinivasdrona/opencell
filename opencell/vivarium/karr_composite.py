@@ -70,7 +70,11 @@ from opencell.vivarium.karr_dna_repair import (
     KarrDNARepairEvolutionStep,
     KarrDNARepairProcess,
 )
-from opencell.vivarium.karr_dna_supercoiling import KarrDNASupercoilingProcess
+from opencell.vivarium.karr_dna_supercoiling import (
+    DNA_SUPERCOILING_PHASE_STORE_KEY,
+    KarrDNASupercoilingEvolutionStep,
+    KarrDNASupercoilingProcess,
+)
 from opencell.vivarium.karr_ftsz_polymerization import (
     FTSZ_PHASE_STORE_KEY,
     KarrFtsZPolymerizationEvolutionStep,
@@ -113,6 +117,7 @@ from opencell.vivarium.karr_request_calculators import (
     RequestCalculatorD2,
     RequestCalculatorDNADamage,
     RequestCalculatorDNARepair,
+    RequestCalculatorDNASupercoiling,
     RequestCalculatorFtsZ,
     RequestCalculatorMetabolism,
     RequestCalculatorPD,
@@ -2188,7 +2193,11 @@ def build_karr_chassis_v5(
             # other synthetic/test call sites' established convention (see
             # dnas_process_rng_ledger.py).
             "process_rng_ledger_path": False,
+            "defer_evolution_to_step": True,
         }
+    )
+    supercoil_evolution_step = KarrDNASupercoilingEvolutionStep(
+        {"dna_supercoiling_process": supercoil_proc}
     )
     condensation_proc = KarrChromosomeCondensationRequestProcess({"time_step": time_step_s})
     condensation_evolution_step = KarrChromosomeCondensationEvolutionStep(
@@ -2356,6 +2365,9 @@ def build_karr_chassis_v5(
         {"protein_translocation_proc": p_trans_proc}
     )
     req_rep_init = RequestCalculatorRepInit({"rep_init_proc": rep_init_proc})
+    req_dna_supercoiling = RequestCalculatorDNASupercoiling(
+        {"dna_supercoiling_proc": supercoil_proc}
+    )
     req_dna_damage = RequestCalculatorDNADamage({"dna_damage_proc": dna_damage_proc})
     req_dna_repair = RequestCalculatorDNARepair({"dna_repair_proc": dna_repair_proc})
     protein_flat_projection_pre, protein_flat_projection_post = (
@@ -2751,10 +2763,29 @@ def build_karr_chassis_v5(
             "chromosome": ("chromosome",),
             "protein": ("protein",),
             "complex": ("complex",),
+            "boundEnzymes": ("boundEnzymes",),
             "substrates": ("substrates",),
             "requests": ("requests",),
             "substrates_allocated": ("substrates_allocated",),
             "tx_rate_fold_change": ("tx_rate_fold_change",),
+            "phase": (DNA_SUPERCOILING_PHASE_STORE_KEY,),
+        },
+        "request_calculator_dna_supercoiling": {
+            "chromosome": ("chromosome",),
+            "monomer_enzymes": ("protein", "counts"),
+            "complex_enzymes": ("complex", "counts"),
+            "boundEnzymes": ("boundEnzymes",),
+            "requests": ("requests",),
+        },
+        "karr_dna_supercoiling_evolution": {
+            "chromosome": ("chromosome",),
+            "monomer_enzymes": ("protein", "counts"),
+            "complex": ("complex",),
+            "boundEnzymes": ("boundEnzymes",),
+            "substrates": ("substrates",),
+            "substrates_allocated": ("substrates_allocated",),
+            "tx_rate_fold_change": ("tx_rate_fold_change",),
+            "phase": (DNA_SUPERCOILING_PHASE_STORE_KEY,),
         },
         "karr_chromosome_condensation": {
             "chromosome": ("chromosome",),
@@ -2974,6 +3005,7 @@ def build_karr_chassis_v5(
         PHASE_STORE_KEY: {"request_ready": False},
         PP2_PHASE_STORE_KEY: {"request_ready": False},
         REP_INIT_PHASE_STORE_KEY: {"request_ready": False},
+        DNA_SUPERCOILING_PHASE_STORE_KEY: {"request_ready": False},
         DNA_REPAIR_PHASE_STORE_KEY: {"request_ready": False},
         FTSZ_PHASE_STORE_KEY: {"request_ready": False},
         "chromosome": {
@@ -3071,12 +3103,14 @@ def build_karr_chassis_v5(
             "request_calculator_transcription": req_transcription,
             "request_calculator_translation": req_translation,
             "request_calculator_rep_init": req_rep_init,
+            "request_calculator_dna_supercoiling": req_dna_supercoiling,
             "request_calculator_dna_damage": req_dna_damage,
             "request_calculator_dna_repair": req_dna_repair,
             "karr_allocation_step": allocation_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
             "karr_replication_initiation_evolution": rep_init_evolution_step,
+            "karr_dna_supercoiling_evolution": supercoil_evolution_step,
             "karr_chromosome_condensation_evolution": condensation_evolution_step,
             "karr_chromosome_segregation_evolution": segregation_evolution_step,
             "karr_dna_repair_evolution": dna_repair_evolution_step,
@@ -3104,6 +3138,7 @@ def build_karr_chassis_v5(
             "request_calculator_transcription": [],
             "request_calculator_translation": [],
             "request_calculator_rep_init": [],
+            "request_calculator_dna_supercoiling": [("protein_flat_projection_pre",)],
             "request_calculator_dna_damage": [],
             "request_calculator_dna_repair": [("protein_flat_projection_pre",)],
             "karr_allocation_step": [
@@ -3119,10 +3154,12 @@ def build_karr_chassis_v5(
                 ("request_calculator_transcription",),
                 ("request_calculator_translation",),
                 ("request_calculator_rep_init",),
+                ("request_calculator_dna_supercoiling",),
                 ("request_calculator_dna_damage",),
                 ("request_calculator_dna_repair",),
             ],
             "karr_replication_initiation_evolution": [("karr_allocation_step",)],
+            "karr_dna_supercoiling_evolution": [("karr_allocation_step",)],
             "karr_chromosome_condensation_evolution": [("karr_allocation_step",)],
             "karr_protein_processing_i": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
@@ -3138,6 +3175,7 @@ def build_karr_chassis_v5(
                 ("karr_allocation_step",),
                 ("karr_protein_modification_evolution",),
                 ("karr_replication_initiation_evolution",),
+                ("karr_dna_supercoiling_evolution",),
                 ("karr_chromosome_condensation_evolution",),
                 ("karr_chromosome_segregation_evolution",),
                 ("karr_cytokinesis_evolution",),
@@ -3313,6 +3351,7 @@ def build_karr_chassis_v6(
     }
     flow["karr_observability_step"] = [
         ("karr_replication_initiation_evolution",),
+        ("karr_dna_supercoiling_evolution",),
         ("karr_chromosome_condensation_evolution",),
         ("karr_chromosome_segregation_evolution",),
         ("karr_ftsz_polymerization_evolution",),

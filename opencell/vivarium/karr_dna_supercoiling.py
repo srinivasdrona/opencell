@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 from scipy.io import loadmat
-from vivarium.core.process import Process
+from vivarium.core.process import Process, Step
 
 from opencell.m1.protein_complexes import load_default as _load_protein_complex_composition
 from opencell.m_gen_constants import GENOME_LENGTH_BP
@@ -55,6 +55,17 @@ _DAMAGE_FIELD_NAMES = (
 _DNA_STRANDEDNESS_SSDNA = 1
 _DNA_STRANDEDNESS_DSDNA = 2
 _DNA_STRANDEDNESS_XSDNA = 3
+DNA_SUPERCOILING_PHASE_STORE_KEY = "_internal_dna_supercoiling_phase"
+
+
+def _phase_ports_schema() -> dict[str, Any]:
+    return {
+        "request_ready": {
+            "_default": False,
+            "_updater": "set",
+            "_emit": False,
+        }
+    }
 
 
 def _resolve_fixture_path(path: str | Path) -> Path:
@@ -566,6 +577,7 @@ class KarrDNASupercoilingProcess(Process):
         "chromosome_release_rng_ledger_path": None,
         "process_rng_ledger_path": None,
         "dna_repair_fixture_path": _DEFAULT_DNA_REPAIR_FIXTURE_PATH,
+        "defer_evolution_to_step": False,
     }
 
     def __init__(self, parameters: dict[str, Any] | None = None) -> None:
@@ -1041,11 +1053,11 @@ class KarrDNASupercoilingProcess(Process):
                 for wid in self.substrate_wids
             },
             "enzymes": {
-                wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
                 for wid in self.enzyme_wids
             },
             "boundEnzymes": {
-                wid: {"_default": 0.0, "_updater": "set", "_emit": False}
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
                 for wid in self.enzyme_wids
             },
             "requests": {
@@ -1080,9 +1092,111 @@ class KarrDNASupercoilingProcess(Process):
                 tu_wid: {"_default": 1.0, "_updater": "set", "_emit": True}
                 for tu_wid in self.supercoiling_tu_wids
             }
+        if bool(self.parameters.get("defer_evolution_to_step", False)):
+            schema["phase"] = _phase_ports_schema()
         return schema
 
+    def evolution_ports_schema(self) -> dict[str, Any]:
+        """Port schema for post-allocation KarrDNASupercoilingEvolutionStep."""
+        base = self.ports_schema()
+        schema: dict[str, Any] = {
+            "chromosome": base["chromosome"],
+            "substrates": base["substrates"],
+            "boundEnzymes": base["boundEnzymes"],
+            "substrates_allocated": base["substrates_allocated"],
+            "phase": _phase_ports_schema(),
+        }
+        if self._declared_protein_count_wids:
+            schema["monomer_enzymes"] = {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._declared_protein_count_wids
+            }
+        if self._declared_complex_count_wids:
+            schema["complex"] = {
+                "counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": True}
+                    for wid in self._declared_complex_count_wids
+                }
+            }
+        if self.supercoiling_tu_wids:
+            schema["tx_rate_fold_change"] = base["tx_rate_fold_change"]
+        return schema
+
+    def calc_resource_requirements_current(self, states: dict[str, Any]) -> dict[str, float]:
+        """Literal MATLAB DNASupercoiling.m:333-352 calcResourceRequirements_Current."""
+        chrom_state = states.get("chromosome", {})
+        chrom_store = self._resolve_chromosome_store(chrom_state)
+        polymerized = self._ensure_polymerized_regions(chrom_store.get_field("polymerizedRegions"))
+        positive_regions = self._positive_regions_from_store(
+            store=chrom_store,
+            polymerized=polymerized,
+        )
+        sigma_fallback = _to_finite(
+            float(chrom_state.get("supercoil_density", self.equilibrium_sigma)),
+            fallback=self.equilibrium_sigma,
+        )
+        linking_numbers = chrom_store.get_field("linkingNumbers")
+        sigma_values = self._positive_region_sigmas_from_store(
+            store=chrom_store,
+            positive_regions=positive_regions,
+            linking_numbers=linking_numbers,
+            fallback_sigma=sigma_fallback,
+        )
+
+        protein_counts = (
+            states["monomer_enzymes"]
+            if "monomer_enzymes" in states
+            else states.get("protein", {}).get("counts", {})
+        )
+        complex_counts = (
+            states["complex_enzymes"]
+            if "complex_enzymes" in states
+            else states.get("complex", {}).get("counts", {})
+        )
+        top_level_enzymes = states.get("enzymes", {})
+        free_gyrase = self._resolve_enzyme_count(
+            self.gyrase_wid,
+            protein_counts=protein_counts if isinstance(protein_counts, dict) else {},
+            complex_counts=complex_counts if isinstance(complex_counts, dict) else {},
+            top_level_enzymes=top_level_enzymes if isinstance(top_level_enzymes, dict) else {},
+        )
+        bound_now_raw = states.get("boundEnzymes", {})
+        bound_now = bound_now_raw if isinstance(bound_now_raw, dict) else {}
+        bound_gyrase = max(0.0, float(bound_now.get(self.gyrase_wid, 0.0)))
+
+        n_atp = self._calc_gyrase_atp_request(
+            free_gyrase=free_gyrase,
+            bound_gyrase=bound_gyrase,
+            sigmas=sigma_values,
+        )
+        return {
+            self.atp_wid: n_atp,
+            self.h2o_wid: n_atp,
+        }
+
+    def calcResourceRequirements_Current(  # noqa: N802
+        self,
+        states: dict[str, Any],
+    ) -> dict[str, float]:
+        """MATLAB-named alias of calc_resource_requirements_current."""
+        return self.calc_resource_requirements_current(states)
+
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        if bool(self.parameters.get("defer_evolution_to_step", False)):
+            if states.get("phase", {}).get("request_ready") is True:
+                update = self.evolve_state(timestep, states, include_requests=True)
+                update["phase"] = {"request_ready": False}
+                return update
+            return {"phase": {"request_ready": True}}
+        return self.evolve_state(timestep, states, include_requests=True)
+
+    def evolve_state(
+        self,
+        timestep: float,
+        states: dict[str, Any],
+        *,
+        include_requests: bool = True,
+    ) -> dict[str, Any]:
         dt = float(timestep) if timestep > 0 else float(self.parameters["time_step"])
         gyrase_idx = int(self.gyrase_idx)
         topoiv_idx = int(self.topoiv_idx)
@@ -1131,12 +1245,25 @@ class KarrDNASupercoilingProcess(Process):
             linking_numbers=linking_numbers,
             fallback_sigma=sigma_values,
         )
-        sigma = self._weighted_sigma(positive_regions=positive_regions, sigma_values=sigma_values)
         replication_state = str(chrom_state.get("replication_state", "idle"))
 
-        protein_counts = states.get("protein", {}).get("counts", {})
-        complex_counts = states.get("complex", {}).get("counts", {})
+        protein_counts = (
+            states["monomer_enzymes"]
+            if "monomer_enzymes" in states
+            else states.get("protein", {}).get("counts", {})
+        )
+        complex_counts = (
+            states["complex_enzymes"]
+            if "complex_enzymes" in states
+            else states.get("complex", {}).get("counts", {})
+        )
+        if not isinstance(protein_counts, dict):
+            protein_counts = {}
+        if not isinstance(complex_counts, dict):
+            complex_counts = {}
         top_level_enzymes = states.get("enzymes", {})
+        if not isinstance(top_level_enzymes, dict):
+            top_level_enzymes = {}
         gyrase_free_count = self._resolve_enzyme_count(
             self.gyrase_wid,
             protein_counts=protein_counts,
@@ -1280,9 +1407,6 @@ class KarrDNASupercoilingProcess(Process):
                 available_count=topoi_free_count,
             )
 
-        gyrase_catalytic = gyrase_bound if gyrase_bound > 0.0 else gyrase_free_effective
-        topoiv_catalytic = topoiv_bound if topoiv_bound > 0.0 else topoiv_free_effective
-
         allocated_state = states.get("substrates_allocated", {}).get(self.name, {})
         available_atp = self._allocated_or_state(allocated_state, self.atp_wid)
         available_h2o = self._allocated_or_state(allocated_state, self.h2o_wid)
@@ -1343,12 +1467,11 @@ class KarrDNASupercoilingProcess(Process):
             linking_values=linking_next_values,
         )
 
-        request_need = self._atp_request(
-            sigma=float(sigma),
-            replication_state=replication_state,
-            gyrase_count=gyrase_catalytic,
-            topoiv_count=topoiv_catalytic,
-            dt=dt,
+        gyrase_bound_before = max(0.0, float(bound_now.get(self.gyrase_wid, 0.0)))
+        request_need = self._calc_gyrase_atp_request(
+            free_gyrase=gyrase_free_count,
+            bound_gyrase=gyrase_bound_before,
+            sigmas=sigma_values,
         )
         update: dict[str, Any] = {
             "chromosome": {
@@ -1356,14 +1479,15 @@ class KarrDNASupercoilingProcess(Process):
                 "supercoil_density": float(sigma_next),
                 "supercoiled": bool(sigma_next < 0.0),
             },
-            "requests": {
+            "tx_rate_fold_change": tx_rate_fold_change,
+        }
+        if include_requests:
+            update["requests"] = {
                 self.name: {
                     self.atp_wid: request_need,
                     self.h2o_wid: request_need,
                 }
-            },
-            "tx_rate_fold_change": tx_rate_fold_change,
-        }
+            }
         if not self._triplets_equal(complex_bound_before, chrom_store.get_field("complexBoundSites")):
             update["chromosome"]["complexBoundSites"] = chrom_store.get_field(
                 "complexBoundSites"
@@ -1393,22 +1517,6 @@ class KarrDNASupercoilingProcess(Process):
                     substrate_delta_out[wid] = float(delta)
                 elif wid in substrate_delta_out:
                     del substrate_delta_out[wid]
-        if protein_side_effect_deltas:
-            update["protein"] = {
-                "counts": {
-                    wid: float(delta)
-                    for wid, delta in protein_side_effect_deltas.items()
-                    if float(delta) != 0.0
-                }
-            }
-        if complex_side_effect_deltas:
-            update["complex"] = {
-                "counts": {
-                    wid: float(delta)
-                    for wid, delta in complex_side_effect_deltas.items()
-                    if float(delta) != 0.0
-                }
-            }
 
         bound_next_effective = {wid: float(bound_now.get(wid, 0.0)) for wid in self.enzyme_wids}
         enzymes_next_effective = {wid: float(enzymes_now.get(wid, 0.0)) for wid in self.enzyme_wids}
@@ -1437,15 +1545,56 @@ class KarrDNASupercoilingProcess(Process):
 
         bound_delta_out: dict[str, float] = {}
         enzyme_delta_out: dict[str, float] = {}
+        protein_count_deltas = dict(protein_side_effect_deltas)
+        complex_count_deltas = dict(complex_side_effect_deltas)
         for wid in self.enzyme_wids:
             bound_delta = float(bound_next_effective.get(wid, 0.0)) - float(bound_now.get(wid, 0.0))
             if bound_delta != 0.0:
                 bound_delta_out[wid] = float(bound_delta)
-            enzyme_delta = float(enzymes_next_effective.get(wid, 0.0)) - float(enzymes_now.get(wid, 0.0))
-            if enzyme_delta != 0.0:
-                enzyme_delta_out[wid] = float(enzyme_delta)
+            if wid in top_level_enzymes:
+                enzyme_before = float(enzymes_now.get(wid, 0.0))
+                enzyme_delta = float(enzymes_next_effective.get(wid, enzyme_before)) - enzyme_before
+                if enzyme_delta != 0.0:
+                    enzyme_delta_out[wid] = float(enzyme_delta)
+            else:
+                enzyme_before = self._resolve_enzyme_count(
+                    wid,
+                    protein_counts=protein_counts,
+                    complex_counts=complex_counts,
+                    top_level_enzymes=top_level_enzymes,
+                )
+                enzyme_delta = float(enzymes_next_effective.get(wid, enzyme_before)) - enzyme_before
+                if enzyme_delta != 0.0:
+                    if self.enzyme_store_by_wid.get(wid) == "complex":
+                        complex_count_deltas[wid] = float(
+                            complex_count_deltas.get(wid, 0.0) + enzyme_delta
+                        )
+                    else:
+                        protein_count_deltas[wid] = float(
+                            protein_count_deltas.get(wid, 0.0) + enzyme_delta
+                        )
+
+        protein_count_deltas_clean = {
+            wid: float(delta) for wid, delta in protein_count_deltas.items() if float(delta) != 0.0
+        }
+        if protein_count_deltas_clean:
+            if "monomer_enzymes" in states:
+                update["monomer_enzymes"] = protein_count_deltas_clean
+            else:
+                update["protein"] = {"counts": protein_count_deltas_clean}
+
+        complex_count_deltas_clean = {
+            wid: float(delta) for wid, delta in complex_count_deltas.items() if float(delta) != 0.0
+        }
+        if complex_count_deltas_clean:
+            if "complex_enzymes" in states:
+                update["complex_enzymes"] = complex_count_deltas_clean
+            else:
+                update["complex"] = {"counts": complex_count_deltas_clean}
+
         update["boundEnzymes"] = bound_delta_out
-        update["enzymes"] = enzyme_delta_out
+        if enzyme_delta_out or "enzymes" in states:
+            update["enzymes"] = enzyme_delta_out
 
         self._tick_index += 1
         return update
@@ -2807,53 +2956,52 @@ class KarrDNASupercoilingProcess(Process):
         count_scale = enzyme_count / ref
         return max(0.0, base_rate * count_scale * probability * dt)
 
+    def _gyrase_request_probability(self, sigmas: np.ndarray | list[float] | float) -> float:
+        """Exact MATLAB DNASupercoiling.m:340-349 + 543 gyrase probOfActivityFunc."""
+        arr = np.asarray(sigmas, dtype=np.float64).reshape(-1)
+        nonzero = arr[arr != 0.0]
+        eff_sigmas = nonzero if nonzero.size > 0 else np.asarray([0.0], dtype=np.float64)
+        x = float(self.gyrase_logistic_const) * (eff_sigmas - float(self.equilibrium_sigma))
+        x = np.clip(x, -700.0, 700.0)
+        probs = 1.0 / (1.0 + np.exp(x))
+        return float(np.max(probs))
+
+    def _calc_gyrase_atp_request(
+        self,
+        *,
+        free_gyrase: float,
+        bound_gyrase: float,
+        sigmas: np.ndarray | list[float] | float,
+    ) -> float:
+        """Literal MATLAB DNASupercoiling.m:346-352 gyrase-only ATP/H2O demand."""
+        total_gyrase = max(0.0, float(free_gyrase)) + max(0.0, float(bound_gyrase))
+        if (
+            total_gyrase <= 0.0
+            or float(self.gyrase_activity_rate) <= 0.0
+            or float(self.gyrase_atp_cost) <= 0.0
+        ):
+            return 0.0
+        max_prob = self._gyrase_request_probability(sigmas)
+        return float(
+            float(self.gyrase_atp_cost)
+            * math.ceil(total_gyrase * float(self.gyrase_activity_rate) * max_prob)
+        )
+
     def _atp_request(
         self,
         *,
-        sigma: float,
-        replication_state: str,
-        gyrase_count: float,
-        topoiv_count: float,
-        dt: float,
+        sigma: float | np.ndarray | list[float],
+        replication_state: str = "idle",
+        gyrase_count: float = 0.0,
+        topoiv_count: float = 0.0,
+        dt: float = 1.0,
     ) -> float:
-        gyrase_prob = self._activity_probability(
-            sigma=sigma,
-            logistic_const=self.gyrase_logistic_const,
-            sigma_limit=self.gyrase_sigma_limit,
-            allowed_when="greater",
+        del replication_state, topoiv_count, dt
+        return self._calc_gyrase_atp_request(
+            free_gyrase=float(gyrase_count),
+            bound_gyrase=0.0,
+            sigmas=sigma,
         )
-        topoiv_prob = 1.0 if sigma > self.topoiv_sigma_limit else 0.0
-
-        expected_g_events = self._expected_event_rate(
-            base_rate=self.gyrase_activity_rate,
-            enzyme_count=gyrase_count,
-            reference_count=float(self.parameters["reference_gyrase_count"]),
-            probability=gyrase_prob,
-            dt=dt,
-        )
-        expected_t_events = self._expected_event_rate(
-            base_rate=self.topoiv_activity_rate,
-            enzyme_count=topoiv_count,
-            reference_count=float(self.parameters["reference_topoiv_count"]),
-            probability=topoiv_prob,
-            dt=dt,
-        )
-
-        replication_extra = 0.0
-        if replication_state == "elongating":
-            replication_extra = (
-                max(0.0, float(self.parameters["replication_supercoil_load_rate"]))
-                * max(0.0, dt)
-            )
-
-        expected_atp = (
-            expected_g_events * self.gyrase_atp_cost
-            + expected_t_events * self.topoiv_atp_cost
-            + replication_extra * self.gyrase_atp_cost
-        )
-        safety = max(1.0, float(self.parameters["request_safety_factor"]))
-        req = math.ceil(expected_atp * safety)
-        return float(min(req, max(0.0, float(self.parameters["request_max_atp"]))))
 
     def _substrate_delta(self, atp_used: float) -> dict[str, float]:
         if atp_used <= 0.0:
@@ -2869,4 +3017,46 @@ class KarrDNASupercoilingProcess(Process):
         return out
 
 
-__all__ = ["KarrDNASupercoilingProcess"]
+class KarrDNASupercoilingEvolutionStep(Step):
+    """Execute Karr DNASupercoiling.evolveState once per armed tick, after allocation."""
+
+    name = "karr_dna_supercoiling_evolution"
+    defaults: dict[str, Any] = {"dna_supercoiling_process": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        process = self.parameters.get("dna_supercoiling_process")
+        if not isinstance(process, KarrDNASupercoilingProcess) or not bool(
+            process.parameters.get("defer_evolution_to_step", False)
+        ):
+            raise ValueError(
+                "KarrDNASupercoilingEvolutionStep requires dna_supercoiling_process: "
+                "KarrDNASupercoilingProcess(defer_evolution_to_step=True)"
+            )
+        self._dna_supercoiling_process = process
+
+    def ports_schema(self) -> dict[str, Any]:
+        return self._dna_supercoiling_process.evolution_ports_schema()
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        phase = states.get("phase", {})
+        if not isinstance(phase, dict) or phase.get("request_ready") is not True:
+            return {}
+        dt = (
+            float(timestep)
+            if float(timestep) > 0.0
+            else float(self._dna_supercoiling_process.parameters["time_step"])
+        )
+        update = self._dna_supercoiling_process.evolve_state(
+            dt, states, include_requests=False
+        )
+        update.pop("enzymes", None)
+        update["phase"] = {"request_ready": False}
+        return update
+
+
+__all__ = [
+    "DNA_SUPERCOILING_PHASE_STORE_KEY",
+    "KarrDNASupercoilingEvolutionStep",
+    "KarrDNASupercoilingProcess",
+]
