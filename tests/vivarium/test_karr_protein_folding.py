@@ -103,16 +103,20 @@ def test_chassis_seeded_complex_chaperone_controls_folding() -> None:
 
     assert p.complex_enzyme_wids
     complex_wid = p.complex_enzyme_wids[0]
+    complex_enz_idx = p.enzyme_wids.index(complex_wid)
     assert float(state["complex"]["counts"][complex_wid]) > 0.0
 
-    idx = int(np.flatnonzero(~p.ion_required_mask & p.chaperone_dependent_mask)[0])
+    idx = int(
+        np.flatnonzero(
+            (~p.ion_required_mask) & (p.protein_chaperone_matrix[:, complex_enz_idx] > 0)
+        )[0]
+    )
     wid = p.unfolded_monomer_wids[idx]
-    atp_wid = p.substrate_wids[p.substrate_idx_atp]
 
     state["protein"]["unfolded_counts"] = {u_wid: 0.0 for u_wid in p.unfolded_monomer_wids}
     state["protein"]["unfolded_counts"][wid] = 1.0
     state["substrates_allocated"] = {p.name: {u_wid: 0.0 for u_wid in p.substrate_wids}}
-    state["substrates_allocated"][p.name][atp_wid] = 4.0
+    state["phase"] = {"request_ready": True}
 
     update = p.next_update(1.0, deepcopy(state))
     assert update["protein"]["counts"][wid] == 1.0
@@ -143,7 +147,7 @@ def test_ion_binding_first_then_chaperone() -> None:
     update = p.next_update(1.0, state)
     assert update["protein"]["unfolded_counts"][wid] == -1.0
     assert update["protein"]["counts"][wid] == 1.0
-    assert update["substrates"]["ATP"] == -4.0
+    assert update.get("substrates", {}).get("ATP", 0.0) == 0.0
     for ion_wid, stoich in ion_needs.items():
         assert update["substrates"][ion_wid] == float(-stoich)
 
@@ -164,8 +168,8 @@ def test_ion_binding_first_then_chaperone() -> None:
 
 def test_no_chaperones_no_folding_of_chaperone_dependent() -> None:
     p = KarrProteinFoldingProcess({"rng_seed": 1})
-    ch_idx = np.flatnonzero(p.chaperone_dependent_mask)
-    unfolded = {p.unfolded_monomer_wids[i]: 1.0 for i in ch_idx}
+    dnak_idx = np.flatnonzero(p.protein_chaperone_matrix[:, p.enzyme_idx_dnaK] > 0)
+    unfolded = {p.unfolded_monomer_wids[int(i)]: 1.0 for i in dnak_idx}
     enzymes = {wid: 100.0 for wid in p.enzyme_wids}
     enzymes[p.enzyme_wids[p.enzyme_idx_dnaK]] = 0.0
 
@@ -177,7 +181,7 @@ def test_no_chaperones_no_folding_of_chaperone_dependent() -> None:
     )
     update = p.next_update(1.0, state)
     folded = update.get("protein", {}).get("counts", {})
-    for i in ch_idx:
+    for i in dnak_idx:
         assert p.folded_monomer_wids[int(i)] not in folded
     assert update.get("substrates", {}).get("ATP", 0.0) == 0.0
 
@@ -207,7 +211,7 @@ def test_no_ions_no_binding() -> None:
     assert update.get("substrates", {}).get("ATP", 0.0) == 0.0
 
 
-def test_atp_consumption_per_chaperone_cycle() -> None:
+def test_chaperone_folding_consumes_zero_atp() -> None:
     p = KarrProteinFoldingProcess({"rng_seed": 3})
     idx = int(np.flatnonzero(p.chaperone_dependent_mask & ~p.ion_required_mask)[0])
     wid = p.unfolded_monomer_wids[idx]
@@ -223,7 +227,7 @@ def test_atp_consumption_per_chaperone_cycle() -> None:
     update = p.next_update(1.0, state)
     assert update["protein"]["unfolded_counts"][wid] == float(-n_fold)
     assert update["protein"]["counts"][wid] == float(n_fold)
-    assert update["substrates"]["ATP"] == float(-(n_fold * 4))
+    assert update.get("substrates", {}).get("ATP", 0.0) == 0.0
 
 
 def test_trigger_factor_required_for_all() -> None:

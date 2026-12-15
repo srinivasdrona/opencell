@@ -85,7 +85,11 @@ from opencell.vivarium.karr_metabolism import KarrMetabolismProcess
 from opencell.vivarium.karr_observability_step import KarrObservabilityStep
 from opencell.vivarium.karr_protein_activation import KarrProteinActivationProcess
 from opencell.vivarium.karr_protein_decay_light import ProteinDecayLightProcess
-from opencell.vivarium.karr_protein_folding import KarrProteinFoldingProcess
+from opencell.vivarium.karr_protein_folding import (
+    PF_PHASE_STORE_KEY,
+    KarrProteinFoldingEvolutionStep,
+    KarrProteinFoldingRequestProcess,
+)
 from opencell.vivarium.karr_protein_modification import (
     PM_PHASE_STORE_KEY,
     KarrProteinModificationEvolutionStep,
@@ -1490,7 +1494,8 @@ def build_karr_chassis_v4(
     pp2_evolution_step = KarrProteinProcessingIIEvolutionStep({"processing_process": pp2_proc})
     p_mod_proc = KarrProteinModificationRequestProcess({"time_step": time_step_s})
     p_mod_evolution = KarrProteinModificationEvolutionStep({"modification_process": p_mod_proc})
-    p_fold_proc = KarrProteinFoldingProcess({"time_step": time_step_s})
+    p_fold_proc = KarrProteinFoldingRequestProcess({"time_step": time_step_s})
+    p_fold_evolution = KarrProteinFoldingEvolutionStep({"folding_process": p_fold_proc})
     p_trans_proc = KarrProteinTranslocationProcess({"time_step": time_step_s})
     p_activation_proc = KarrProteinActivationProcess({"time_step": time_step_s})
     # Geometry.volume is shared into FtsZ below, but this chassis currently
@@ -1520,12 +1525,7 @@ def build_karr_chassis_v4(
         p_mod_proc.substrate_wids[int(i)]
         for i in np.flatnonzero(np.any(p_mod_proc.reaction_stoich < 0, axis=1))
     ]
-    p_fold_consumed = [
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_atp],
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_fe2],
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_mg],
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_zinc],
-    ]
+    p_fold_consumed = list(p_fold_proc.active_prosthetic_substrate_wids)
 
     allocation_substrates = sorted(
         set(m1_model.raw["ids"]["substrate_wcm_585"])
@@ -1903,7 +1903,19 @@ def build_karr_chassis_v4(
             "substrates": ("substrates",),
             "protein": ("protein",),
             "complex": ("complex",),
+            "unfoldedComplexs": ("unfoldedComplexs",),
+            "foldedComplexs": ("foldedComplexs",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (PF_PHASE_STORE_KEY,),
+        },
+        "karr_protein_folding_evolution": {
+            "substrates": ("substrates",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "unfoldedComplexs": ("unfoldedComplexs",),
+            "foldedComplexs": ("foldedComplexs",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (PF_PHASE_STORE_KEY,),
         },
         "karr_protein_translocation": {
             "substrates": ("substrates",),
@@ -1973,6 +1985,7 @@ def build_karr_chassis_v4(
             "substrates": ("substrates",),
             "protein": ("protein",),
             "complex": ("complex",),
+            "unfoldedComplexs": ("unfoldedComplexs",),
             "requests": ("requests",),
             "pp1_protein_enzyme_counts": ("protein", "counts"),
         },
@@ -2041,8 +2054,11 @@ def build_karr_chassis_v4(
         "polypeptide": tl_lifecycle_v4["polypeptide"],
         TRNA_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
         TL_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
+        "unfoldedComplexs": {wid: 0.0 for wid in p_fold_proc.unfolded_complex_wids},
+        "foldedComplexs": {wid: 0.0 for wid in p_fold_proc.folded_complex_wids},
         "stimuli": {},
         "tx_rate_fold_change": tx_rate_fold_init,
+        PF_PHASE_STORE_KEY: {"request_ready": False},
         FTSZ_PHASE_STORE_KEY: {"request_ready": False},
         "chromosome": {
             "_shared_rand_stream_state": _seeded_chromosome_rand_stream_state(0),
@@ -2105,6 +2121,7 @@ def build_karr_chassis_v4(
             "karr_translation_evolution": tl_evolution_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
+            "karr_protein_folding_evolution": p_fold_evolution,
             "karr_ftsz_polymerization_evolution": ftsz_evolution_step,
             "protein_flat_projection_pre": protein_flat_projection_pre,
             "protein_flat_projection_post": protein_flat_projection_post,
@@ -2147,11 +2164,13 @@ def build_karr_chassis_v4(
             "karr_protein_processing_i": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
+            "karr_protein_folding_evolution": [("karr_allocation_step",)],
             "karr_ftsz_polymerization_evolution": [("karr_allocation_step",)],
             "protein_flat_projection_post": [
                 ("karr_protein_processing_i",),
                 ("karr_protein_processing_ii_evolution",),
                 ("karr_protein_modification_evolution",),
+                ("karr_protein_folding_evolution",),
                 ("karr_ftsz_polymerization_evolution",),
                 ("karr_translation_evolution",),
             ],
@@ -2283,7 +2302,8 @@ def build_karr_chassis_v5(
     pp2_evolution_step = KarrProteinProcessingIIEvolutionStep({"processing_process": pp2_proc})
     p_mod_proc = KarrProteinModificationRequestProcess({"time_step": time_step_s})
     p_mod_evolution = KarrProteinModificationEvolutionStep({"modification_process": p_mod_proc})
-    p_fold_proc = KarrProteinFoldingProcess({"time_step": time_step_s})
+    p_fold_proc = KarrProteinFoldingRequestProcess({"time_step": time_step_s})
+    p_fold_evolution = KarrProteinFoldingEvolutionStep({"folding_process": p_fold_proc})
     p_trans_proc = KarrProteinTranslocationProcess({"time_step": time_step_s})
     p_activation_proc = KarrProteinActivationProcess({"time_step": time_step_s})
 
@@ -2363,12 +2383,7 @@ def build_karr_chassis_v5(
         p_mod_proc.substrate_wids[int(i)]
         for i in np.flatnonzero(np.any(p_mod_proc.reaction_stoich < 0, axis=1))
     ]
-    p_fold_consumed = [
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_atp],
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_fe2],
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_mg],
-        p_fold_proc.substrate_wids[p_fold_proc.substrate_idx_zinc],
-    ]
+    p_fold_consumed = list(p_fold_proc.active_prosthetic_substrate_wids)
 
     allocation_substrates = sorted(
         set(m1_model.raw["ids"]["substrate_wcm_585"])
@@ -2847,7 +2862,19 @@ def build_karr_chassis_v5(
             "substrates": ("substrates",),
             "protein": ("protein",),
             "complex": ("complex",),
+            "unfoldedComplexs": ("unfoldedComplexs",),
+            "foldedComplexs": ("foldedComplexs",),
             "substrates_allocated": ("substrates_allocated",),
+            "phase": (PF_PHASE_STORE_KEY,),
+        },
+        "karr_protein_folding_evolution": {
+            "substrates": ("substrates",),
+            "protein": ("protein",),
+            "complex": ("complex",),
+            "unfoldedComplexs": ("unfoldedComplexs",),
+            "foldedComplexs": ("foldedComplexs",),
+            "substrates_allocated": ("substrates_allocated",),
+            "phase": (PF_PHASE_STORE_KEY,),
         },
         "karr_protein_translocation": {
             "substrates": ("substrates",),
@@ -3034,6 +3061,7 @@ def build_karr_chassis_v5(
             "substrates": ("substrates",),
             "protein": ("protein",),
             "complex": ("complex",),
+            "unfoldedComplexs": ("unfoldedComplexs",),
             "requests": ("requests",),
             "pp1_protein_enzyme_counts": ("protein", "counts"),
         },
@@ -3122,11 +3150,14 @@ def build_karr_chassis_v5(
         "polypeptide": tl_lifecycle_v5["polypeptide"],
         TRNA_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
         TL_PHASE_STORE_KEY: {"defer_to_step": True, "request_ready": False},
+        "unfoldedComplexs": {wid: 0.0 for wid in p_fold_proc.unfolded_complex_wids},
+        "foldedComplexs": {wid: 0.0 for wid in p_fold_proc.folded_complex_wids},
         "stimuli": {},
         "tx_rate_fold_change": tx_rate_fold_init,
         "boundEnzymes": bound_enzymes_init,
         PHASE_STORE_KEY: {"request_ready": False},
         PP2_PHASE_STORE_KEY: {"request_ready": False},
+        PF_PHASE_STORE_KEY: {"request_ready": False},
         REP_INIT_PHASE_STORE_KEY: {"request_ready": False},
         DNA_REPAIR_PHASE_STORE_KEY: {"request_ready": False},
         FTSZ_PHASE_STORE_KEY: {"request_ready": False},
@@ -3232,6 +3263,7 @@ def build_karr_chassis_v5(
             "karr_translation_evolution": tl_evolution_step,
             "karr_protein_processing_ii_evolution": pp2_evolution_step,
             "karr_protein_modification_evolution": p_mod_evolution,
+            "karr_protein_folding_evolution": p_fold_evolution,
             "karr_replication_initiation_evolution": rep_init_evolution_step,
             "karr_chromosome_condensation_evolution": condensation_evolution_step,
             "karr_chromosome_segregation_evolution": segregation_evolution_step,
@@ -3288,6 +3320,7 @@ def build_karr_chassis_v5(
             "karr_protein_processing_i": [("karr_allocation_step",)],
             "karr_protein_processing_ii_evolution": [("karr_allocation_step",)],
             "karr_protein_modification_evolution": [("karr_allocation_step",)],
+            "karr_protein_folding_evolution": [("karr_allocation_step",)],
             "karr_chromosome_segregation_evolution": [("karr_allocation_step",)],
             "karr_dna_repair_evolution": [("karr_allocation_step",)],
             "karr_ftsz_polymerization_evolution": [("karr_allocation_step",)],
@@ -3298,6 +3331,7 @@ def build_karr_chassis_v5(
                 ("karr_protein_processing_i",),
                 ("karr_allocation_step",),
                 ("karr_protein_modification_evolution",),
+                ("karr_protein_folding_evolution",),
                 ("karr_replication_initiation_evolution",),
                 ("karr_chromosome_condensation_evolution",),
                 ("karr_chromosome_segregation_evolution",),

@@ -444,7 +444,7 @@ class RequestCalculatorProteinPathway(Step):
                         set(self._pp1_proc.protein_enzyme_wids)
                         | set(self._pp2_proc.enzyme_wids)
                         | set(self._pm_proc.monomer_enzyme_wids)
-                        | set(self._pf_proc.enzyme_wids)
+                        | set(self._pf_proc.protein_enzyme_wids)
                         | set(self._pt_proc.protein_count_wids)
                     )
                     if wid not in MIGRATED_WIDS
@@ -452,6 +452,7 @@ class RequestCalculatorProteinPathway(Step):
                 "compartment_counts": {
                     **pp2_inputs["compartment_counts"],
                     "nascent": compartment_counts_schema(MIGRATED_WIDS)["nascent"],
+                    "processed_ii": compartment_counts_schema(MIGRATED_WIDS)["processed_ii"],
                     "folded": compartment_counts_schema(MIGRATED_WIDS)["folded"],
                 },
                 "enzyme_counts": {
@@ -504,8 +505,13 @@ class RequestCalculatorProteinPathway(Step):
                     for wid in sorted(
                         set(self._pm_proc.complex_enzyme_wids)
                         | set(self._pp1_proc.complex_enzyme_wids)
+                        | set(self._pf_proc.complex_enzyme_wids)
                     )
                 },
+            },
+            "unfoldedComplexs": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._pf_proc.unfolded_complex_wids
             },
             "pp1_protein_enzyme_counts": {
                 wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
@@ -537,14 +543,6 @@ class RequestCalculatorProteinPathway(Step):
 
     def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
         del timestep
-        substrate_state = states.get("substrates", {})
-        protein_state = states.get("protein", {})
-        unfolded_state = protein_state.get("unfolded_counts", {})
-
-        pf_active = any(
-            float(unfolded_state.get(wid, 0.0)) > 0.0 for wid in self._pf_proc.unfolded_monomer_wids
-        )
-
         pp1_inputs = dict(states)
         if "pp1_protein_enzyme_counts" in states:
             pp1_inputs["protein_enzyme_counts"] = states["pp1_protein_enzyme_counts"]
@@ -554,20 +552,7 @@ class RequestCalculatorProteinPathway(Step):
 
         pm_req = self._pm_proc.calculate_request(states)
 
-        pf_req = {
-            wid: (
-                max(0.0, float(substrate_state.get(wid, 0.0)))
-                if pf_active
-                and (
-                    wid == self._pf_proc.substrate_wids[self._pf_proc.substrate_idx_atp]
-                    or wid == self._pf_proc.substrate_wids[self._pf_proc.substrate_idx_fe2]
-                    or wid == self._pf_proc.substrate_wids[self._pf_proc.substrate_idx_mg]
-                    or wid == self._pf_proc.substrate_wids[self._pf_proc.substrate_idx_zinc]
-                )
-                else 0.0
-            )
-            for wid in self._pf_proc.substrate_wids
-        }
+        pf_req = self._pf_proc.calculate_request(states)
 
         # Design D4: this calculator's PT contribution is deleted outright
         # (not merely zeroed) -- `RequestCalculatorPTransloc` is the sole
