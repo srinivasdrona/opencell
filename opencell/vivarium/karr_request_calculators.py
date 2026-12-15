@@ -1289,11 +1289,76 @@ class RequestCalculatorCytokinesis(Step):
         }
 
 
+class RequestCalculatorDNASupercoiling(Step):
+    """Compute pre-allocation DNASupercoiling ATP/H2O requests via exact MATLAB
+    ``calcResourceRequirements_Current`` (``DNASupercoiling.m:333-352``).
+    """
+
+    name = "request_calculator_dna_supercoiling"
+    defaults: dict[str, Any] = {"dna_supercoiling_proc": None}
+
+    def __init__(self, parameters: dict[str, Any] | None = None) -> None:
+        super().__init__(parameters)
+        from opencell.vivarium.karr_dna_supercoiling import KarrDNASupercoilingProcess
+
+        _require_process_dependencies(
+            type(self).__name__,
+            self.parameters,
+            {"dna_supercoiling_proc": KarrDNASupercoilingProcess},
+        )
+        self._dna_supercoiling_proc = self.parameters["dna_supercoiling_proc"]
+
+    def ports_schema(self) -> dict[str, Any]:
+        chrom_schema = self._dna_supercoiling_proc.ports_schema()["chromosome"]
+        return {
+            "chromosome": {
+                field: chrom_schema[field]
+                for field in (
+                    "polymerizedRegions",
+                    "linkingNumbers",
+                    "supercoil_density",
+                )
+            },
+            "monomer_enzymes": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._dna_supercoiling_proc.protein_enzyme_wids
+            },
+            "complex_enzymes": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._dna_supercoiling_proc.complex_enzyme_wids
+            },
+            "boundEnzymes": {
+                wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                for wid in self._dna_supercoiling_proc.enzyme_wids
+            },
+            "requests": {
+                self._dna_supercoiling_proc.name: {
+                    self._dna_supercoiling_proc.atp_wid: {
+                        "_default": 0.0,
+                        "_updater": "set",
+                        "_emit": False,
+                    },
+                    self._dna_supercoiling_proc.h2o_wid: {
+                        "_default": 0.0,
+                        "_updater": "set",
+                        "_emit": False,
+                    },
+                }
+            },
+        }
+
+    def next_update(self, timestep: float, states: dict[str, Any]) -> dict[str, Any]:
+        del timestep
+        req = self._dna_supercoiling_proc.calc_resource_requirements_current(states)
+        return {"requests": {self._dna_supercoiling_proc.name: req}}
+
+
 __all__ = [
     "RequestCalculatorCytokinesis",
     "RequestCalculatorD2",
     "RequestCalculatorDNADamage",
     "RequestCalculatorDNARepair",
+    "RequestCalculatorDNASupercoiling",
     "RequestCalculatorFtsZ",
     "RequestCalculatorPD",
     "RequestCalculatorRibAsm",
