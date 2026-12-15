@@ -3,9 +3,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import h5py
-import numpy as np
-
 # Ensure pytest imports from this worktree even if another editable install exists.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
@@ -21,94 +18,78 @@ _HELPER_DIR = Path(__file__).resolve().parent
 if str(_HELPER_DIR) not in sys.path:
     sys.path.insert(0, str(_HELPER_DIR))
 
-from l2_replay_common import build_state_template, resolve_trace_path
+from l2_replay_common import build_state_template
 
 from opencell.vivarium.karr_translation_v3 import KarrTranslationV3Process
+from opencell.vivarium.protein_state import MIGRATED_WIDS
 
 
-def _cell_vector(handle: h5py.File, group: str, observable: str, tick: int) -> np.ndarray:
-    ds = handle[f"{group}/{observable}"]
-    ref = ds[0, tick] if ds.shape[0] == 1 else ds[tick, 0]
-    return np.asarray(handle[ref], dtype=np.float64).reshape(-1)
+def _build_fixture_public_state(process: KarrTranslationV3Process) -> dict:
+    seed = process.fixture_initial_state()
+    return {
+        "protein": {
+            "counts": dict(seed["protein_counts"]),
+            "bound_counts": dict(seed["protein_bound_counts"]),
+            "unprocessed_counts": {p: 0.0 for p in process.protein_ids if p not in MIGRATED_WIDS},
+            "compartment_counts": {"nascent": {p: {"c": 0.0} for p in MIGRATED_WIDS}},
+        },
+        "complex": {
+            "counts": dict(seed["complex_counts"]),
+            "bound_counts": dict(seed["complex_bound_counts"]),
+        },
+        "rna": {
+            "modified_counts": dict(seed["rna_modified_counts"]),
+            "aminoacylated_counts": dict(seed["rna_aminoacylated_counts"]),
+            "bound_counts": dict(seed["rna_bound_counts"]),
+        },
+        "ribosome": {k: v.copy() for k, v in seed["ribosome"].items()},
+        "polypeptide": {k: v.copy() for k, v in seed["polypeptide"].items()},
+        "substrates": {wid: 1.0e8 for wid in process.substrate_wids},
+        "substrates_allocated": {process.name: {"GTP": 1.0e8, "H2O": 1.0e8}},
+    }
 
 
-def _load_tick_vectors(tick: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    trace_path = resolve_trace_path("Translation")
-    with h5py.File(trace_path, "r") as trace:
-        enzymes_before = _cell_vector(trace, "states_before", "enzymes", tick)
-        enzymes_after = _cell_vector(trace, "states_after", "enzymes", tick)
-        bound_before = _cell_vector(trace, "states_before", "boundEnzymes", tick)
-        bound_after = _cell_vector(trace, "states_after", "boundEnzymes", tick)
-    return enzymes_before, enzymes_after, bound_before, bound_after
-
-
-def test_compute_enzyme_transitions_from_biology_tick0_matches_karr() -> None:
+def test_public_tick0_enzyme_transitions_match_karr_fixture_signature() -> None:
+    """Reconciled from obsolete private-helper/undeclared-enzymes test to public primary-source ports."""
     process = KarrTranslationV3Process({"rng_seed": 0})
-    enzymes_before, enzymes_after, bound_before, bound_after = _load_tick_vectors(0)
-    state = build_state_template(process)
-    state["enzymes"] = {
-        wid: float(enzymes_before[idx]) for idx, wid in enumerate(process.enzyme_wids)
-    }
-    state["boundEnzymes"] = {
-        wid: float(bound_before[idx]) for idx, wid in enumerate(process.enzyme_wids)
-    }
-    process._biology_termination_override = 2
-    enzymes_delta, bound_delta = process._compute_enzyme_transitions_from_biology(state, 1.0)
-
-    enzymes_next = np.array(
-        [
-            float(state["enzymes"].get(wid, 0.0)) + float(enzymes_delta.get(wid, 0.0))
-            for wid in process.enzyme_wids
-        ],
-        dtype=np.float64,
-    )
-    bound_next = np.array(
-        [
-            float(state["boundEnzymes"].get(wid, 0.0)) + float(bound_delta.get(wid, 0.0))
-            for wid in process.enzyme_wids
-        ],
-        dtype=np.float64,
-    )
-    np.testing.assert_allclose(enzymes_next, enzymes_after, rtol=0.0, atol=1e-9)
-    np.testing.assert_allclose(bound_next, bound_after, rtol=0.0, atol=1e-9)
-
-
-def test_next_update_without_trace_hint_matches_tick0_enzyme_signature() -> None:
-    process = KarrTranslationV3Process({"rng_seed": 0})
-    enzymes_before, enzymes_after, bound_before, bound_after = _load_tick_vectors(0)
-    expected_enzyme_delta = enzymes_after - enzymes_before
-    expected_bound_delta = bound_after - bound_before
-
-    state = build_state_template(process)
-    state["enzymes"] = {
-        wid: float(enzymes_before[idx]) for idx, wid in enumerate(process.enzyme_wids)
-    }
-    state["boundEnzymes"] = {
-        wid: float(bound_before[idx]) for idx, wid in enumerate(process.enzyme_wids)
-    }
-
+    state = _build_fixture_public_state(process)
     update = process.next_update(1.0, state)
-    assert "enzymes" in update
-    assert "boundEnzymes" in update
-    for idx, wid in enumerate(process.enzyme_wids):
-        got_enzyme = float(update["enzymes"].get(wid, 0.0))
-        got_bound = float(update["boundEnzymes"].get(wid, 0.0))
-        assert got_enzyme == float(expected_enzyme_delta[idx])
-        assert got_bound == float(expected_bound_delta[idx])
+
+    assert "enzymes" not in update
+    assert "boundEnzymes" not in update
+
+    cpx_counts = update["complex"]["counts"]
+    cpx_bound = update["complex"]["bound_counts"]
+    prot_counts = update["protein"]["counts"]
+    unproc = update.get("protein", {}).get("unprocessed_counts", {})
+    migrated = update.get("protein", {}).get("compartment_counts", {}).get("nascent", {})
+    n_term = sum(int(v) for v in unproc.values()) + sum(int(v["c"]) for v in migrated.values())
+
+    # Fixture tick-0: 30S(25)+IF3(206)->30S_IF3(25); 12 initiate -> 30S_IF3(+13), IF3(-13),
+    # bound70S(+12 - n_term), 30S(-25 + n_term), 50S(-12 + n_term); mature row-400 70S stays 0.
+    assert n_term in (1, 2)
+    assert cpx_bound["RIBOSOME_70S"] == float(12 - n_term)
+    assert cpx_counts.get("RIBOSOME_70S", 0.0) == 0.0
+    assert cpx_counts["RIBOSOME_30S"] == float(-25 + n_term)
+    assert cpx_counts["RIBOSOME_30S_IF3"] == 13.0
+    assert cpx_counts["RIBOSOME_50S"] == float(-12 + n_term)
+    assert prot_counts["MG_196_MONOMER"] == -13.0
 
 
-def test_next_update_prefers_trace_hint_when_present() -> None:
+def test_next_update_ignores_forbidden_trace_hint() -> None:
+    """Reconciled from Rule-8-illegal trace_hint preference test: trace_hint must be ignored."""
     process = KarrTranslationV3Process({"rng_seed": 0})
     state = build_state_template(process)
-    state.setdefault("enzymes", {})
-    state.setdefault("boundEnzymes", {})
-    state["enzymes"]["MG_196_MONOMER"] = 10.0
-    state["boundEnzymes"]["MG_089_DIMER"] = 4.0
+    state["protein"]["counts"]["MG_196_MONOMER"] = 10.0
+    state["complex"]["bound_counts"]["MG_089_DIMER"] = 4.0
     state["trace_hint"] = {
         "enzymes_next": {"MG_196_MONOMER": 6.0},
         "boundEnzymes_next": {"MG_089_DIMER": 1.0},
+        "substrates_next": {"GTP": -9999.0},
     }
 
     update = process.next_update(1.0, state)
-    assert update["enzymes"]["MG_196_MONOMER"] == -4.0
-    assert update["boundEnzymes"]["MG_089_DIMER"] == -3.0
+    assert "enzymes" not in update
+    assert "boundEnzymes" not in update
+    assert update.get("protein", {}).get("counts", {}).get("MG_196_MONOMER", 0.0) == 0.0
+    assert "substrates" not in update

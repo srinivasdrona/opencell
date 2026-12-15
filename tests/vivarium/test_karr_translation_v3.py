@@ -1,7 +1,20 @@
 from __future__ import annotations
 
+import sys
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
+
+# Ensure pytest imports from this worktree even if another editable install exists.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+if "opencell" in sys.modules:
+    _loaded = Path(getattr(sys.modules["opencell"], "__file__", "")).resolve()
+    if _REPO_ROOT not in _loaded.parents:
+        for _mod_name in list(sys.modules):
+            if _mod_name == "opencell" or _mod_name.startswith("opencell."):
+                del sys.modules[_mod_name]
 
 import numpy as np
 import pytest
@@ -9,8 +22,8 @@ from vivarium.core.engine import Engine
 
 from opencell.m3 import translation as tl
 from opencell.m3 import translation_v2 as tl_v2
-from opencell.vivarium.karr_translation_v2 import KarrTranslationV2Process
 from opencell.vivarium.karr_translation_v3 import KarrTranslationV3Process
+from opencell.vivarium.protein_state import MIGRATED_WIDS
 
 
 def _collect_updaters(node):
@@ -22,29 +35,35 @@ def _collect_updaters(node):
             yield from _collect_updaters(value)
 
 
-def _make_m3_state(
-    process: KarrTranslationV2Process | KarrTranslationV3Process,
-    n_active_ribosomes: float | None = None,
-    substrate_wids: tuple[str, ...] | None = None,
-    substrate_level: float = 0.0,
-):
-    active = (
-        float(process.mechanism_inputs.n_active_ribosomes)
-        if n_active_ribosomes is None
-        else float(n_active_ribosomes)
-    )
-    state = {
+def _make_primary_source_state(
+    process: KarrTranslationV3Process,
+    *,
+    substrate_level: float = 1.0e9,
+) -> dict[str, Any]:
+    seed = process.fixture_initial_state()
+    return {
         "protein": {
-            "counts": {
-                pid: float(process.kinetics_model.counts_mature[i])
-                for i, pid in enumerate(process.protein_ids)
-            }
+            "counts": dict(seed["protein_counts"]),
+            "bound_counts": dict(seed["protein_bound_counts"]),
+            "unprocessed_counts": {p: 0.0 for p in process.protein_ids if p not in MIGRATED_WIDS},
+            "compartment_counts": {"nascent": {p: {"c": 0.0} for p in MIGRATED_WIDS}},
         },
-        "complex": {"counts": {"RIBOSOME_70S": active}},
+        "complex": {
+            "counts": dict(seed["complex_counts"]),
+            "bound_counts": dict(seed["complex_bound_counts"]),
+        },
+        "rna": {
+            "modified_counts": dict(seed["rna_modified_counts"]),
+            "aminoacylated_counts": dict(seed["rna_aminoacylated_counts"]),
+            "bound_counts": dict(seed["rna_bound_counts"]),
+        },
+        "ribosome": {k: v.copy() for k, v in seed["ribosome"].items()},
+        "polypeptide": {k: v.copy() for k, v in seed["polypeptide"].items()},
+        "substrates": {wid: float(substrate_level) for wid in process.substrate_wids},
+        "substrates_allocated": {
+            process.name: {"GTP": float(substrate_level), "H2O": float(substrate_level)}
+        },
     }
-    if substrate_wids is not None:
-        state["substrates"] = {wid: float(substrate_level) for wid in substrate_wids}
-    return state
 
 
 def _run_ordered_m3(order: tuple[str, str]) -> np.ndarray:
@@ -94,60 +113,46 @@ def _run_ordered_m3(order: tuple[str, str]) -> np.ndarray:
     return np.array(deltas)
 
 
-def test_delta_equals_v2_absolute() -> None:
-    kinetics = tl.load_default()
-    mechanism_inputs = tl_v2.load_default()
-
-    v2 = KarrTranslationV2Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
-    v3 = KarrTranslationV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
-
-    state = _make_m3_state(v2)
-    prior = np.array([float(state["protein"]["counts"][pid]) for pid in v2.protein_ids])
-
-    update_v2 = v2.next_update(1.0, state)
+def test_primary_source_fixture_terminations_emit_integral_nascent_deltas() -> None:
+    """Reconciled from obsolete V2 AA-surrogate parity test: V3 runs primary-source Translation.m."""
+    v3 = KarrTranslationV3Process({"rng_seed": 0})
+    state = _make_primary_source_state(v3)
     update_v3 = v3.next_update(1.0, state)
 
-    v2_abs = np.array([float(update_v2["protein"]["counts"][pid]) for pid in v2.protein_ids])
-
-    def _extract_v3_delta(update: dict[str, Any], pid: str) -> float:
-        prot = update.get("protein", {})
-        unproc = prot.get("unprocessed_counts", {})
-        if pid in unproc:
-            return float(unproc[pid])
-        nascent = prot.get("compartment_counts", {}).get("nascent", {})
-        if pid in nascent:
-            return float(nascent[pid].get("c", 0.0))
-        return 0.0
-
-    v3_delta = np.array(
-        [_extract_v3_delta(update_v3, pid) for pid in v3.protein_ids]
+    prot = update_v3.get("protein", {})
+    unproc = prot.get("unprocessed_counts", {})
+    nascent = prot.get("compartment_counts", {}).get("nascent", {})
+    total_produced = sum(float(v) for v in unproc.values()) + sum(
+        float(v.get("c", 0.0)) for v in nascent.values()
     )
-    expected_v3 = KarrTranslationV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
-    expected_delta = np.array(
-        [
-            float(expected_v3._stochastic_round_delta(float(v2_abs[i] - prior[i])))
-            for i in range(len(v3.protein_ids))
-        ]
-    )
+    assert total_produced >= 1.0
+    for val in unproc.values():
+        assert float(val) == np.rint(float(val)) and float(val) > 0.0
+    for rec in nascent.values():
+        assert float(rec["c"]) == np.rint(float(rec["c"])) and float(rec["c"]) > 0.0
 
-    np.testing.assert_array_equal(v3_delta, expected_delta)
+    # Mature-only row-400 RIBOSOME_70S without bound slots must not synthesize proteins.
+    mature_only_state = {
+        "protein": {"counts": {}},
+        "complex": {"counts": {"RIBOSOME_70S": 56.0}, "bound_counts": {"RIBOSOME_70S": 0.0}},
+        "substrates": {wid: 1.0e9 for wid in v3.substrate_wids},
+    }
+    mature_update = v3.next_update(1.0, mature_only_state)
+    assert "protein" not in mature_update
 
 
-def test_schema_only_accumulate() -> None:
+def test_schema_count_stores_accumulate_and_lifecycle_slots_use_set() -> None:
+    """Count/substrate stores accumulate; public ribosome/polypeptide slot arrays use set."""
     process = KarrTranslationV3Process({})
     schema = process.ports_schema()
 
     for leaf in schema["protein"]["unprocessed_counts"].values():
         assert leaf["_updater"] == "accumulate"
+    for port in ("protein", "complex", "rna", "substrates"):
+        assert set(_collect_updaters(schema[port])) == {"accumulate"}
+    for port in ("ribosome", "polypeptide"):
+        assert set(_collect_updaters(schema[port])) == {"set"}
 
-    updaters = set(_collect_updaters(schema))
-    assert "set" not in updaters
     assert len(process.aa_ids) == 20
     assert process.substrate_wids == (
         "ALA",
@@ -177,30 +182,7 @@ def test_schema_only_accumulate() -> None:
         "H2O",
         "H",
     )
-    assert process.allocation_substrate_wids == (
-        "ALA",
-        "ARG",
-        "ASN",
-        "ASP",
-        "CYS",
-        "GLN",
-        "GLU",
-        "GLY",
-        "HIS",
-        "ILE",
-        "LEU",
-        "LYS",
-        "MET",
-        "PHE",
-        "PRO",
-        "SER",
-        "THR",
-        "TRP",
-        "TYR",
-        "VAL",
-        "GTP",
-        "H2O",
-    )
+    assert process.allocation_substrate_wids == ("GTP", "H2O")
     assert len(schema["substrates"]) == 26
     assert tuple(schema["substrates"]) == process.substrate_wids
 
@@ -212,40 +194,28 @@ def test_order_insensitivity() -> None:
 
 
 def test_substrate_deltas_emit_faithful_energy_cycle() -> None:
-    kinetics = tl.load_default()
-    mechanism_inputs = tl_v2.load_default()
-    v3 = KarrTranslationV3Process(
-        {"kinetics_model": kinetics, "mechanism_inputs": mechanism_inputs}
-    )
-
-    state = _make_m3_state(v3, substrate_wids=v3.substrate_wids, substrate_level=1.0e9)
+    """Reconciled to primary-source Translation.m:904-911 (charged tRNAs + GTP/H2O/GDP/PI/H)."""
+    v3 = KarrTranslationV3Process({"rng_seed": 0})
+    state = _make_primary_source_state(v3, substrate_level=1.0e9)
     update_v3 = v3.next_update(1.0, state)
 
     substrate_update = update_v3["substrates"]
-    prot_update = update_v3.get("protein", {})
-    unprocessed = prot_update.get("unprocessed_counts", {})
-    nascent = prot_update.get("compartment_counts", {}).get("nascent", {})
-    aa_consumed = sum(
-        int(-substrate_update[aa])
-        for aa in v3.aa_ids
-        if aa in substrate_update and substrate_update[aa] < 0.0
+    rna_update = update_v3["rna"]
+    trna_consumed = sum(
+        int(-rna_update["aminoacylated_counts"].get(w, 0.0)) for w in v3.trna_wids
     )
-    n_proteins = sum(
-        int(delta)
-        for delta in unprocessed.values()
-        if float(delta) > 0.0
-    ) + sum(
-        int(deltas.get("c", 0.0))
-        for deltas in nascent.values()
-        if float(deltas.get("c", 0.0)) > 0.0
+    trna_recovered = sum(
+        int(rna_update["modified_counts"].get(w, 0.0)) for w in v3.trna_wids
     )
-    expected_energy = 2 * aa_consumed + 3 * n_proteins
+    assert trna_consumed > 0
+    assert trna_recovered == trna_consumed
 
-    assert aa_consumed > 0
-    assert n_proteins > 0
-    assert "FMET" not in substrate_update
-    assert substrate_update["GTP"] == pytest.approx(-expected_energy)
-    assert substrate_update["H2O"] == pytest.approx(-expected_energy)
-    assert substrate_update["GDP"] == pytest.approx(expected_energy)
-    assert substrate_update["PI"] == pytest.approx(expected_energy)
-    assert substrate_update["H"] == pytest.approx(expected_energy)
+    for aa in (*v3.aa_ids, "FMET"):
+        assert aa not in substrate_update
+
+    energy_used = -float(substrate_update["GTP"])
+    assert energy_used > 0.0
+    assert substrate_update["GDP"] == pytest.approx(energy_used)
+    assert substrate_update["PI"] == pytest.approx(energy_used)
+    assert -float(substrate_update["H2O"]) >= energy_used
+    assert substrate_update["H"] == pytest.approx(energy_used + float(trna_consumed))

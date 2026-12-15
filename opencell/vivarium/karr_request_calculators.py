@@ -11,7 +11,6 @@ import numpy as np
 from vivarium.core.process import Step
 
 from opencell.m1.compartmented import AVOGADRO, SECONDS_PER_HOUR
-from opencell.m3 import translation_v2 as tl_v2
 
 
 def _consumed_wids_from_stoich(substrate_wids: list[str], stoich: np.ndarray) -> list[str]:
@@ -642,7 +641,7 @@ class RequestCalculatorTranscription(_SafeDtMixin, Step):
 
 
 class RequestCalculatorTranslation(_SafeDtMixin, Step):
-    """Compute allocator requests for mechanism-driven translation."""
+    """Compute allocator requests for Translation per ``Translation.m:570-596``."""
 
     name = "request_calculator_translation"
     defaults: dict[str, Any] = {"translation_proc": None}
@@ -657,14 +656,33 @@ class RequestCalculatorTranslation(_SafeDtMixin, Step):
         self._request_wids = list(self._tl_proc.allocation_substrate_wids)
 
     def ports_schema(self) -> dict[str, Any]:
+        if3_wid = self._tl_proc.enzyme_wids[self._tl_proc._fx.enzyme_idx_if3]
+        rib_count_wids = (
+            self._tl_proc.enzyme_wids[self._tl_proc._fx.enzyme_idx_30s],
+            self._tl_proc.enzyme_wids[self._tl_proc._fx.enzyme_idx_30s_if3],
+            self._tl_proc.enzyme_wids[self._tl_proc._fx.enzyme_idx_50s],
+            self._tl_proc.enzyme_wids[self._tl_proc._fx.enzyme_idx_70s],
+        )
+        r70_wid = self._tl_proc.enzyme_wids[self._tl_proc._fx.enzyme_idx_70s]
         return {
+            "protein": {
+                "counts": {
+                    if3_wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False},
+                }
+            },
             "complex": {
                 "counts": {
-                    "RIBOSOME_70S": {
-                        "_default": float(self._tl_proc._fallback_n_active_ribosomes),
-                        "_updater": "accumulate",
-                        "_emit": False,
-                    }
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in rib_count_wids
+                },
+                "bound_counts": {
+                    r70_wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False},
+                },
+            },
+            "rna": {
+                "aminoacylated_counts": {
+                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
+                    for wid in self._tl_proc.trna_and_tmrna_wids
                 }
             },
             "requests": {
@@ -682,15 +700,8 @@ class RequestCalculatorTranslation(_SafeDtMixin, Step):
         ):
             return {"requests": {self._tl_proc.name: {wid: 0.0 for wid in self._request_wids}}}
 
-        n_active = float(
-            states.get("complex", {})
-            .get("counts", {})
-            .get("RIBOSOME_70S", self._tl_proc._fallback_n_active_ribosomes)
-        )
-        n_active = max(0.0, n_active)
-        rates = tl_v2.predict_synthesis_per_s(self._tl_proc.mechanism_inputs, n_active=n_active)
-        need_by_aa = self._tl_proc._predict_substrate_need(rates, self._safe_dt(timestep))
-        requests = {wid: max(0.0, float(need_by_aa.get(wid, 0.0))) for wid in self._request_wids}
+        raw_req = self._tl_proc.calculate_request(states, timestep=self._safe_dt(timestep))
+        requests = {wid: max(0.0, float(raw_req.get(wid, 0.0))) for wid in self._request_wids}
         return {"requests": {self._tl_proc.name: requests}}
 
 
