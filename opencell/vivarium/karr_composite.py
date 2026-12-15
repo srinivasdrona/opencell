@@ -1568,10 +1568,6 @@ def build_karr_chassis_v4(
         rna_modified_init[wid] = rna_init[wid]
         rna_init[wid] = 0.0
     tx_rate_fold_init: dict[str, float] = {tu_wid: 1.0 for tu_wid in m2_proc.tu_wids}
-    trna_gene_wids = set(trna_proc.free_rna_wids)
-    for gidx, gene_wid in enumerate(m2_proc.gene_ids):
-        if gene_wid in trna_gene_wids:
-            tx_rate_fold_init[f"TU_{gidx + 1:03d}"] = 0.0
 
     protein_unprocessed_init = {
         wid: 0.0
@@ -1699,6 +1695,7 @@ def build_karr_chassis_v4(
         "karr_transcription_v3": {
             "rna": ("rna",),
             "substrates": ("substrates",),
+            "protein": ("protein",),
             "complex": ("complex",),
             "substrates_allocated": ("substrates_allocated",),
             "tx_rate_fold_change": ("tx_rate_fold_change",),
@@ -2397,10 +2394,6 @@ def build_karr_chassis_v5(
         rna_modified_init[wid] = rna_init[wid]
         rna_init[wid] = 0.0
     tx_rate_fold_init: dict[str, float] = {tu_wid: 1.0 for tu_wid in m2_proc.tu_wids}
-    trna_gene_wids = set(trna_proc.free_rna_wids)
-    for gidx, gene_wid in enumerate(m2_proc.gene_ids):
-        if gene_wid in trna_gene_wids:
-            tx_rate_fold_init[f"TU_{gidx + 1:03d}"] = 0.0
 
     # Track-A5 decision: keep non-fixture seeding as an explicit opt-out for
     # debugging/non-replay experiments, but default to fixture-aligned t=0 parity.
@@ -2593,7 +2586,9 @@ def build_karr_chassis_v5(
         "karr_transcription_v3": {
             "rna": ("rna",),
             "substrates": ("substrates",),
+            "protein": ("protein",),
             "complex": ("complex",),
+            "chromosome": ("chromosome",),
             "substrates_allocated": ("substrates_allocated",),
             "tx_rate_fold_change": ("tx_rate_fold_change",),
         },

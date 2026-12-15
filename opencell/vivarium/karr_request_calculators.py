@@ -635,9 +635,9 @@ class RequestCalculatorTranscription(_SafeDtMixin, Step):
             .get("RNA_POLYMERASE", self._tx_proc._fallback_n_active_rnap)
         )
         n_active = max(0.0, n_active)
-        total_nt = self._tx_proc._predict_total_nt_polymerization_per_s(n_active)
-        per_ntp_need = max(0.0, total_nt / 4.0 * self._safe_dt(timestep))
-        requests = {wid: per_ntp_need for wid in self._request_wids}
+        dt = self._safe_dt(timestep)
+        raw_requests = self._tx_proc.calc_resource_requirements(n_active, dt_s=dt)
+        requests = {wid: max(0.0, float(raw_requests.get(wid, 0.0))) for wid in self._request_wids}
         return {"requests": {self._tx_proc.name: requests}}
 
 
