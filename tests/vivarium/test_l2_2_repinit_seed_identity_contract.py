@@ -58,12 +58,14 @@ _MANIFEST_PATH = _REPO_ROOT / "docs" / "phase_f" / "l2_2_design_a" / "REPINIT_SE
 #   3530ac959664e9264ea4c0dda612e4ae125b9dcd.
 # - tests/vivarium/_l2_2_design_a_runner_helpers.py and
 #   tests/vivarium/l2_2_design_a_runner.py carry only the accepted PP1
-#   (24457149) and ProteinDecay (9990cf1b) combined-integration adapters on top
-#   of 3530ac95 (zero ReplicationInitiation modifications; RepInit's 1-based
-#   rng_seed loader stays strictly scoped to _l2_2_repinit_runner_helpers.py).
+#   (24457149) and ProteinDecay (9990cf1b) combined-integration adapters, plus
+#   the accepted Transcription (8c506e3f) and ProteinFolding (ad2b9e84)
+#   Design-A adapters in the helpers, on top of 3530ac95 (zero
+#   ReplicationInitiation modifications; RepInit's 1-based rng_seed loader
+#   stays strictly scoped to _l2_2_repinit_runner_helpers.py).
 _PROTECTED_FILE_SHA256_AT_3530AC95: dict[str, str] = {
     "tests/vivarium/_l2_2_design_a_runner_helpers.py": (
-        "de48156f10769bb445544169873cb57c5709f9a493b54c67ee9fd9d8c547d9e0"
+        "5f2688b55f80443ae50473a87951b0ea7bf4f61a2c488a35768ca7f12215906e"
     ),
     "tests/vivarium/l2_2_design_a_runner.py": (
         "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
