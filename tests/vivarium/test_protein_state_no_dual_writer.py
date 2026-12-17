@@ -109,6 +109,7 @@ PROTEIN_PROCESS_MANIFEST = (
     ("opencell.vivarium.karr_rna_modification", "KarrRNAModificationEvolutionStep", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_processing", "KarrRNAProcessingProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_rna_processing", "KarrRNAProcessingEvolutionStep", (), "DERIVED-R"),
+    ("opencell.vivarium.karr_transcription_v3", "KarrTranscriptionV3Process", (), "DERIVED-R"),
     ("opencell.vivarium.karr_transcriptional_regulation", "KarrTranscriptionalRegulationProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_trna_aminoacylation", "KarrTRNAAminoacylationProcess", (), "DERIVED-R"),
     ("opencell.vivarium.karr_trna_aminoacylation", "KarrTRNAAminoacylationEvolutionStep", (), "DERIVED-R"),

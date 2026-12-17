@@ -560,12 +560,7 @@ class KarrTranslationV3Process(Process):
         }
 
     def ports_schema(self) -> dict[str, Any]:
-        rna_modified_wids = (*self.mrna_wids, *self.trna_and_tmrna_wids)
         schema: dict[str, Any] = {
-            "rna": {
-                "modified_counts": {"*": {"_updater": "accumulate"}},
-                "aminoacylated_counts": {"*": {"_updater": "accumulate"}},
-            },
             "protein": {
                 "counts": {
                     wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
@@ -599,9 +594,11 @@ class KarrTranslationV3Process(Process):
                 },
             },
             "rna": {
+                # Expose existing mature forms without materializing a zero-valued
+                # modified_counts store that would shadow legacy rna.counts callers
+                # (aligned with KarrTRNAAminoacylationProcess.ports_schema()).
                 "modified_counts": {
-                    wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
-                    for wid in rna_modified_wids
+                    "*": {"_updater": "accumulate", "_emit": False}
                 },
                 "aminoacylated_counts": {
                     wid: {"_default": 0.0, "_updater": "accumulate", "_emit": False}
