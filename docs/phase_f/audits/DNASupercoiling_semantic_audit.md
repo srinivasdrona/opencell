@@ -19,8 +19,16 @@ fixture-sourced `relaxedBasesPerTurn`, and `accumulate` updaters on canonical
 top-level `enzymes` `set` port that conflicted with `ChromosomeSegregation`).
 
 Fresh common-HEAD `837a538` Design-A gate (`N=200`, `M=100`, 242 consumed inputs,
-`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
-strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/DNASupercoiling/latest/`).
+`inputs_verified=true`) promoted with fresh `837a538` two-sided sparse-gate
+evaluation (`aggregation: dnas_two_sided_sparse_gate`,
+`source_checkpoint_sha256=7e52aecbb570cbbf8819c54d1f11e16c757b2883eaeb6fa592a7e633861a3bd7`,
+`linkingNumbers.delta_value_sum`: `scaled_w1=7.61e-05` (`n_nonzero_oc=19840`,
+`n_nonzero_karr=19842`); `linkingNumbers.delta_nnz`: `pooled_nonzero_ticks` 64 vs
+65, `active_seeds` 58 vs 58, `clustered_seeds` 6 vs 7, all axes `BALANCED` with
+`holm_adjusted_pvalue=1.0`; `0` process-RNG audit-boundary breaches and `0`
+under-consumption ticks across `20000` ledger-covered ticks) scores `PASS` with
+`reasons=[]` on both portable and strict (`--verify-input-files`) audits
+(`docs/phase_f/l2_2_design_a/evidence_bundle/DNASupercoiling/latest/`).
 All text below is the historical pre-repair audit and does not reopen
 `DNA-SUP-DEVIATIONS` or `DNA-SUP-UPDATER-CONFLICT`.
 

@@ -2,9 +2,9 @@
   "aggregate_verdict": "NON_GREEN",
   "catalog_path": "docs/phase_f/l2_2_design_a/PROCESS_CATALOG.yaml",
   "catalog_sha256": "ecdf29ff022b64fa099a864507f1de24ffec4044f3e17b34b09035c82cba798e",
-  "content_hash": "528bbdc905c874d7409fb6af39643731568964fa8c655028f46c9dc5f6a1cc4d",
+  "content_hash": "1e13771721a35847c3e6df9edfc76ce57ee531d66bbdf1e681ce28a8d6c9eb8f",
   "evidence_root": "docs/phase_f/l2_2_design_a/evidence_bundle",
-  "generated_at": "2026-12-17T08:40:56.022052+00:00",
+  "generated_at": "2026-12-17T09:38:20.939420+00:00",
   "n_in_scope": 24,
   "rows": [
     {
@@ -169,8 +169,8 @@
         "analytical_check.json": "fe7776df0a449ac6226e4a97dddce8cd8b17225d60ad090c4ed22d459aa01733",
         "null_calibration.json": "3edbb88ee9e857b6a50e439f8cafcf823052f60b95d191017ebf9009c3811e05",
         "provenance.json": "60989d7b717a1ec27f8fd927b802678b529d51f19137ea3121681ecdd30f2f83",
-        "result.json": "2980a222c41330d6c2939512915cf4b11f70747f348f6ef4fe269534c191ff48",
-        "sweep_provenance.json": "39306b62d96fc0233742deb391179d7885224f29d30d45855ad32f1189b6e852",
+        "result.json": "105787dde482694f6c00c2fb8e6a0b7a15696378d2c11ab7b74183f5302c610d",
+        "sweep_provenance.json": "8b2b7b05571e6bd6ffb7b0ae445c0f0d1d92cfbb9ec68c32ef06a3e3dbf5f37e",
         "thresholds.json": "0f9ae3912ad5ddaf280fdf246c86ed029e849d0b348e6cf6ac7029a879a354b5"
       },
       "bucket": "ALGORITHMIC_SHALLOW",

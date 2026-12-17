@@ -8,7 +8,7 @@ policy: >-
   production configuration mismatch, or stale/missing semantic adjudication
   blocks the affected process.
 source_tree:
-  sha256: "b3e7bb27aaf6f9911b165b9f5c2140e6587fb8995a80d5a101c9f97ec9b1157d"
+  sha256: "cf3c12bb723eeef77faa146fed9ee246fd7c9bf1e8d60189044e9076a69fdf3f"
   file_count: 140
 authorities:
   l1b_method_completeness: "PASS 115/115"
@@ -141,7 +141,7 @@ processes:
           compatibility surface, implemented MATLAB lifecycle resource
           requirements and same-tick H2O request->allocation->evolution steps
           with shared geometry/ftsZRing/complex/boundEnzymes chassis wiring.
-          Fresh 0edda225 event-class gate (N=20, M=5000, 26 inputs,
+          Fresh 837a538f event-class gate (N=20, M=5000, 26 inputs,
           inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/Cytokinesis_semantic_audit.md
@@ -164,7 +164,7 @@ processes:
           strict substrates_allocated H2O bounding, shared
           _shared_rand_stream_state, 5'/3' shifts across all 7 damage channels,
           chassis v6 pre-allocation RequestCalculatorDNADamage, and 8-species
-          CellMassProjection conservation. Fresh 0edda225 event-class gate
+          CellMassProjection conservation. Fresh 837a538f event-class gate
           (N=50, M=20, 60 inputs, tracked canary/full verifier JSONs,
           inputs_verified=true) passes portable and strict audits.
         evidence:
@@ -189,7 +189,7 @@ processes:
           Ligate/RM/DisA pathways in randperm(8) order with shared
           ChromosomeStore footprints and _shared_rand_stream_state, and
           same-tick chassis v5/v6 request->allocation->evolution wiring. Fresh
-          0edda225 Design-A gate (N=50, M=200, 88 inputs, inputs_verified=true)
+          837a538f Design-A gate (N=50, M=200, 88 inputs, inputs_verified=true)
           passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/DNARepair_semantic_audit.md
@@ -214,10 +214,14 @@ processes:
           KarrDNASupercoilingEvolutionStep wiring with seed-0 ledger paths
           disabled, and fixture-sourced relaxedBasesPerTurn. Fresh 837a538f
           Design-A gate (N=200, M=100, 242 inputs, inputs_verified=true)
-          passes portable and strict audits.
+          promoted with fresh 837a538f two-sided sparse-gate evaluation
+          (dnas_two_sided_sparse_gate: pooled_nonzero_ticks 64 vs 65,
+          active_seeds 58 vs 58, clustered_seeds 6 vs 7, all BALANCED Holm
+          p=1.0, scaled_w1=7.61e-05, 0 RNG audit-boundary breaches across
+          20000 ticks) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/DNASupercoiling_semantic_audit.md
-            lines: "3-25"
+            lines: "3-33"
           - path: opencell/vivarium/karr_dna_supercoiling.py
             lines: "1-3077"
       - id: DNA-SUP-UPDATER-CONFLICT
@@ -232,7 +236,7 @@ processes:
           ChromosomeSegregation.
         evidence:
           - path: docs/phase_f/audits/DNASupercoiling_semantic_audit.md
-            lines: "3-25"
+            lines: "3-33"
           - path: opencell/vivarium/karr_dna_supercoiling.py
             lines: "1-3077"
 
@@ -250,7 +254,7 @@ processes:
           without next-tick peek, strict-zero substrates_allocated reads across
           all 5 substrates, same-tick chassis v4/v5/v6 request->allocation->
           evolution steps, and single active owner surface emission conserving
-          CellMassProjection. Fresh 0edda225 windowed-continuous gate (N=20,
+          CellMassProjection. Fresh 837a538f windowed-continuous gate (N=20,
           M=200, 25 inputs, inputs_verified=true) passes portable and strict
           audits.
         evidence:
@@ -290,7 +294,7 @@ processes:
           Carlo fallback and non-MATLAB _per_cluster_mc clamp, emitted
           complex.compartment_counts with physical monomer/modified-RNA subunit
           decrements conserving CellMassProjection dry mass, and enforced
-          explicit np.random.Generator discipline. Fresh 0edda225 Design-A gate
+          explicit np.random.Generator discipline. Fresh 837a538f Design-A gate
           (N=50, M=100, 84 inputs, inputs_verified=true) passes portable and
           strict audits.
         evidence:
@@ -316,7 +320,7 @@ processes:
           substrates_allocated + live enzyme calcFluxBounds with fail-closed
           infeasible LP handling (A3), and compartmented (c,d,e,m,tc,tm)
           substrate writeback with cellular-compartment CellMassProjection
-          summation (A4). Fresh 0edda225 Design-A gate (N=50, M=20, 89 inputs,
+          summation (A4). Fresh 837a538f Design-A gate (N=50, M=20, 89 inputs,
           inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/Metabolism_semantic_audit.md
@@ -388,7 +392,7 @@ processes:
           _accumulate_vector Engine updaters, strict substrates_allocated grant
           bounding across all 6 consumed substrates, exact 4-branch
           RequestCalculatorPD, and full-matrix Design-A before/projection
-          adapter. Fresh 0edda225 Design-A gate (N=50, M=200, 85 inputs,
+          adapter. Fresh 837a538f Design-A gate (N=50, M=200, 85 inputs,
           inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/ProteinDecay_semantic_audit.md
@@ -433,7 +437,7 @@ processes:
       summary: Independently accepted exact live source requests/evolution and once-only grants,
         private MCG16807/neutral codec with source one-uniform sampler and unchanged exact persistent100tick/all5observable
         replay. Fresh PM178/mass81/caller controls and actual full964 N50/M100/B1000 gate accepted
-        in Cohort 1 (10393d59) and refreshed on frozen common source 0edda225 (85 consumed inputs,
+        in Cohort 1 (10393d59) and refreshed on frozen common source 837a538f (85 consumed inputs,
         inputs_verified=true, portable/strict PASS). Old tick53/source-capture blockers are
         resolved, not waived.
       evidence:
@@ -457,7 +461,7 @@ processes:
           d37154c): primary-source ProteinProcessingI.m cleavage stoichiometry,
           live precursor/enzyme authority, same-tick grant-backed writeback,
           and source-owned before/projection adapter preserving Cohort-1
-          shared-mass, P10b, and PM-codec closure. Fresh 0edda225 Design-A gate
+          shared-mass, P10b, and PM-codec closure. Fresh 837a538f Design-A gate
           (N=50, M=20, 86 inputs, inputs_verified=true) passes portable and
           strict audits with registered deterministic-convergence H12 disclosure.
         evidence:
@@ -476,7 +480,7 @@ processes:
       disposition: RESOLVED
       summary: Accepted source demand, live precursor/enzyme authority, same-tick grant-backed once-only
         evolution and signal writeback remain unchanged. Cohort-1 source10393 full482 N50/M20/B1000
-        evidence accepted and refreshed on frozen common source 0edda225 (83 actual consumed records,
+        evidence accepted and refreshed on frozen common source 837a538f (83 actual consumed records,
         inputs_verified=true, portable/strict PASS); historical65df evidence retained separately.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
@@ -490,7 +494,7 @@ processes:
       disposition: RESOLVED
       summary: Accepted existing PP1 processed_counts to Folding unfolded_counts ownership without
         mature-pool drain/global migration remains byte-identical. Actual handoff/mature-poison/once-only/v5-v6
-        witnesses retained; 0edda225 83-input gate and shared full-mass reader accepted.
+        witnesses retained; 837a538f 83-input gate and shared full-mass reader accepted.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 111-130
@@ -502,7 +506,7 @@ processes:
       kind: EVIDENCE_CONFIG_MISMATCH
       disposition: RESOLVED
       summary: All50 current accepted traces contain all6 before/after families including signalSequenceMonomers.
-        Accepted persistent100tick/six-family replay retained; fresh 0edda225 full482 N50/M20/B1000
+        Accepted persistent100tick/six-family replay retained; fresh 837a538f full482 N50/M20/B1000
         portable/strict gate has83 inputs, inputs_verified=true, contemporaneous sweep_provenance.json.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
@@ -535,7 +539,7 @@ processes:
       disposition: RESOLVED
       summary: Accepted119-WID compartment authority, exact capacity-clipped ATP/GTP/H2O request
         without pool floor and one-based persistent RNG remain unchanged on frozen common source
-        0edda225. Full current source/fixture bindings and refreshed2892-coordinate gate are retained.
+        837a538f. Full current source/fixture bindings and refreshed2892-coordinate gate are retained.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 91-110
@@ -546,7 +550,7 @@ processes:
     - id: PTRANS-GENUINE-EVIDENCE
       kind: EVIDENCE_CONFIG_MISMATCH
       disposition: RESOLVED
-      summary: Refreshed 0edda225 full2892-coordinate N50/M100/B1000 gate uses50 genuine distinct
+      summary: Refreshed 837a538f full2892-coordinate N50/M100/B1000 gate uses50 genuine distinct
         seed files and per-sample execution owners; mechanical portable/strict PASS with no reasons/warnings.
         Historical65df/9f53 gate is not relabelled as current.
       evidence:
@@ -559,7 +563,7 @@ processes:
     - id: PTRANS-COMPLETE-ATTESTATION
       kind: EVIDENCE_CONFIG_MISMATCH
       disposition: RESOLVED
-      summary: Refreshed 0edda225 87 consumed records bind50 distinct seeds plus37 actual runtime/parameter
+      summary: Refreshed 837a538f 87 consumed records bind50 distinct seeds plus37 actual runtime/parameter
         inputs, registered sources and exact sidecars with contemporaneous sweep_provenance.json
         (inputs_verified=true, portable/strict PASS).
       evidence:
@@ -620,9 +624,10 @@ processes:
       disposition: RESOLVED
       summary: Independently accepted exact request/stochastic source loop,347 processed/mature
         rows,309 pass-throughs, aliases and same-tick grant-backed evolution; refreshed on frozen
-        common source 0edda225 full694-coordinate N50/M100/B1000 gate portable/strict PASS,87
+        common source 837a538f full694-coordinate N50/M100/B1000 gate portable/strict PASS,87
         consumed records, inputs_verified=true. Common source-complete mass/caller binding accepted;
-        Translation/full1041 lifecycle remains explicitly OPEN on Translation's own row.
+        downstream Translation/full1041 lifecycle is now RESOLVED and ELIGIBLE on Translation's
+        own row at 837a538f.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 72-90
@@ -640,11 +645,11 @@ processes:
       kind: CODE_DEVIATION
       disposition: RESOLVED
       summary: Independently accepted exact requests, whole-class worst-reactant cap, random ordering,
-        full335nascent/347processed/11global-fragment production and refreshed 0edda225 source-bound
+        full335nascent/347processed/11global-fragment production and refreshed 837a538f source-bound
         693-coordinate N50/M100/B1000 gate;88 consumed records, inputs_verified=true, portable/strict
         PASS. Current common full-form/complex mass and genuine observer/CSV schema proof accepted.
-        RNADecay consumer lifecycle remains explicitly OPEN on its own row, not an omitted producer
-        output or mass reader.
+        Downstream RNADecay consumer lifecycle is now RESOLVED and ELIGIBLE on RNADecay's own row
+        at 837a538f.
       evidence:
       - path: docs/phase_f/pre_l25/acceptance/cohort1_final_10393/FINDING_CLOSURE.md
         lines: 47-71
@@ -670,7 +675,7 @@ processes:
           replisome sync and 4-vs-8 subfunction scheduling, sequence-exact
           polymerize() dNTP limiting, shared _shared_rand_stream_state and
           monomerBoundSites occlusion, and use_split_enzyme_stores=True in
-          chassis v5/v6 conserving CellMassProjection. Fresh 0edda225 Design-A
+          chassis v5/v6 conserving CellMassProjection. Fresh 837a538f Design-A
           gate (N=50, M=100, 89 inputs, inputs_verified=true) passes portable
           and strict audits.
         evidence:
@@ -694,7 +699,7 @@ processes:
           evolution step handshake, shared allocated ATP budget,
           fixture-derived membraneConc, canonical complex.counts conservation,
           reconciled wiring metadata, and fail-closed M200 1-based rng_seed
-          trace loader. Fresh 0edda225 Design-A gate (N=50, M=200, 89 inputs,
+          trace loader. Fresh 837a538f Design-A gate (N=50, M=200, 89 inputs,
           inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/ReplicationInitiation_semantic_audit.md
