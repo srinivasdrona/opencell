@@ -1,17 +1,399 @@
 {
-  "generated_at": "2026-08-06T10:41:30.930592+00:00",
+  "generated_at": "2026-12-17T07:47:07.138368+00:00",
   "inputs": [
     {
-      "path": "data/m1_sources/karr_native/per_process_traces_v2/ProteinFolding_100ticks.mat",
-      "sha256": "49c2e825140cd9afde6936e4e6266b2e9286fe8a05c0a4e025e6746204fc5261"
-    },
-    {
       "path": "tests/vivarium/l2_2_design_a_runner.py",
-      "sha256": "5cd107f5e64b252dbe4b2bc41b493d2687450636e5b69e976d3571337422abee"
+      "sha256": "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_runner_helpers.py",
-      "sha256": "a5046d6e3357f898573427e7d32bfac252a26f465578eafac87792c62663aeca"
+      "sha256": "5f2688b55f80443ae50473a87951b0ea7bf4f61a2c488a35768ca7f12215906e"
+    },
+    {
+      "path": "tests/vivarium/_l2_2_design_a_projections.py",
+      "sha256": "2de64997bc27fe392a4572e9908dca382c40dc6ca6b62d486da73c91d3692a45"
+    },
+    {
+      "path": "opencell/vivarium/__init__.py",
+      "sha256": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
+    },
+    {
+      "path": "opencell/analysis/cell_mass.py",
+      "sha256": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae"
+    },
+    {
+      "path": "opencell/vivarium/karr_observability_step.py",
+      "sha256": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285"
+    },
+    {
+      "path": "tests/vivarium/l2_replay_common.py",
+      "sha256": "cfddb748485a814449f7c73e316a91b698526974bbf7c417ead41f4548d1cb73"
+    },
+    {
+      "path": "scripts/l22_evidence/schema.py",
+      "sha256": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18"
+    },
+    {
+      "path": "opencell/vivarium/protein_state.py",
+      "sha256": "85a626e158b19a68941a40c003f313ac5ba9bd2e9108339f7d11e637bf8a5b8b"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_activation.py",
+      "sha256": "c3cee463dd8919274be9f0d1d41f15b3ef78c7668c1b550c50a813449272cb76"
+    },
+    {
+      "path": "opencell/m1/karr_metabolism.py",
+      "sha256": "837f513dd9949fa59cd7d3dcce5c9c70176e7213c57cb8f208492bce63a12a06"
+    },
+    {
+      "path": "opencell/m2/transcription.py",
+      "sha256": "d36eea6470a5843b02679e08ae847199335dcde3b62487d03abeae7e6fa5590f"
+    },
+    {
+      "path": "opencell/m3/translation.py",
+      "sha256": "e360d220e7c920f6c7e2c913187899867a042888d57804ee96d8e29b17b5c122"
+    },
+    {
+      "path": "opencell/data/__init__.py",
+      "sha256": "4a49dfb9a8940ebeca133c80910beccb60a93341730558b24bb35a0d14029f54"
+    },
+    {
+      "path": "opencell/data/substrate_mass_classes.py",
+      "sha256": "8253863216b39261275b02db88b9e4494a5cee3356f818029c5c9248e89a0e76"
+    },
+    {
+      "path": "data/karr_fixtures/parameters.json",
+      "sha256": "d93c9af3bcaf47cefb893d048fa2055008d3cb47b5a3c27f8e2b051eec13cd47"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3_vocab.json",
+      "sha256": "4f46664cba1f7c010f2cd4bcea7adf03da72aa151716cef181165b9d1a12da27"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.json",
+      "sha256": "f2b4f8cdcd27b4f56443a1e4334b6c7f96693d1cae038e787b958de062edb869"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.npz",
+      "sha256": "0d72b003f68f7efaf0d138f0f762fea20eba8a242964ad9880d34ffab76ec3ab"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.json",
+      "sha256": "fb795fbba29372867c05d82aa1c5d46e9e226ddac352beb6d3365aa9ffcd8b3d"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.npz",
+      "sha256": "25fcce837a96e85b66e180b4d3f15e16dcf8145bc76ff22db115dd055e93f9c4"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.json",
+      "sha256": "12f989039f32a92355472ee8dbca803c329605566dfbe81a95e1e8f1673634a8"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.npz",
+      "sha256": "9351eefacb327a6df7bad8bdb8f367c9ad17e2333f2756de03f4c3d0a03dd32c"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Rna_flat.mat",
+      "sha256": "67b8bd3ee6965e4220de3f8ca7f9faeeb7f3f5199e7c21eee1b616c1d9a7fc1d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinMonomer_flat.mat",
+      "sha256": "4b59dbd5d2e07bb724ec9145c0f2488062866c8dab208be7de0701cbbca70e27"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinComplex_flat.mat",
+      "sha256": "ca12556ff283f60106213eec85e77fadd068d37d32c8319ec0a06be6257dab13"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinActivation_flat.mat",
+      "sha256": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingI_flat.mat",
+      "sha256": "0a4ce7ad57266e4c1241f7fba34e6e9a20183855f8f396ca70e7b23d63acd535"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingII_flat.mat",
+      "sha256": "a386207b68bc7d306b8385a0a0aa34ea28bc68d2af0f1530da113f80808699af"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinModification_flat.mat",
+      "sha256": "b89663e37c5ab6a68a8f978e670ecbedf05c5a2af4a5569b4e83d803b2c5807b"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinTranslocation_flat.mat",
+      "sha256": "1c02cba3d4422d7384a3d0c369b4bb02585705b9bed37d72c9c7b87515b0b41d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/TerminalOrganelleAssembly_flat.mat",
+      "sha256": "cdf3c89d8f32cd429d130cc650b01c53f855a520faa796e318dbead75bcbeabe"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_folding.py",
+      "sha256": "bda892420f2fdc4f0771d1925d7951448f5dfa4d3bac3c5f7d00b3b59e89385b"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinFolding_flat.mat",
+      "sha256": "d91be6c57d1cce69cd16898a6e414fc3cecf9563aa48c67bde732e9caf1ae63c"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/MacromolecularComplexation_flat.mat",
+      "sha256": "658e25f30acd8ea84f7bf4b1b2536bf994ad389d9cb575dfeefbf628fe151f01"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/RibosomeAssembly_flat.mat",
+      "sha256": "d1b17ea39a9b90fe1dd3ae400e4c976e507aa22802d65f8c2544daeda76020ec"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2/ProteinFolding_100ticks.mat",
+      "seed": 0,
+      "sha256": "49c2e825140cd9afde6936e4e6266b2e9286fe8a05c0a4e025e6746204fc5261"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s001/ProteinFolding_100ticks.mat",
+      "seed": 1,
+      "sha256": "fb650eaec789ac5e278889ea40b6580cab9be1b4bbf6e3013246c2bf2a4858d8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s002/ProteinFolding_100ticks.mat",
+      "seed": 2,
+      "sha256": "9c8a89b0a955d608f43f05a780490f48b5abebd71a441de90147d1b751a85649"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s003/ProteinFolding_100ticks.mat",
+      "seed": 3,
+      "sha256": "ce1cae936dfe94b3f58076df40069a15318668cc6d56f30113ca22fd4151a73d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s004/ProteinFolding_100ticks.mat",
+      "seed": 4,
+      "sha256": "3550a8189029954b308636fdd003a856a864eab23ffd0cbf34e5a06e1969b8fa"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s005/ProteinFolding_100ticks.mat",
+      "seed": 5,
+      "sha256": "2b3f6dd83c39380ac71bcb2760c242f99407a9f642ef53cdbf5b18980ebd384d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s006/ProteinFolding_100ticks.mat",
+      "seed": 6,
+      "sha256": "c11b5e3acf75b1ce8a921f5d2a3cd21e16826caf5e5bf2f2652bd316b9ac089a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s007/ProteinFolding_100ticks.mat",
+      "seed": 7,
+      "sha256": "a6e701ff1d3980591de7bbf0f48bb6e2957a5673c55afe8eca5e63b69ae72907"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s008/ProteinFolding_100ticks.mat",
+      "seed": 8,
+      "sha256": "9bbfcb82784336d29e308a6905349dd8acd2c1cf9676874fb2d2d28b78a6ba34"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s009/ProteinFolding_100ticks.mat",
+      "seed": 9,
+      "sha256": "155f58cf5b5f0530c5c64792ef586484c8fa35a693e50a6d873cbbb65f24ffde"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s010/ProteinFolding_100ticks.mat",
+      "seed": 10,
+      "sha256": "a76885dc53fd479fb22aa4fc458aa5c37f103f58a5adb1c671e39f3f49afc011"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s011/ProteinFolding_100ticks.mat",
+      "seed": 11,
+      "sha256": "02265dd91e8056fb0ae93a59b3329d8db7cf477d593c5e7ffaeaf35a679c9340"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s012/ProteinFolding_100ticks.mat",
+      "seed": 12,
+      "sha256": "b5489eef0146f53ae251e0abde1de1bbc093adfe0a272ebcf4fea08fcdfd9ef1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s013/ProteinFolding_100ticks.mat",
+      "seed": 13,
+      "sha256": "917ea35ffaacdca30cc07cf4be93b9a94f6ba14d53dda40ed01aa11d93f98c5e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s014/ProteinFolding_100ticks.mat",
+      "seed": 14,
+      "sha256": "f2ae35a1030aecd55d384aef8268761a38e08e82d8bb3a69985a0ad8d2066576"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s015/ProteinFolding_100ticks.mat",
+      "seed": 15,
+      "sha256": "fc5727a8cca88cf0ec4a0f2cd693d5e1b088f8982f049f8b1641cf6c21c9b640"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s016/ProteinFolding_100ticks.mat",
+      "seed": 16,
+      "sha256": "4c8bc4598461e31547b93125502f8902de52e1c1b894659443e421e6937f9366"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s017/ProteinFolding_100ticks.mat",
+      "seed": 17,
+      "sha256": "06e5f7a95363a741923f1d6f02130ab5de61a0e11e43422500bba579ba2f3712"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s018/ProteinFolding_100ticks.mat",
+      "seed": 18,
+      "sha256": "712484f9a58d4f2aec76f98de3d443dd4fa81acb6ca42e860cd5e44c444358e2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s019/ProteinFolding_100ticks.mat",
+      "seed": 19,
+      "sha256": "e718d1f15044f7c694ea4862dd71319054041431ddaf59545cdbc15685dddb58"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s020/ProteinFolding_100ticks.mat",
+      "seed": 20,
+      "sha256": "050a8cb7e37dfaa92a22fcdef3173208e206553812d93597b4d52340708a5679"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s021/ProteinFolding_100ticks.mat",
+      "seed": 21,
+      "sha256": "62a0932e6c3e31bfedd94cec450c5a0cdbb189fdbf7fd9a38dff65b252395c82"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s022/ProteinFolding_100ticks.mat",
+      "seed": 22,
+      "sha256": "7e768ba5ee3c34921e22fa5e5ac0bb76433b7eedada35aa2e4eeccc34cd227b5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s023/ProteinFolding_100ticks.mat",
+      "seed": 23,
+      "sha256": "d20e6272f64a3a7cbe435db6bdfb68af774eba34f3f89fe98aa6b2e43f27d5df"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s024/ProteinFolding_100ticks.mat",
+      "seed": 24,
+      "sha256": "add6b74afb3d9ed5404fda9d90558a6ede9430fa2eb8063f339b300bf59c22aa"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s025/ProteinFolding_100ticks.mat",
+      "seed": 25,
+      "sha256": "956cbee9327dd2db46b5441539964eabd3287114ff093ddb8361a31aa47f9288"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s026/ProteinFolding_100ticks.mat",
+      "seed": 26,
+      "sha256": "ad34dea3122c631474558b26f16abce51284c3b9b9016d911b1fa9b36aad4c55"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s027/ProteinFolding_100ticks.mat",
+      "seed": 27,
+      "sha256": "a0d3e6a894bb28c547156764a41d312255e33cb6224d1832e942196c2d1bfb85"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s028/ProteinFolding_100ticks.mat",
+      "seed": 28,
+      "sha256": "65f9918c068ed07c99535e884dbf8b36469eee441ecc442351f19a5cf2afbe7a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s029/ProteinFolding_100ticks.mat",
+      "seed": 29,
+      "sha256": "7509813965dd393ad20c8a8fe649e6439b771e3ee6a08eda9e36f1f826334b1b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s030/ProteinFolding_100ticks.mat",
+      "seed": 30,
+      "sha256": "c1330daec37c8526ed2fb7ae1c3537f3eda78407451fa755bee50667d95dbdae"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s031/ProteinFolding_100ticks.mat",
+      "seed": 31,
+      "sha256": "95ea87b6c678eb69eb06182af2b9d065f3c44212df5b45c1693b5fba77ee8648"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s032/ProteinFolding_100ticks.mat",
+      "seed": 32,
+      "sha256": "e5245152a52cb90f04404f24b23c8c2e41f18aac1d4e9db84694b6f238d19a1a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s033/ProteinFolding_100ticks.mat",
+      "seed": 33,
+      "sha256": "bf1e100fbae740f59b9167b1371861293bc1d070f269f2006ef63923c390cc7e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s034/ProteinFolding_100ticks.mat",
+      "seed": 34,
+      "sha256": "3573a416c814e5989327e23207891cd73e7e83b01cec26b3af980fa748e13321"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s035/ProteinFolding_100ticks.mat",
+      "seed": 35,
+      "sha256": "d1e9cc981fbee37f7c300c91b06759049d728b1089e4b8a271b824dfb133d11d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s036/ProteinFolding_100ticks.mat",
+      "seed": 36,
+      "sha256": "b90d547638d52fca279a3eb2554fc5861901103e63680d3036f2e1bf9def92c2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s037/ProteinFolding_100ticks.mat",
+      "seed": 37,
+      "sha256": "656f5ece7c6370733a317d566760a863ec1b11d863f47cce31240549d2a1f170"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s038/ProteinFolding_100ticks.mat",
+      "seed": 38,
+      "sha256": "d7e2c629cf3a6f832fc7fb34a414603997a6e25d69b172d7a1794765dff73796"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s039/ProteinFolding_100ticks.mat",
+      "seed": 39,
+      "sha256": "519bf9781ef34deaa1739ced7a72ee7fb448e77c8223e4dec624861097cd0a3a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s040/ProteinFolding_100ticks.mat",
+      "seed": 40,
+      "sha256": "1fa63d059a8808b8be2569599070c7116964db9db8d488559197c6d5336f06b5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s041/ProteinFolding_100ticks.mat",
+      "seed": 41,
+      "sha256": "581343b61b18a6c586c7775131d1daf38599bf66a4e237a5c80384f835b15604"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s042/ProteinFolding_100ticks.mat",
+      "seed": 42,
+      "sha256": "29efeb640605019bd6f8b178464da663c8a8a231d67f4b58963b43c35ea15e48"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s043/ProteinFolding_100ticks.mat",
+      "seed": 43,
+      "sha256": "d641f4a2e3519991a32a292ad254293510a4db55f50b86e1e5aefbea98ce830b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s044/ProteinFolding_100ticks.mat",
+      "seed": 44,
+      "sha256": "ecaede17706758cefdc23df5089626722e00967438908e139fc3411d2c372ce7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s045/ProteinFolding_100ticks.mat",
+      "seed": 45,
+      "sha256": "b6a76e2fe0f7c16fc22a2b422349ea5cbfe1618c3c4b03e11969c9fcce3cca6c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s046/ProteinFolding_100ticks.mat",
+      "seed": 46,
+      "sha256": "78d5f6d0656530697231a066d55219d54f3750e4072e0be49d68e445b92ea912"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s047/ProteinFolding_100ticks.mat",
+      "seed": 47,
+      "sha256": "244274d23e73fe61e5a722e8494582e0f4c486a337fb2a7065f2ef3532a91984"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s048/ProteinFolding_100ticks.mat",
+      "seed": 48,
+      "sha256": "4a3810d144614b239cb38a1b6040ea9b160cac97e2970ce43aa51b8e0c7dd5e1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s049/ProteinFolding_100ticks.mat",
+      "seed": 49,
+      "sha256": "b4830e2f979585ebb2e34dc1e4007dd28fb975b1ae8e18fadd54a06af48f533e"
     }
   ],
   "m_ticks": 100,

@@ -1,17 +1,1173 @@
 {
-  "generated_at": "2026-09-10T02:53:55.886788+00:00",
+  "generated_at": "2026-12-17T07:53:48.929242+00:00",
   "inputs": [
     {
-      "path": "data/m1_sources/karr_native/per_process_traces_v2/DNASupercoiling_100ticks.mat",
-      "sha256": "c88b9c97ecb471eb78d2cdf17e2dba824b7855b38cd2d88bf4c5fe302c9ad85a"
-    },
-    {
       "path": "tests/vivarium/l2_2_design_a_runner.py",
-      "sha256": "5cd107f5e64b252dbe4b2bc41b493d2687450636e5b69e976d3571337422abee"
+      "sha256": "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_runner_helpers.py",
-      "sha256": "a5046d6e3357f898573427e7d32bfac252a26f465578eafac87792c62663aeca"
+      "sha256": "5f2688b55f80443ae50473a87951b0ea7bf4f61a2c488a35768ca7f12215906e"
+    },
+    {
+      "path": "tests/vivarium/_l2_2_design_a_projections.py",
+      "sha256": "2de64997bc27fe392a4572e9908dca382c40dc6ca6b62d486da73c91d3692a45"
+    },
+    {
+      "path": "opencell/vivarium/__init__.py",
+      "sha256": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
+    },
+    {
+      "path": "opencell/analysis/cell_mass.py",
+      "sha256": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae"
+    },
+    {
+      "path": "opencell/vivarium/karr_observability_step.py",
+      "sha256": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285"
+    },
+    {
+      "path": "tests/vivarium/l2_replay_common.py",
+      "sha256": "cfddb748485a814449f7c73e316a91b698526974bbf7c417ead41f4548d1cb73"
+    },
+    {
+      "path": "scripts/l22_evidence/schema.py",
+      "sha256": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18"
+    },
+    {
+      "path": "opencell/vivarium/protein_state.py",
+      "sha256": "85a626e158b19a68941a40c003f313ac5ba9bd2e9108339f7d11e637bf8a5b8b"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_activation.py",
+      "sha256": "c3cee463dd8919274be9f0d1d41f15b3ef78c7668c1b550c50a813449272cb76"
+    },
+    {
+      "path": "opencell/m1/karr_metabolism.py",
+      "sha256": "837f513dd9949fa59cd7d3dcce5c9c70176e7213c57cb8f208492bce63a12a06"
+    },
+    {
+      "path": "opencell/m2/transcription.py",
+      "sha256": "d36eea6470a5843b02679e08ae847199335dcde3b62487d03abeae7e6fa5590f"
+    },
+    {
+      "path": "opencell/m3/translation.py",
+      "sha256": "e360d220e7c920f6c7e2c913187899867a042888d57804ee96d8e29b17b5c122"
+    },
+    {
+      "path": "opencell/data/__init__.py",
+      "sha256": "4a49dfb9a8940ebeca133c80910beccb60a93341730558b24bb35a0d14029f54"
+    },
+    {
+      "path": "opencell/data/substrate_mass_classes.py",
+      "sha256": "8253863216b39261275b02db88b9e4494a5cee3356f818029c5c9248e89a0e76"
+    },
+    {
+      "path": "data/karr_fixtures/parameters.json",
+      "sha256": "d93c9af3bcaf47cefb893d048fa2055008d3cb47b5a3c27f8e2b051eec13cd47"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3_vocab.json",
+      "sha256": "4f46664cba1f7c010f2cd4bcea7adf03da72aa151716cef181165b9d1a12da27"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.json",
+      "sha256": "f2b4f8cdcd27b4f56443a1e4334b6c7f96693d1cae038e787b958de062edb869"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.npz",
+      "sha256": "0d72b003f68f7efaf0d138f0f762fea20eba8a242964ad9880d34ffab76ec3ab"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.json",
+      "sha256": "fb795fbba29372867c05d82aa1c5d46e9e226ddac352beb6d3365aa9ffcd8b3d"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.npz",
+      "sha256": "25fcce837a96e85b66e180b4d3f15e16dcf8145bc76ff22db115dd055e93f9c4"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.json",
+      "sha256": "12f989039f32a92355472ee8dbca803c329605566dfbe81a95e1e8f1673634a8"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.npz",
+      "sha256": "9351eefacb327a6df7bad8bdb8f367c9ad17e2333f2756de03f4c3d0a03dd32c"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Rna_flat.mat",
+      "sha256": "67b8bd3ee6965e4220de3f8ca7f9faeeb7f3f5199e7c21eee1b616c1d9a7fc1d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinMonomer_flat.mat",
+      "sha256": "4b59dbd5d2e07bb724ec9145c0f2488062866c8dab208be7de0701cbbca70e27"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinComplex_flat.mat",
+      "sha256": "ca12556ff283f60106213eec85e77fadd068d37d32c8319ec0a06be6257dab13"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinActivation_flat.mat",
+      "sha256": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingI_flat.mat",
+      "sha256": "0a4ce7ad57266e4c1241f7fba34e6e9a20183855f8f396ca70e7b23d63acd535"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingII_flat.mat",
+      "sha256": "a386207b68bc7d306b8385a0a0aa34ea28bc68d2af0f1530da113f80808699af"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinModification_flat.mat",
+      "sha256": "b89663e37c5ab6a68a8f978e670ecbedf05c5a2af4a5569b4e83d803b2c5807b"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinTranslocation_flat.mat",
+      "sha256": "1c02cba3d4422d7384a3d0c369b4bb02585705b9bed37d72c9c7b87515b0b41d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/TerminalOrganelleAssembly_flat.mat",
+      "sha256": "cdf3c89d8f32cd429d130cc650b01c53f855a520faa796e318dbead75bcbeabe"
+    },
+    {
+      "path": "opencell/state/chromosome_store.py",
+      "sha256": "06b0a6b0128fe21041f41bd2dfb4ecdaff2ac4a7e2d9c05b84ce320764bc360e"
+    },
+    {
+      "path": "opencell/m_gen_constants.py",
+      "sha256": "bbfea3ac477e4a3eb93edcfae355350c9d5b8c1501ea574ef9b83acfaebce8ae"
+    },
+    {
+      "path": "opencell/state/__init__.py",
+      "sha256": "6f1ff7401f505cfcc68d89d912d2af35776adb08643069e176e922ac912b50ec"
+    },
+    {
+      "path": "tests/vivarium/_l2_2_dnas_runner_helpers.py",
+      "sha256": "44339f80d4e065be661eb1984757b1a03c0c876226d3cd827f033f11b5cd7260"
+    },
+    {
+      "path": "opencell/m1/protein_complexes.py",
+      "sha256": "6ec74c2ea0b35cd0273a37084745339e6df751ea80090f914766a66a8e2fcfa1"
+    },
+    {
+      "path": "opencell/vivarium/dnas_chromosome_release_ledger.py",
+      "sha256": "eaea2857704d0299231525aec4552237ee0e50907f64a2ce42aa7cde38f41f70"
+    },
+    {
+      "path": "opencell/vivarium/dnas_process_rng_ledger.py",
+      "sha256": "de7e64f20d628475faffe89e8d85bcbbdc4162cb6ce0077401a471bdb3edc2a2"
+    },
+    {
+      "path": "opencell/vivarium/dnas_superhelical_density_ledger.py",
+      "sha256": "f3687f6c9e50443a80b324b60d885af5cec345c81489e32cb42ff7f30754c24b"
+    },
+    {
+      "path": "opencell/vivarium/karr_dna_supercoiling.py",
+      "sha256": "389e4c77affd62ed4cb9ccc5914a23aa227fa2776a909f773eb54640c8be556f"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/DNASupercoiling_flat.mat",
+      "sha256": "9b182eb91761300f3b3f057c9e1ea1155e81d922882980211d08ded6a637540c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2/DNASupercoiling_100ticks.mat",
+      "seed": 0,
+      "sha256": "c88b9c97ecb471eb78d2cdf17e2dba824b7855b38cd2d88bf4c5fe302c9ad85a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s001/DNASupercoiling_100ticks.mat",
+      "seed": 1,
+      "sha256": "d0be95b83cdd501d47ba49cf5209b68d0ac8f14fcd218bb66bde3688edc02720"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s002/DNASupercoiling_100ticks.mat",
+      "seed": 2,
+      "sha256": "f4249f690d97ad80886874d96690686981f7c37ff06ad5ed773d8cc9fdfc81ce"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s003/DNASupercoiling_100ticks.mat",
+      "seed": 3,
+      "sha256": "01e09fa5b372d293b4585d6636b40deb21d8fa8d22482ab6f26061236e6f87c2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s004/DNASupercoiling_100ticks.mat",
+      "seed": 4,
+      "sha256": "a25fa249e2af5d0a3f0aff0a4daa875d70858b74571c58d9e015be85de79647c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s005/DNASupercoiling_100ticks.mat",
+      "seed": 5,
+      "sha256": "b0b9aff1a7123737bf582ba024323445cf6ac94e740d3e98e4ace9246aac7c6a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s006/DNASupercoiling_100ticks.mat",
+      "seed": 6,
+      "sha256": "f347a150278c78b527154ddec0f9d774edc567aae8b99d1a052c8ca419768aa0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s007/DNASupercoiling_100ticks.mat",
+      "seed": 7,
+      "sha256": "74a6a66279ae142891730c9bb459aaa2f8207dec3201e156393e5095e4705f52"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s008/DNASupercoiling_100ticks.mat",
+      "seed": 8,
+      "sha256": "e28ec69883fdeacadb0be1c027754f10d5d7bbfdcbd7652d224e4602db7d4009"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s009/DNASupercoiling_100ticks.mat",
+      "seed": 9,
+      "sha256": "747870ac3a04da72bd21ae63dc944cacbdd0d7de6fad92e3cc1d55674f9a7604"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s010/DNASupercoiling_100ticks.mat",
+      "seed": 10,
+      "sha256": "55d6fef058fa7138e75fd50842958e3d61c102dddcb82c9be8023cc25c7705a7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s011/DNASupercoiling_100ticks.mat",
+      "seed": 11,
+      "sha256": "2d3fc1a512d92092dfcc655ad20ae6e49ee7edc3b544199371fbaae68900c18c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s012/DNASupercoiling_100ticks.mat",
+      "seed": 12,
+      "sha256": "c1b283a6ec84b6f3dc3472f563d0ac9593fd7bf437a0de9d74df5016956b0a0a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s013/DNASupercoiling_100ticks.mat",
+      "seed": 13,
+      "sha256": "b3810cbe380868dabb759cc42039619d778a1471841d7a3f10c42641f1e1f4c6"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s014/DNASupercoiling_100ticks.mat",
+      "seed": 14,
+      "sha256": "a07aced21e20af8a2c12ad29c373dde34c4a8b46c33f86172db770b0fabc6bc7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s015/DNASupercoiling_100ticks.mat",
+      "seed": 15,
+      "sha256": "8049bbe217706beff74ec382cfb6e4f8d23a52820ef542fb1f244cc2dc85fd17"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s016/DNASupercoiling_100ticks.mat",
+      "seed": 16,
+      "sha256": "b3c650302072f828c91111ab4c543ec8802433a89b1f2681fa4e68811d3f27b8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s017/DNASupercoiling_100ticks.mat",
+      "seed": 17,
+      "sha256": "92f16f1cee786480f1f9a2b571722eb9f52396d6a522e80048bba76f07f0f4d4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s018/DNASupercoiling_100ticks.mat",
+      "seed": 18,
+      "sha256": "c0958e41aa971e4390b96cfa8e46f738bf123b1baa82672f9b09ac727a65f449"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s019/DNASupercoiling_100ticks.mat",
+      "seed": 19,
+      "sha256": "dafbcbfad6eaa356dbfe9236a9680c0af72bb9440a8ccc35fceb2a5636173fd5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s020/DNASupercoiling_100ticks.mat",
+      "seed": 20,
+      "sha256": "bc5f1eef1bb01d4753ccd23c467b7eb4a816d615766056140794a64a5d25c4b9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s021/DNASupercoiling_100ticks.mat",
+      "seed": 21,
+      "sha256": "4726579b92da245c0a70efbd252b66a2589d5cc1b94e50e245ce75b130f3b069"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s022/DNASupercoiling_100ticks.mat",
+      "seed": 22,
+      "sha256": "f2de2fa81341ac14414e8fa1aeb59054d27cd15dd9f0737f71be629a6b948994"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s023/DNASupercoiling_100ticks.mat",
+      "seed": 23,
+      "sha256": "747b1c162bccf652faec4c8aaf66abcc9b77dae5a75797e4b4d9ebb22b605c6b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s024/DNASupercoiling_100ticks.mat",
+      "seed": 24,
+      "sha256": "2f99cbd2f3ae775680a50a6f065e626aa5df96a019cffaaa783a2fbe3f366338"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s025/DNASupercoiling_100ticks.mat",
+      "seed": 25,
+      "sha256": "6563422e22fc8f5241000cfc6a8e782fb9c2a8ecfe61e77cdc4eabb7b7e96b39"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s026/DNASupercoiling_100ticks.mat",
+      "seed": 26,
+      "sha256": "ef336107af3296705fcbab78cc7442733e133ab96d91c5be26f613cc6a835c7f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s027/DNASupercoiling_100ticks.mat",
+      "seed": 27,
+      "sha256": "dc93d2754b389c0f616bc0c7df39b521f01a0179b9a2211aa54f57fd0ab2d634"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s028/DNASupercoiling_100ticks.mat",
+      "seed": 28,
+      "sha256": "23b82e62a7d12cf0b13a06a6842145afc4a9171c337ea89ef4fa72158448e8cd"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s029/DNASupercoiling_100ticks.mat",
+      "seed": 29,
+      "sha256": "c858febbd3d7b9106f3566e82b7b2e16b36ada1db2dc6b55f27f1319ae5bb11a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s030/DNASupercoiling_100ticks.mat",
+      "seed": 30,
+      "sha256": "703b434a0677288560256671d01b5222383e9727a27559f847ccc85acc130439"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s031/DNASupercoiling_100ticks.mat",
+      "seed": 31,
+      "sha256": "67301b98dd567138ff8a5574085ea33843c35fa6e035edf41030fe71bf636dc0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s032/DNASupercoiling_100ticks.mat",
+      "seed": 32,
+      "sha256": "f16823f33766b20edf0b5e3fb4fb9ff59f0fe8d3c43b6c8cae0193d8e5d83af8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s033/DNASupercoiling_100ticks.mat",
+      "seed": 33,
+      "sha256": "be89f4c70cad5d4663b796bc8d10313c8e1b17ebbded83c0785850739144200b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s034/DNASupercoiling_100ticks.mat",
+      "seed": 34,
+      "sha256": "5e9cbb61a81acd637b6a653ce9512bdd8e2c203e0b852d7d86b1609d1240ca6f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s035/DNASupercoiling_100ticks.mat",
+      "seed": 35,
+      "sha256": "15ae5fc593e3f4d64667a24d537765ae7180fadc2ea7cfda85a954e0c6baa072"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s036/DNASupercoiling_100ticks.mat",
+      "seed": 36,
+      "sha256": "c526cb410bded5fb8bbd8308ac607122579631514e782b372139768b799958e1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s037/DNASupercoiling_100ticks.mat",
+      "seed": 37,
+      "sha256": "504236f2cb5615492a668e3a53a87fe2b1c6af373bc515b33e103cd9dc7e5c30"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s038/DNASupercoiling_100ticks.mat",
+      "seed": 38,
+      "sha256": "bba2d55a4b2717ae0ab0360a983f7d986d62dd454efd97e1370aa90c5899e350"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s039/DNASupercoiling_100ticks.mat",
+      "seed": 39,
+      "sha256": "592757253cfd9e69240bae0c2ba8ac91fd73b06ade516c81b73b310214279e00"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s040/DNASupercoiling_100ticks.mat",
+      "seed": 40,
+      "sha256": "a1a8982c9ca7adea1c6acdf0a7d687f7caa750fc76ade69514005774ce06bfb0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s041/DNASupercoiling_100ticks.mat",
+      "seed": 41,
+      "sha256": "7fa785445b8dd1401b9a6a99629ff6d7e6b96aa698d4ab5bf854a24fa47a717e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s042/DNASupercoiling_100ticks.mat",
+      "seed": 42,
+      "sha256": "bb6508acf89c54d10a2bfb65d2faf5850d3341a59690f45201822f0d652fcf3d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s043/DNASupercoiling_100ticks.mat",
+      "seed": 43,
+      "sha256": "82be237fb7a1d1a8c19d271f89f04e4c10939f0f4e5018d6fac4c08fd4d77f01"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s044/DNASupercoiling_100ticks.mat",
+      "seed": 44,
+      "sha256": "7d851cb63bb2d9e09627c0e6bd904db9c412f8b8dac76216c83f783588dc6602"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s045/DNASupercoiling_100ticks.mat",
+      "seed": 45,
+      "sha256": "0087d29299785a76dba430a32921143cb7508d1d995820f8faba9f29e67299ea"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s046/DNASupercoiling_100ticks.mat",
+      "seed": 46,
+      "sha256": "fffd1acd96098630d7d4480ec533eb30053a2fcfab2124e2cb8ba931c6a5f982"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s047/DNASupercoiling_100ticks.mat",
+      "seed": 47,
+      "sha256": "bf23f995fd8b634a9b5f3fc0f5d334578b3b1c4ec80a84863c4d826ed5b1c259"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s048/DNASupercoiling_100ticks.mat",
+      "seed": 48,
+      "sha256": "30c0b49a4d39fd3d3399f102930f3c6cc6a34d7c4da2f9b50052fcd563670912"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s049/DNASupercoiling_100ticks.mat",
+      "seed": 49,
+      "sha256": "243e97bd0f46e42355144e0db7f789d98b7c80012012519d506d8b2dce7c1e85"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s050/DNASupercoiling_100ticks.mat",
+      "seed": 50,
+      "sha256": "08d33b4c0c317816dbbea8279ad7f35c6dd82ad8b7fffcd4d1e5676c99544591"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s051/DNASupercoiling_100ticks.mat",
+      "seed": 51,
+      "sha256": "460b2af9316dcf2824c8ebf8ff4ef6e8da5a9ab71d8982a7b26e70c5e27280e8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s052/DNASupercoiling_100ticks.mat",
+      "seed": 52,
+      "sha256": "ab41ee02aa148af5f066e85aaf0a266fe2172e6218438d64142f67a0f6b54100"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s053/DNASupercoiling_100ticks.mat",
+      "seed": 53,
+      "sha256": "afe74674f57049e6424aa8d7bc91753013eea5bbde2bb39dee8d1d787a5fa6c0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s054/DNASupercoiling_100ticks.mat",
+      "seed": 54,
+      "sha256": "a12c0630de3ed790d54ebf7923a94cfcc045db43217cb8f087a39e3f60be105b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s055/DNASupercoiling_100ticks.mat",
+      "seed": 55,
+      "sha256": "9dc1e66e9c5bcc4d96a373a20fc6156e7e6b1e699ba2be542d398e9b2001164a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s056/DNASupercoiling_100ticks.mat",
+      "seed": 56,
+      "sha256": "bc9c50e2b14f3aa36b6eddb7eda37ec332f8909891d74728271c0dbb0fb4bd08"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s057/DNASupercoiling_100ticks.mat",
+      "seed": 57,
+      "sha256": "75a4de12d540080bd0a96e47570ffedcb23a24e7dd3c8f638b328fc8c034df48"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s058/DNASupercoiling_100ticks.mat",
+      "seed": 58,
+      "sha256": "fdf9bbe761beaa617cb43588fbad982c32aabad36823baaa89793c649713df57"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s059/DNASupercoiling_100ticks.mat",
+      "seed": 59,
+      "sha256": "268f900ac6683de1af8dd9ebde74a7f833c381ac541c26460742a36e1c339640"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s060/DNASupercoiling_100ticks.mat",
+      "seed": 60,
+      "sha256": "32443b2524f1f45ba4ccbff279ca271089a83a8340f982a7ad6f26dcbcbe906e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s061/DNASupercoiling_100ticks.mat",
+      "seed": 61,
+      "sha256": "f69bbb3856a4778d47f895af0a9e613e7eff1001707e1c9738b3255a0e1b15d5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s062/DNASupercoiling_100ticks.mat",
+      "seed": 62,
+      "sha256": "a15e2fbf1ce02f69ba8584eb44aaf30a5e775ea08a98f71971ffa2656bd18268"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s063/DNASupercoiling_100ticks.mat",
+      "seed": 63,
+      "sha256": "56443fa7b8fd58afb5ffb42b4a0b621b5b559a8e5193f35821371bfabe806589"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s064/DNASupercoiling_100ticks.mat",
+      "seed": 64,
+      "sha256": "c001b9ec5c5e4e7b1e4821c07258ee4d212f89a82b406b6bc03394c28314c8f9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s065/DNASupercoiling_100ticks.mat",
+      "seed": 65,
+      "sha256": "27a3ddeba6fd69ef6e202d8bea2a06beb34350f30e91e58660d95ef57de79d61"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s066/DNASupercoiling_100ticks.mat",
+      "seed": 66,
+      "sha256": "a18a9661feb36968493e489ecd00f760768c3bd1ee962828c8e4c1768b4c77ab"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s067/DNASupercoiling_100ticks.mat",
+      "seed": 67,
+      "sha256": "38477e7aae8ec9f61b572c4960fcb894c330efe20079c9602d44b468e213031d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s068/DNASupercoiling_100ticks.mat",
+      "seed": 68,
+      "sha256": "1e9934f9a34189dd027c1e9a1c18c5d67bc71854356adde1212a998ca490ed1f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s069/DNASupercoiling_100ticks.mat",
+      "seed": 69,
+      "sha256": "aad7267295cca825b313643e300e047a158fd1c092393e29cc4e4d0cee85d314"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s070/DNASupercoiling_100ticks.mat",
+      "seed": 70,
+      "sha256": "45e3e21e1d19596e51ac8396f8145852d5698e073aa22a05e6e808119f3bbede"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s071/DNASupercoiling_100ticks.mat",
+      "seed": 71,
+      "sha256": "1cb8c28f734e3fd28fd7f5ab26787bc12b73e880b56a900eea75d18868643010"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s072/DNASupercoiling_100ticks.mat",
+      "seed": 72,
+      "sha256": "b35f76118f23a55d1a8d0c897fd38d5eec0de69b6588bea2eab3448e253bc647"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s073/DNASupercoiling_100ticks.mat",
+      "seed": 73,
+      "sha256": "11df619193d4f9de62a3465b09d3755f969d6b08b1ab601cf92a01cc3d589b66"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s074/DNASupercoiling_100ticks.mat",
+      "seed": 74,
+      "sha256": "f2d68af0c03af01d2a013febe923d581a665ee46a879b9b232ec879e5031f566"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s075/DNASupercoiling_100ticks.mat",
+      "seed": 75,
+      "sha256": "387ee748676bea07de54d0a990b3c5fc1ec92efaea75c32049033539f882664a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s076/DNASupercoiling_100ticks.mat",
+      "seed": 76,
+      "sha256": "9a1b7789028498214f603748f0c9da26ff1a5d4cbf0ce65fb11ddad7dcc0d355"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s077/DNASupercoiling_100ticks.mat",
+      "seed": 77,
+      "sha256": "36efbcc3e3e9a2b65cbbb8989f46d6fdbda65d6edf951114cbee99d6c2f78bd8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s078/DNASupercoiling_100ticks.mat",
+      "seed": 78,
+      "sha256": "54568f5a5db9892a68a6378233e31baaffa02c75ddd949e510e801b00eef0552"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s079/DNASupercoiling_100ticks.mat",
+      "seed": 79,
+      "sha256": "e4b27e32fc5b6d047e1e42f4dbc0b645c608511ce01c23b7a984f426ac5a0308"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s080/DNASupercoiling_100ticks.mat",
+      "seed": 80,
+      "sha256": "fcacf7195cd6deb6f6259d191d36c0d587b11bae12d66755fd0090052ffcda9f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s081/DNASupercoiling_100ticks.mat",
+      "seed": 81,
+      "sha256": "a95b1b2184dc130c54e55de2a420dd65675cf2ecc2e3dab75e1a119df856471a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s082/DNASupercoiling_100ticks.mat",
+      "seed": 82,
+      "sha256": "27b68ec06d15ff92c818ae296177240c3ec22ad5147be5b9233d122304665185"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s083/DNASupercoiling_100ticks.mat",
+      "seed": 83,
+      "sha256": "48d1a8687424c98e878305b8c3b4c5d8dc79435ec244687f88aab05f9bb99b32"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s084/DNASupercoiling_100ticks.mat",
+      "seed": 84,
+      "sha256": "677780bb72b101a6a8f70fffd08bea88dbe02b3849bdff73cf9db15f5bf81b8e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s085/DNASupercoiling_100ticks.mat",
+      "seed": 85,
+      "sha256": "c0f72c19cb54459c99ba62d280e7c7554e6119668bbb3781800eb96924da2414"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s086/DNASupercoiling_100ticks.mat",
+      "seed": 86,
+      "sha256": "b97868aad58c343d43719ac170c5540e70514d12516eeff07f37d24fa39110af"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s087/DNASupercoiling_100ticks.mat",
+      "seed": 87,
+      "sha256": "2b9f88c860298e536c61b6715b5a03bdfa8ffcbe8032b0edc62a971c3d36c298"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s088/DNASupercoiling_100ticks.mat",
+      "seed": 88,
+      "sha256": "b89c8c22e1d3ac80292395d5233c3b6d344764e433b8bc6ad086bdb7f7c819ba"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s089/DNASupercoiling_100ticks.mat",
+      "seed": 89,
+      "sha256": "0c273ca34b3901e0e847df79dc81d37834c43cc9619af78a0ffd31f6fba5f021"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s090/DNASupercoiling_100ticks.mat",
+      "seed": 90,
+      "sha256": "bea4ffaa21ae41545c120e098b6cd0be61d285ba706fc094ec60d729898c8362"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s091/DNASupercoiling_100ticks.mat",
+      "seed": 91,
+      "sha256": "6bc8fb044f22d087f3130087e0048570e31abc81084d36cd370fa240eeab424a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s092/DNASupercoiling_100ticks.mat",
+      "seed": 92,
+      "sha256": "6c725048c787e03af3f890dc85a1fe633830e4c4b33c90b04b92bb09a51ba07f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s093/DNASupercoiling_100ticks.mat",
+      "seed": 93,
+      "sha256": "a7c6ef31422d868870112d09b9b5ab609b2532580adb67ca027bbc33001deb27"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s094/DNASupercoiling_100ticks.mat",
+      "seed": 94,
+      "sha256": "c5d1074391519f522758508c0d4519edd7cb60bddcfcf5e929f97a1735b7cbb8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s095/DNASupercoiling_100ticks.mat",
+      "seed": 95,
+      "sha256": "e52dcdb249648379a8ac7cab574bfef73737f91ba34619fd3333a757059f6ecc"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s096/DNASupercoiling_100ticks.mat",
+      "seed": 96,
+      "sha256": "3bfb9be46e38f64ad24cc17fbca2bf69eb599ad1cdf2056e241650034d2566ad"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s097/DNASupercoiling_100ticks.mat",
+      "seed": 97,
+      "sha256": "c597c69c811a39facadd21fe6bd7595c94c0862eccd139b8bce7402cc7c04db8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s098/DNASupercoiling_100ticks.mat",
+      "seed": 98,
+      "sha256": "4e0db23ecc38dbd82feeaf9bc5e6b60c8e590cd789412026167164f0d8ef3e75"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s099/DNASupercoiling_100ticks.mat",
+      "seed": 99,
+      "sha256": "1c1dcb86364b2050c96632bd5a92547326e3e68548aa50a89b73589f0b90c3b2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s100/DNASupercoiling_100ticks.mat",
+      "seed": 100,
+      "sha256": "b4dff7cff642047d8550210bb27a1d4b5182b985e129067307857d1287f6a292"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s101/DNASupercoiling_100ticks.mat",
+      "seed": 101,
+      "sha256": "0e814b5e80420ffeaa2e60b2298313ac56ef8747944b951918384d4c332f1cbf"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s102/DNASupercoiling_100ticks.mat",
+      "seed": 102,
+      "sha256": "2e462268e7f70d5f49f6660ca70c0c3e6a5cd09355021ea167575fb6ce4c6d8a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s103/DNASupercoiling_100ticks.mat",
+      "seed": 103,
+      "sha256": "467bdd0c4b01ef509371a4acdf93102867db942782a7bec209642c7ef70090d7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s104/DNASupercoiling_100ticks.mat",
+      "seed": 104,
+      "sha256": "a8f51b5c23e839289185c9806d1df70fda22e484406481bc0546e7e86f29411d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s105/DNASupercoiling_100ticks.mat",
+      "seed": 105,
+      "sha256": "9a9fda667be2c4b17ffc0e6fca03fcb4f6728aa65f7462fa2e83b93655838299"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s106/DNASupercoiling_100ticks.mat",
+      "seed": 106,
+      "sha256": "bd3d7ebb6d9c43b1868c435cd57027a22028f069417d460cc1e0d0485296417a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s107/DNASupercoiling_100ticks.mat",
+      "seed": 107,
+      "sha256": "768587293e96f5612fc7b3d6b297afe58d33fbe70e1bacc14e40f4dafcac0e82"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s108/DNASupercoiling_100ticks.mat",
+      "seed": 108,
+      "sha256": "d8118c00112e370851d52ad5693b5940716ea54c50ae05ae035d9e8ea05650d9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s109/DNASupercoiling_100ticks.mat",
+      "seed": 109,
+      "sha256": "00d19059a18f8abb18e2f0f7c54293bda949d96f2dc127fa2be873ebf75a7a21"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s110/DNASupercoiling_100ticks.mat",
+      "seed": 110,
+      "sha256": "4a8cd7dd6c5b8166b81ac591a8283fb23cfee18efd240f2de861db550ea73241"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s111/DNASupercoiling_100ticks.mat",
+      "seed": 111,
+      "sha256": "667875e987a40e65df8a017b8aa0090c4009fa9b421d61ebfbbbb237a688872c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s112/DNASupercoiling_100ticks.mat",
+      "seed": 112,
+      "sha256": "5fb93a092811981af7b32f3ab5be6ef5fe7c98ef1ddc2b89dc7c3c4fd9d095ad"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s113/DNASupercoiling_100ticks.mat",
+      "seed": 113,
+      "sha256": "c5d9a060af50aafc2875f7426e8c45d3335e7239ba16fbac3157771e31072ce1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s114/DNASupercoiling_100ticks.mat",
+      "seed": 114,
+      "sha256": "614b22a5ccc700273e8788903e27ab3e55e5a11b171f843d41437a799ce93ea4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s115/DNASupercoiling_100ticks.mat",
+      "seed": 115,
+      "sha256": "d702f2f56dc8cac85767be8baf5dccdd76c2a5cd178aa704896f842ff11181a8"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s116/DNASupercoiling_100ticks.mat",
+      "seed": 116,
+      "sha256": "cf07f3be744b76e78136999b01ceb8b0b563c1e18bebafc5af77436c16dd7ac3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s117/DNASupercoiling_100ticks.mat",
+      "seed": 117,
+      "sha256": "42db95be71ad8880a9e0e6e74d168db28d397b4779d13e241695a189cd2fac5e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s118/DNASupercoiling_100ticks.mat",
+      "seed": 118,
+      "sha256": "ace33954c1d5e7928f8468e4d7bf35ae56e6d7094ad453ba6e18ffb171e8009e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s119/DNASupercoiling_100ticks.mat",
+      "seed": 119,
+      "sha256": "c4403093ba207bf3da0794e19c465c7a2d266c6e65b1b3646a61ee94976371f0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s120/DNASupercoiling_100ticks.mat",
+      "seed": 120,
+      "sha256": "bd039f40b527e275f82cb0633b761a6d6b517388cebc3857c37874dc1c7340e1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s121/DNASupercoiling_100ticks.mat",
+      "seed": 121,
+      "sha256": "cce904fd15202e501ffc52ac9780fbb063eeaf8193741782bb61b3b362464dc4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s122/DNASupercoiling_100ticks.mat",
+      "seed": 122,
+      "sha256": "181a7b888b663a151a7b74be43efd8061857ac5edcd9e230636f4dd15efd9540"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s123/DNASupercoiling_100ticks.mat",
+      "seed": 123,
+      "sha256": "dbee1274cb9fc159fba9fa503d9a2932a42181a14584e4c0577f32307ead1762"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s124/DNASupercoiling_100ticks.mat",
+      "seed": 124,
+      "sha256": "03195b8cb99ceb6acdc0af6cdf8a1259eab54385c9556b3ec367ce72973c7d4f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s125/DNASupercoiling_100ticks.mat",
+      "seed": 125,
+      "sha256": "e325a2565e6e6849eba18896a54d4b3de00e69c9dfa7663725cb5dbde1bfc1e6"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s126/DNASupercoiling_100ticks.mat",
+      "seed": 126,
+      "sha256": "cae607594c8b0ff42e5493eef7cc39b65f741126c8bce6ec863b3bccd887650c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s127/DNASupercoiling_100ticks.mat",
+      "seed": 127,
+      "sha256": "f2584c67a054dbad5f549f148545e02fbe8edbca9e87391fdecd57e15756c76b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s128/DNASupercoiling_100ticks.mat",
+      "seed": 128,
+      "sha256": "7575e9fd32c39ba7fd27b12ef4075a64aa77ca1a4626407c6afe8e8df75a2009"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s129/DNASupercoiling_100ticks.mat",
+      "seed": 129,
+      "sha256": "9b2de934b8a8773389c39e0037a7bc4f175621b43c02926fb692ef420fa3787c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s130/DNASupercoiling_100ticks.mat",
+      "seed": 130,
+      "sha256": "95b33b5309edba44b4e4b924da036b80105341a0b4e02d855b2525fb7d09f377"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s131/DNASupercoiling_100ticks.mat",
+      "seed": 131,
+      "sha256": "5227d22a3bb4978c51965cb6ba2e50bceb7e8b32f7b91ebdc2bc41a1582cb75f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s132/DNASupercoiling_100ticks.mat",
+      "seed": 132,
+      "sha256": "651d46293768023df9d8a910e96672b6a0bc78d24c0fe4ef640162b2c5697cdc"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s133/DNASupercoiling_100ticks.mat",
+      "seed": 133,
+      "sha256": "e473087eb33a246694de9af801828af33dba973196f78a8416b2dc4ebce0a6f3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s134/DNASupercoiling_100ticks.mat",
+      "seed": 134,
+      "sha256": "753a9eeeacbc1cded9156d1c28ce968c0ef4a44f6efc8623550dd9981dbece0a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s135/DNASupercoiling_100ticks.mat",
+      "seed": 135,
+      "sha256": "8801a6bc3b0bcaf175bdbfb608fd7cf1b6ff4ecae0458a77c76e8f97ba23aa67"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s136/DNASupercoiling_100ticks.mat",
+      "seed": 136,
+      "sha256": "e4d47a3282d95e4a4770041b1b62adff6239eece15583ddf9fc4128665609306"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s137/DNASupercoiling_100ticks.mat",
+      "seed": 137,
+      "sha256": "93838dbea424812df4269ed330a7acd500a33e6f72565fcc9ee38efc1c6f5b02"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s138/DNASupercoiling_100ticks.mat",
+      "seed": 138,
+      "sha256": "9ba8c509ecb38ca8f07c096d6f4407ae4e58f00ae4862e01c3fcb403552cf7b7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s139/DNASupercoiling_100ticks.mat",
+      "seed": 139,
+      "sha256": "397dd11423c93c70c94063b088173e0c025daade5f64ff8a003dffc9646ec147"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s140/DNASupercoiling_100ticks.mat",
+      "seed": 140,
+      "sha256": "59d877ad62c1b64a63ecaae43dcae153560fb35e808440e63e313821c929b989"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s141/DNASupercoiling_100ticks.mat",
+      "seed": 141,
+      "sha256": "63b72316180efc3622dd839a8fb6ec975e83ecb5b5f20d6999077e302c778f8d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s142/DNASupercoiling_100ticks.mat",
+      "seed": 142,
+      "sha256": "4704f832871ea84df6fccfff27f99cce3c52e6cacdab1b223d2f05e89f54c7c1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s143/DNASupercoiling_100ticks.mat",
+      "seed": 143,
+      "sha256": "d1e83d277f5efe7d83a3fc25ded0b8235271e185f8d6850a0042493d6652736e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s144/DNASupercoiling_100ticks.mat",
+      "seed": 144,
+      "sha256": "4e5cb71cd4d9bcc3bbc5157ef5963d16a5946701a4854a42ce92083b6087e954"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s145/DNASupercoiling_100ticks.mat",
+      "seed": 145,
+      "sha256": "86a1110d7b42b626655b24728e3999f4c2d09ac127dc7c89c26715250ade7bbf"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s146/DNASupercoiling_100ticks.mat",
+      "seed": 146,
+      "sha256": "9e1f73dd3633ac79efebb6769fad21e06d52777c3cdd75a81da31f2afb4a5162"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s147/DNASupercoiling_100ticks.mat",
+      "seed": 147,
+      "sha256": "5dc62de8c31e84278842643d4f464abc107fa5eff72fb5cd0708026a678fd190"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s148/DNASupercoiling_100ticks.mat",
+      "seed": 148,
+      "sha256": "a040958296dc5c559ced559d0d04e44e26a0dbe5c2928f7536eb2adb80d169dd"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s149/DNASupercoiling_100ticks.mat",
+      "seed": 149,
+      "sha256": "f075f81cffedd302e0dbe84867d7739004d19d778fb24368ebf88de9232d369c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s150/DNASupercoiling_100ticks.mat",
+      "seed": 150,
+      "sha256": "18c200a7f4feeff3a66399cb4def85be9682e04706231c47fbf2ba9a76467108"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s151/DNASupercoiling_100ticks.mat",
+      "seed": 151,
+      "sha256": "de2f50c1db6c764f961ec8cc07102b260d22fa2f55529da5c16c1cc9fac748c9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s152/DNASupercoiling_100ticks.mat",
+      "seed": 152,
+      "sha256": "51cfc01ea825a488eb0e8a5cc60fb52703bed6d4137b0dbf0f4cc61b65a691d4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s153/DNASupercoiling_100ticks.mat",
+      "seed": 153,
+      "sha256": "385714270cabb95c8796c1fd53f8b45d3a670b75894d6152c4b0c7e97793bf2c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s154/DNASupercoiling_100ticks.mat",
+      "seed": 154,
+      "sha256": "17205a623c832d4d49f38e8b32d103d83b1aefcdc100a3f399aaa3313ec93cd7"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s155/DNASupercoiling_100ticks.mat",
+      "seed": 155,
+      "sha256": "49197845b45f6fdd319bc8476741a77cefcde28b40445a6f6fad41fcbae8b13a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s156/DNASupercoiling_100ticks.mat",
+      "seed": 156,
+      "sha256": "bd85a8555db1cf3b612643d24bb62f295fa9ea563b4b76a45aef4968a747581e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s157/DNASupercoiling_100ticks.mat",
+      "seed": 157,
+      "sha256": "84d0c1572701ff8cd30e8a0106d815143feaaed0d42d96146fecb00adb2babb0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s158/DNASupercoiling_100ticks.mat",
+      "seed": 158,
+      "sha256": "56419d06cc53692f6932a700607935aba340c7e5425a062de7ef13f356303380"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s159/DNASupercoiling_100ticks.mat",
+      "seed": 159,
+      "sha256": "ec8bfa2a658a34bbfc6b03318c00f280ef81792fa9b971ee919888c7a871bd35"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s160/DNASupercoiling_100ticks.mat",
+      "seed": 160,
+      "sha256": "8b5b77fc1ec887cb1b8d952a02ed245b5985c276fba31e639148ccc0b3590aab"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s161/DNASupercoiling_100ticks.mat",
+      "seed": 161,
+      "sha256": "ae2cda007ea39ae07e5a3b6d252b9659bef47412686d4b350548057fa4ad3b6f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s162/DNASupercoiling_100ticks.mat",
+      "seed": 162,
+      "sha256": "d9b58a589947d4d930e0e692d55868363f67ad15317a3422951c6288d370c81b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s163/DNASupercoiling_100ticks.mat",
+      "seed": 163,
+      "sha256": "18f1e9d92f59b1c05480ba9b9379a15910075f24475b6f7d94aafcf0f998c442"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s164/DNASupercoiling_100ticks.mat",
+      "seed": 164,
+      "sha256": "b9e473ad13ecbcdd9a5e633a8ac12c6fb6b0ed1fadba7fa20258e18d24064533"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s165/DNASupercoiling_100ticks.mat",
+      "seed": 165,
+      "sha256": "35fe5aa1da171c285181abf04f193c6f6a168b0b5e80bc00a8cb8d12c429b444"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s166/DNASupercoiling_100ticks.mat",
+      "seed": 166,
+      "sha256": "415059b3aa70d6842a3632982ae260c7467ff650d2272fb3f7997a76e6eb91ad"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s167/DNASupercoiling_100ticks.mat",
+      "seed": 167,
+      "sha256": "ef3a5d362cbf3e7ef121f965d26239fe716f06e4b2971d2bdaf824ce7b6d3ec4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s168/DNASupercoiling_100ticks.mat",
+      "seed": 168,
+      "sha256": "8254512358a42a5aeab04aed6f50f1b34489d4162cd80fc0c5fb840ac6ef4b5c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s169/DNASupercoiling_100ticks.mat",
+      "seed": 169,
+      "sha256": "53f62c8aa896c61fe5626fadca5c2fd31590e6ceff26b8dabd966bc793d69464"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s170/DNASupercoiling_100ticks.mat",
+      "seed": 170,
+      "sha256": "cc0f9ffbe4c05cb0d694a483b3c763d3e3dcc3770d63bd83db91b82598c1c9d5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s171/DNASupercoiling_100ticks.mat",
+      "seed": 171,
+      "sha256": "10bd610a75c40616140fe548c899fa9ad7342cb6de02289d59e9ddc9cfa02375"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s172/DNASupercoiling_100ticks.mat",
+      "seed": 172,
+      "sha256": "3cddb35c2e72554b59372ffb23e2567bdb6c51bcbdad2baa90171d59511fc509"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s173/DNASupercoiling_100ticks.mat",
+      "seed": 173,
+      "sha256": "56cd2759d1c253a673dc19a5f0af86d93b7650c53ec45859e046d3d440856b54"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s174/DNASupercoiling_100ticks.mat",
+      "seed": 174,
+      "sha256": "e0d55ff62f484a78790ac2f0c5f5d562ee2af58b2f15a666226c57463791a3a4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s175/DNASupercoiling_100ticks.mat",
+      "seed": 175,
+      "sha256": "94ef915184aad2dc11826fde24844a2da2d0cba13ab13c747c1d7d2c7ef13c3e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s176/DNASupercoiling_100ticks.mat",
+      "seed": 176,
+      "sha256": "a27a7c44daef487e8c7b04f37390b879d0c7738aac53fda5d5a6eb8dac82010a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s177/DNASupercoiling_100ticks.mat",
+      "seed": 177,
+      "sha256": "054b0994872b0ca322fbe9f39bfee44e539a868bc34a2eb203aa585b0ebc19e5"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s178/DNASupercoiling_100ticks.mat",
+      "seed": 178,
+      "sha256": "20388ccd275291743ddcf657ad5b6e88400173232ebf27a3345ba462ce75a8fa"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s179/DNASupercoiling_100ticks.mat",
+      "seed": 179,
+      "sha256": "27e8dfae648021dc3bdfffa171c09c2ff963e53c44cc60c36dd9cef57d66d8fa"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s180/DNASupercoiling_100ticks.mat",
+      "seed": 180,
+      "sha256": "fa8fcc73047d671f10d8b343c1713a1187e69de4c100960d483b98a32e9885c4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s181/DNASupercoiling_100ticks.mat",
+      "seed": 181,
+      "sha256": "b41b76b89cf90217f1d9eb0bee62518eeb1e9464acc62ed981636456e64814e2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s182/DNASupercoiling_100ticks.mat",
+      "seed": 182,
+      "sha256": "360635261744bc102e966a35454d84a948cba0e55bac8e1e7f0bf257b8bbfe51"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s183/DNASupercoiling_100ticks.mat",
+      "seed": 183,
+      "sha256": "c4e514ca9ccb7e17e121358861364f4994020f98d307fdbb50eecbd6cb27fe08"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s184/DNASupercoiling_100ticks.mat",
+      "seed": 184,
+      "sha256": "16599192c026b9e897190c743614e201f42d846ec65dde4102a91d58e47f4825"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s185/DNASupercoiling_100ticks.mat",
+      "seed": 185,
+      "sha256": "0e297bb03955e6d886b336467ec55cafbb79182c8ed06a82a635e5049df775d3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s186/DNASupercoiling_100ticks.mat",
+      "seed": 186,
+      "sha256": "b82363832a94994a018dc71f468cc2a245739dc82900dd7705af1bb781c86c3a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s187/DNASupercoiling_100ticks.mat",
+      "seed": 187,
+      "sha256": "8d910e4583d60e199aba5a1f097d35cb1eaf83bbfbc060efcced00522351e352"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s188/DNASupercoiling_100ticks.mat",
+      "seed": 188,
+      "sha256": "4a74d5a5a488f92b5cbdbd145346655adc87eb646c6a9fa9709b3b559d9f2a75"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s189/DNASupercoiling_100ticks.mat",
+      "seed": 189,
+      "sha256": "90926bae13e785a666aa41d08c29bd3528ba911f2b000b80118d428544cc95d2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s190/DNASupercoiling_100ticks.mat",
+      "seed": 190,
+      "sha256": "83a242c37b92fe405716dd461bd556cc1934cb8389920c3837e3bff4fff26952"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s191/DNASupercoiling_100ticks.mat",
+      "seed": 191,
+      "sha256": "ff866ccf83393846cef0cc5466a6461c7ad4b62815a7febbfca450af3866a4de"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s192/DNASupercoiling_100ticks.mat",
+      "seed": 192,
+      "sha256": "f645f14bcc7930eb2c16c698f947bf9432e1e5f83f32987ee53708e41d3440fd"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s193/DNASupercoiling_100ticks.mat",
+      "seed": 193,
+      "sha256": "f5e088d27d080292585ffa88328101d67e4c2be20bf8414a7da8ca020af2713b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s194/DNASupercoiling_100ticks.mat",
+      "seed": 194,
+      "sha256": "709a2cd3f552903ddfa21600ceedc4b0487f6513f35ee06b53665cd8c7cd8c03"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s195/DNASupercoiling_100ticks.mat",
+      "seed": 195,
+      "sha256": "781527f5b0b1f7d96ea33ecb42166cd1a532c22e308331ae95af0ef288d3a92e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s196/DNASupercoiling_100ticks.mat",
+      "seed": 196,
+      "sha256": "6137f8729bab7a51e34b9567479e842bc5e446b8a70e50f7737fbcca9e1ba04e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s197/DNASupercoiling_100ticks.mat",
+      "seed": 197,
+      "sha256": "a309b8864335825dcdc3c050c25fd4e3c5fa24d83519e83b592364e38a32f285"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s198/DNASupercoiling_100ticks.mat",
+      "seed": 198,
+      "sha256": "c41f8b2f29691e40b32a876123166f49bd770da3e2774597ba567a5bb1af1cf2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/per_process_traces_v2_s199/DNASupercoiling_100ticks.mat",
+      "seed": 199,
+      "sha256": "314181453f40d8470394ebb7642a9a220c89fe6baa9d1a62dded00602bda388f"
     }
   ],
   "m_ticks": 100,

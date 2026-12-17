@@ -1,5 +1,32 @@
 # Translation Semantic Audit
 
+## Current-source independent acceptance — 2026-12-17 (frozen source `837a538`)
+
+`TL-DEVIATIONS` is resolved on frozen source `837a538f83b9f25d54a4152732118e8c15f88431`
+(repaired at `19992cd`, independently reviewed/accepted at `15c37da` / `d2088bc`,
+integrated at `9f1c7c6`, `rna.modified_counts` wildcard schema reconciled with
+`tRNAAminoacylation` at `8854a44` / `837a538`).
+`opencell/vivarium/karr_translation_v3.py`, `RequestCalculatorTranslation`, and
+`karr_composite.py` implement primary-source `Translation.m:570-912` +
+`polymerize.m`: atomic bound-70S initiation and identified slot/polymer sync
+(`complex.bound_counts` row-802 distinct from mature `RIBOSOME_70S`),
+sequence-driven charged-tRNA depletion -> free-tRNA recovery, slot-driven
+termination releasing 30S+50S, exact `GTP`/`H2O`/`GDP`/`PI`/`H` + first-codon
+`H2O` writeback, `{GTP, H2O}`-only allocator demand (`GTP = 4*nRibosomes +
+2*nElongations`, `H2O = nElongations`), explicit
+`karr_trna_aminoacylation_evolution < karr_translation_evolution` chassis flow
+ordering, removal of `_L21_REPLAY_TERMINATION_SCHEDULE` / `trace_hint` /
+AA-rate surrogate, and reconciled wildcard `rna.modified_counts` schema.
+
+Fresh common-HEAD `837a538` Design-A gate (`N=50`, `M=100`, 89 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/Translation/latest/`),
+preserving the non-blocking informational `SEED_ALIGNMENT_DIAGNOSTIC` warning on
+channel `monomers` (`shift=+47`, `observed_w1=0.006671`, `shifted_w1=0.006165`;
+`monomers` channel scores `PASS`, `substrates` and `boundEnzymes` score
+`SEED_NOISE`).
+All text below is the historical pre-repair audit and does not reopen `TL-DEVIATIONS`.
+
 ## Header Block
 - Process name: `Translation` (`translation`)
 - Audited files:

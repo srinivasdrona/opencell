@@ -1,5 +1,27 @@
 # Transcription Semantic Wiring Audit
 
+## Current-source independent acceptance — 2026-12-17 (frozen source `837a538`)
+
+`TX-DEVIATIONS` is resolved on frozen source `837a538f83b9f25d54a4152732118e8c15f88431`
+(repaired at `d9fb6bb` / `1a8a48f`, independently accepted at `8c506e3`,
+integrated at `a8b81bb`, protein manifest reconciled at `8854a44` / `837a538`).
+`opencell/vivarium/karr_transcription_v3.py`, `RequestCalculatorTranscription`,
+`karr_allocation_step.py`, and `karr_composite.py` implement exact
+`Transcription.m:609-615` NMP-composition NTP demand plus `H2O = nActive`,
+sequence-driven active RNAP state machine and greedy `polymerize()` over all
+335 TUs (`TU_001..TU_335`), water-clipped termination with exact integer
+`-usedNTPs` / `+sum(usedNTPs) PPI` / `-nTrmPols H2O` / `+nTrmPols H`
+stoichiometry, `boundEnzymes` RNAP pool updates (`nTotPols = free + bound`),
+strict grant-bounded `use_allocator_budget=True`, two-column `(copy1, copy2)`
+`tx_rate_fold_change`, aligned Design-A runner without `trace_hint`, reconciled
+`Transcription.yaml` AST anchors, and read-only `PROTEIN_PROCESS_MANIFEST`
+registration.
+
+Fresh common-HEAD `837a538` Design-A gate (`N=50`, `M=100`, 86 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/Transcription/latest/`).
+All text below is the historical pre-repair audit and does not reopen `TX-DEVIATIONS`.
+
 ## Deliberate Action Prefix v2
 
 ### Beat 1 - Contract

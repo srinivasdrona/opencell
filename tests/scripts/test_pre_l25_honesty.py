@@ -269,13 +269,13 @@ def test_tracked_baseline_is_current_and_fail_closed() -> None:
         if row["mechanical_verdict"] == "PASS" and row["green"] and not row["reasons"]
     }
     expected_passing = {
-        # 5 Cohort-1 refreshed on 0edda225
+        # 5 Cohort-1 refreshed on 837a538f
         "ProteinModification",
         "ProteinProcessingII",
         "ProteinTranslocation",
         "RNAModification",
         "RNAProcessing",
-        # 8 Tranche-2/3/4 Design-A on 0edda225
+        # 8 Tranche-2/3/4 Design-A refreshed on 837a538f
         "DNARepair",
         "MacromolecularComplexation",
         "Metabolism",
@@ -284,21 +284,22 @@ def test_tracked_baseline_is_current_and_fail_closed() -> None:
         "Replication",
         "ReplicationInitiation",
         "tRNAAminoacylation",
-        # 3 Tranche-4 event/windowed authority on 0edda225
+        # 3 Tranche-4 event/windowed authority refreshed on 837a538f
         "Cytokinesis",
         "DNADamage",
         "FtsZPolymerization",
+        # 5 Tranche-3/5 newly promoted Design-A on 837a538f
+        "DNASupercoiling",
+        "ProteinFolding",
+        "RNADecay",
+        "Transcription",
+        "Translation",
     }
     assert passing == expected_passing
     expected_blocked = {
         "ChromosomeCondensation",
-        "DNASupercoiling",
-        "ProteinFolding",
-        "RNADecay",
         "RibosomeAssembly",
-        "Transcription",
         "TranscriptionalRegulation",
-        "Translation",
     }
     retained = {
         name
@@ -313,8 +314,8 @@ def test_tracked_baseline_is_current_and_fail_closed() -> None:
     blocked = set(registry) - eligible
     assert eligible == expected_passing | retained
     assert blocked == expected_blocked
-    assert len(eligible) == 20
-    assert len(blocked) == 8
+    assert len(eligible) == 25
+    assert len(blocked) == 3
     for name in eligible:
         assert not any(
             finding["disposition"] in honesty.BLOCKING_DISPOSITIONS
@@ -341,12 +342,29 @@ def test_tracked_baseline_is_current_and_fail_closed() -> None:
         assert not any(
             f"Metabolism/{finding_id}" in item for item in result.blockers
         )
-    assert any("DNASupercoiling/DNA-SUP-DEVIATIONS" in item for item in result.blockers)
+    for proc_name, finding_id in (
+        ("DNASupercoiling", "DNA-SUP-DEVIATIONS"),
+        ("DNASupercoiling", "DNA-SUP-UPDATER-CONFLICT"),
+        ("ProteinFolding", "PFOLD-DEVIATIONS"),
+        ("RNADecay", "RDECAY-DEVIATIONS"),
+        ("Transcription", "TX-DEVIATIONS"),
+        ("Translation", "TL-DEVIATIONS"),
+    ):
+        findings_by_id = {f["id"]: f for f in processes[proc_name]["findings"]}
+        assert findings_by_id[finding_id]["disposition"] == "RESOLVED"
+        assert not any(
+            f"{proc_name}/{finding_id}" in item for item in result.blockers
+        )
+    assert any(
+        "ChromosomeCondensation/CC-NONKARR-PATHS" in item for item in result.blockers
+    )
+    assert any(
+        "RibosomeAssembly/RIBO-DEVIATIONS" in item for item in result.blockers
+    )
     assert any(
         "TranscriptionalRegulation/TXREG-SHARED-CHROMOSOME-WRITEBACK" in item
         for item in result.blockers
     )
-    assert any("Translation/TL-DEVIATIONS" in item for item in result.blockers)
 
 
 def test_txreg_stage_a_production_files_included_in_provenance_and_dependencies() -> None:

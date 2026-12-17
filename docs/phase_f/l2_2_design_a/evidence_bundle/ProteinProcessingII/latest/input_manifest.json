@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T23:19:54.681891+00:00",
+  "generated_at": "2026-12-17T08:16:31.428556+00:00",
   "inputs": [
     {
       "path": "tests/vivarium/l2_2_design_a_runner.py",
@@ -7,7 +7,7 @@
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_runner_helpers.py",
-      "sha256": "de48156f10769bb445544169873cb57c5709f9a493b54c67ee9fd9d8c547d9e0"
+      "sha256": "5f2688b55f80443ae50473a87951b0ea7bf4f61a2c488a35768ca7f12215906e"
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_projections.py",
@@ -27,7 +27,7 @@
     },
     {
       "path": "tests/vivarium/l2_replay_common.py",
-      "sha256": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a"
+      "sha256": "cfddb748485a814449f7c73e316a91b698526974bbf7c417ead41f4548d1cb73"
     },
     {
       "path": "scripts/l22_evidence/schema.py",

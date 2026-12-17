@@ -183,7 +183,7 @@
     {
       "kind": "code",
       "path": "tests/vivarium/l2_replay_common.py",
-      "sha256": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a"
+      "sha256": "cfddb748485a814449f7c73e316a91b698526974bbf7c417ead41f4548d1cb73"
     }
   ],
   "m_ticks": 200,

@@ -1,5 +1,29 @@
 # RNADecay Semantic Audit (L1b)
 
+## Current-source independent acceptance — 2026-12-17 (frozen source `837a538`)
+
+`RDECAY-DEVIATIONS` is resolved on frozen source `837a538f83b9f25d54a4152732118e8c15f88431`
+(repaired at `b671cf7` / `31533b6`, independently accepted at `5d9e3b0`,
+integrated at `2f0dfbb` / `837a538`).
+`opencell/vivarium/karr_rna_decay.py`, `RequestCalculatorRNADecay`, and
+`karr_composite.py` align with primary MATLAB `RNADecay.m:282-380`,
+`MoleculeCountState.m`, `FitConstants.m`, `Rna.m`, `Transcript.m`, `ssRNA.m`,
+and `RNADecay_flat.mat`: deterministic `calc_resource_requirements_current`
+(`RNase R` zero-gate, `max(0, -decayReactions' * (min(1, decayRates) .* RNAs))`
+plus `abortedTranscripts` water term, no RNG draw), same-tick chassis v5/v6
+`RequestCalculatorRNADecay -> karr_allocation_step -> KarrRNADecayEvolutionStep`
+wiring, `RNase R` (`MG_104_MONOMER`) zero-gating without silent fixture
+fallbacks, full `log(2)/halfLives` decay rates including instant-decay
+intergenic/damaged RNAs and infinite-half-life bound RNAs, sequential
+`abortedTranscripts` hydrolysis sharing allocated `H2O`, and all 8 `Rna.m` forms
+mapped onto canonical Vivarium RNA stores with `accumulate` updaters and
+`0.0 Da` `CellMassProjection` conservation.
+
+Fresh common-HEAD `837a538` Design-A gate (`N=50`, `M=100`, 84 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/RNADecay/latest/`).
+All text below is the historical pre-repair audit and does not reopen `RDECAY-DEVIATIONS`.
+
 ## Header
 - Process name: `RNADecay` (`rna_decay`)
 - Audited files:

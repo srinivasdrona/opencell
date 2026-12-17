@@ -2,7 +2,7 @@
   "completion_status": "COMPLETE",
   "evaluator_schema_version": 5,
   "git_dirty": null,
-  "git_sha": "0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b",
+  "git_sha": "837a538f83b9f25d54a4152732118e8c15f88431",
   "inputs_verified": true,
   "m_ticks": 20,
   "n_seeds": 50,
@@ -10,12 +10,12 @@
   "result_schema_version": 1,
   "schema_version": 2,
   "sidecar_hashes": {
-    "SUMMARY.json": "23ad82629d74c7af9b12a38702cdf6de6583173b56c2b444a7956e67a95a5b77",
+    "SUMMARY.json": "d417e0265e805b54856f1263e19893aaca56bceba1c1c89a29642cae2e04416b",
     "analytical_check.json": "64e9f45a7d21897111c42017dd901c9baf696c13fce7cdd86d8831788d689fc5",
-    "input_manifest.json": "9cffb1b4d609bf237ae8e066b62812d951b80dabf3832ffd2fa73c0eeef6104b",
-    "null_calibration.json": "e0ad6814d8615e6471af11a2d35873a16440831c806bc24f9d89612bfa35c9da",
-    "provenance.json": "e738453c57b35bfb6113de8fc4ecbdd98b1338b509a8222669c4d42376057f07",
-    "result.json": "114cfe2ce1d7348e751e1fe96ff7205cf141ff0ca28cb500a7b5bf86c7be72af",
+    "input_manifest.json": "ee5df41d8e4ddd710f1a5c76ca759aef6df4c1439d421c01287c29f3b890cbff",
+    "null_calibration.json": "10f544935488c75779e73f318fc28c2998c239bbe6769f6710ea4add4f237f65",
+    "provenance.json": "bb528f970095a0f01c09d62b54e5de2042674df67c6fc2b69c725f19b0921020",
+    "result.json": "69f0f156f848b4333b27f0b01c9012ffc8ab1a98a2ae46b2d5ae29cc90861f34",
     "thresholds.json": "ef387d2d1ccc0d1aa2e6ba8b251dd3385f465b309be6842a2327649073290751"
   },
   "source_hashes": {
@@ -24,11 +24,11 @@
     "cell_mass_module": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae",
     "evidence_schema_module": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18",
     "fva_module": "6e6ba906174d6ecde9c8f7291094690492f9f54b1a48a11972534d5c5204a5e2",
-    "helpers": "6c10e7577dc0ddaf1961d7fb2b08625dcb0f467b1e7909f9e41c13c88b9466d0",
+    "helpers": "ace8dc4b686002165b187f6a6ab1fcaad2173af8d2f053f89bdc3c0c17b30961",
     "karr_metabolism_writeback_module": "534854cd6cf8a9f69180db9f60099982299d4a13d8b27999f7f8852be7ccfd4a",
     "karr_observability_step_module": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285",
     "karr_protein_decay_light_module": "7658f7d4f143bdbe3d717cf9e4ca100be312e25db4706d9109ac17bf455c8f75",
-    "l2_replay_common": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a",
+    "l2_replay_common": "cfddb748485a814449f7c73e316a91b698526974bbf7c417ead41f4548d1cb73",
     "m1_init_module": "768bbe92060dd1014bc0ef56a0e91979f3631ba5a226b1ffbb0cf106d91713cb",
     "m1_karr_metabolism_module": "837f513dd9949fa59cd7d3dcce5c9c70176e7213c57cb8f208492bce63a12a06",
     "mass_ProteinActivation_fixture": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52",
@@ -61,5 +61,5 @@
     "tick_runner": "d8356c69fb38235edefc5845394be6a8032d7e91a5f53dfaecf027a1df1514b3",
     "vivarium_init": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
   },
-  "written_at": "2026-11-28T23:00:39.414062+00:00"
+  "written_at": "2026-12-17T07:52:30.444897+00:00"
 }

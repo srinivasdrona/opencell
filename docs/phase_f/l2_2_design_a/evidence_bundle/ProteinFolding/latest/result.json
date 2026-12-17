@@ -11,36 +11,36 @@
       "is_primary": true,
       "ks_pvalue": 1.0,
       "ks_stat": 0.0,
-      "n_nonzero_karr": 17372,
-      "n_nonzero_oc": 17372,
+      "n_nonzero_karr": 793647,
+      "n_nonzero_oc": 793647,
       "per_sample_w1_summary": {
         "max": 0.0,
         "mean": 0.0,
         "min": 0.0
       },
-      "q95_null": 0.003720539419087123,
+      "q95_null": 0.019574282576866706,
       "samples_karr": {
-        "kurtosis": 977.273053778999,
-        "max": 6.0,
-        "mean": 0.004588796680497925,
+        "kurtosis": 119.74270891268802,
+        "max": 245.0,
+        "mean": 2.880805270863836,
         "min": 0.0,
-        "skew": 26.84702993174956,
-        "stddev": 0.08688298158208842
+        "skew": 9.38350636779835,
+        "stddev": 13.171348500190536
       },
       "samples_oc": {
-        "kurtosis": 977.273053778999,
-        "max": 6.0,
-        "mean": 0.004588796680497925,
+        "kurtosis": 119.74270891268802,
+        "max": 245.0,
+        "mean": 2.880805270863836,
         "min": 0.0,
-        "skew": 26.84702993174956,
-        "stddev": 0.08688298158208842
+        "skew": 9.38350636779835,
+        "stddev": 13.171348500190536
       },
       "threshold": 1.0,
       "verdict": "SEED_NOISE",
       "w1_oc_vs_karr": 0.0,
       "w1_oc_vs_karr_ci95": [
-        0.003328890041493764,
-        0.0037523340248962517
+        0.017971149341141957,
+        0.019668561493411337
       ]
     },
     "substrates": {
@@ -49,12 +49,12 @@
       "is_event_channel": false,
       "is_primary": false,
       "ks_pvalue": 1.0,
-      "ks_stat": 1.8181818181806086e-05,
+      "ks_stat": 0.0,
       "n_nonzero_karr": 1722,
       "n_nonzero_oc": 1722,
       "per_sample_w1_summary": {
-        "max": 0.09090909090909083,
-        "mean": 1.8181818181818165e-05,
+        "max": 0.0,
+        "mean": 0.0,
         "min": 0.0
       },
       "q95_null": 2282.788423636364,
@@ -67,19 +67,19 @@
         "stddev": 17982.955911072087
       },
       "samples_oc": {
-        "kurtosis": 509.39365014423186,
+        "kurtosis": 509.39365095553376,
         "max": 413754.0,
-        "mean": 1223.5572363636363,
+        "mean": 1223.5572181818181,
         "min": 0.0,
-        "skew": 22.366746429218008,
-        "stddev": 17982.955917398223
+        "skew": 22.366746455488922,
+        "stddev": 17982.955911072087
       },
       "threshold": 4565.576847272728,
       "verdict": "SEED_NOISE",
-      "w1_oc_vs_karr": 1.8181818181818165e-05,
+      "w1_oc_vs_karr": 0.0,
       "w1_oc_vs_karr_ci95": [
-        1909.0744713636368,
-        2307.7391604545464
+        1909.0744700000005,
+        2307.7390718181823
       ]
     }
   },
@@ -146,7 +146,7 @@
     49
   ],
   "ticks": 100,
-  "timestamp": "2026-08-06T10:41:30.930592+00:00",
+  "timestamp": "2026-12-17T07:47:07.138368+00:00",
   "verdict": "PASS",
   "warnings": [
     "PRIMARY_CHANNEL_DETERMINISTIC_CONVERGENCE: OC matched the Karr oracle exactly on primary channel=monomers; per catalog this process has a closed_form_dominant=confirmed_biology_validated path that converges to Karr's stochastic output. See docs/phase_f/l2_2_design_a/LAUNDERING_VS_CONVERGENCE.md (H12 anchor)."

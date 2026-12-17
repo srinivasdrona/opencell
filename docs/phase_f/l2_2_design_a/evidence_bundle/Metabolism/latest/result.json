@@ -18,34 +18,34 @@
           "adv_pse": {
             "attempts": 284052,
             "failures": 3454,
-            "iterations": 98566906,
+            "iterations": 94081233,
             "successes": 280598,
-            "wall_time_s": 2133.311184399886
+            "wall_time_s": 2390.892384165774
           },
           "adv_pse_presolve": {
             "attempts": 8,
             "failures": 0,
             "iterations": 1411,
             "successes": 8,
-            "wall_time_s": 0.03122998000071675
+            "wall_time_s": 0.037705465998897125
           },
           "adv_std": {
             "attempts": 3392,
             "failures": 63,
-            "iterations": 17124200,
+            "iterations": 14614988,
             "successes": 3329,
-            "wall_time_s": 658.800072875018
+            "wall_time_s": 663.6388307040047
           },
           "std_pse": {
             "attempts": 125,
             "failures": 8,
-            "iterations": 2464911,
+            "iterations": 2272017,
             "successes": 117,
-            "wall_time_s": 81.07978226100136
+            "wall_time_s": 81.26315467899894
           }
         },
         "total_solves": 284052,
-        "total_wall_time_s": 2873.2222695159057
+        "total_wall_time_s": 3135.8320750147764
       },
       "fva_threshold": 0.99,
       "fva_tolerance": 2.0,
@@ -149,7 +149,7 @@
     49
   ],
   "ticks": 20,
-  "timestamp": "2026-11-28T23:00:24.460655+00:00",
+  "timestamp": "2026-12-17T07:52:16.056192+00:00",
   "verdict": "PASS",
   "warnings": []
 }

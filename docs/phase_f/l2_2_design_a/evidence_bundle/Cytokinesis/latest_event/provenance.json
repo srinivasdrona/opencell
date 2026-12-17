@@ -1,8 +1,8 @@
 {
   "cohort_selector": "scripts/l2_event/division_cohort_selector.py",
   "gate_kind": "event_class",
-  "generated_at": "2026-11-28T22:37:16.700343+00:00",
+  "generated_at": "2026-12-17T07:22:12.948781+00:00",
   "git_dirty": null,
-  "git_sha": "0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b",
+  "git_sha": "837a538f83b9f25d54a4152732118e8c15f88431",
   "process": "Cytokinesis"
 }

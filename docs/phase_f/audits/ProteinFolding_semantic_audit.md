@@ -1,5 +1,31 @@
 # ProteinFolding Semantic Audit
 
+## Current-source independent acceptance — 2026-12-17 (frozen source `837a538`)
+
+`PFOLD-DEVIATIONS` is resolved on frozen source `837a538f83b9f25d54a4152732118e8c15f88431`
+(repaired at `7eb3ac2` / `505f93b`, independently accepted at `ad2b9e8`,
+integrated at `10087b9` / `837a538`).
+`opencell/vivarium/karr_protein_folding.py`, `karr_request_calculators.py`, and
+`karr_composite.py` align with primary MATLAB `ProteinFolding.m:507-586` and
+`ProteinFolding_flat.mat`: prosthetic-group-only substrate semantics via
+`proteinProstheticGroupMatrix` across all 6 active ions (`FE2`, `K`, `MG`, `MN`,
+`NA`, `ZN`) with zero non-Karr ATP request, gating, or consumption, row-specific
+catalytic chaperone gating (`enzymes * Inf`), strict-zero grant discipline,
+full monomer + complex folding (`unfoldedMonomers`/`foldedMonomers`,
+`unfoldedComplexs`/`foldedComplexs`, all 5 active prosthetic complexes, and
+unconditional `complexIndexs_notFolding`) preserving `MIGRATED_WIDS` compartment
+authority without dual-writer conflict, `accumulate` updaters across count
+ports, and same-tick chassis v4/v5/v6 request -> allocation ->
+`karr_protein_folding_evolution` ordering.
+
+Fresh common-HEAD `837a538` Design-A gate (`N=50`, `M=100`, 86 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/ProteinFolding/latest/`),
+with the registered `PRIMARY_CHANNEL_DETERMINISTIC_CONVERGENCE` H12 disclosure
+preserved (`closed_form_dominant=confirmed_biology_validated` on primary channel
+`monomers`; see `docs/phase_f/l2_2_design_a/LAUNDERING_VS_CONVERGENCE.md`).
+All text below is the historical pre-repair audit and does not reopen `PFOLD-DEVIATIONS`.
+
 ## Header
 Process name: `ProteinFolding` (`protein_folding`)
 

@@ -2,7 +2,7 @@
   "completion_status": "COMPLETE",
   "evaluator_schema_version": 5,
   "git_dirty": null,
-  "git_sha": "0edda225c487360ab3fcbb0d5ef9ee0e3e9cf98b",
+  "git_sha": "837a538f83b9f25d54a4152732118e8c15f88431",
   "inputs_verified": true,
   "m_ticks": 20,
   "n_seeds": 50,
@@ -10,22 +10,22 @@
   "result_schema_version": 1,
   "schema_version": 2,
   "sidecar_hashes": {
-    "SUMMARY.json": "ca79ffc48d3f194c20530ad485044a14f5c43462a1c00aec4f14c55f5d8479f8",
+    "SUMMARY.json": "c73d9e4c8144263327b5e04850359ae6cdb825806ec716729b45950fcf874667",
     "analytical_check.json": "3141f86a582c7d209a199137ca1795b7d7e9cc0cad1a673eda28079ee33b1c4b",
-    "input_manifest.json": "ced25aa74bbadc66f4ede9536b733a0a3c0916d13fdf24f5633d96614297a85b",
-    "null_calibration.json": "9b85edd7313974b26db15eed91e4c0086c5fdffbec3af6a72cf6bb297fbee625",
-    "provenance.json": "3d12b4648f5af8a6fe7d493c3d6c69402a844a22fc0d820628220c4a020cc845",
-    "result.json": "85ad1198f07ba7aa69c647c4e9192cb840816cc577b5c5f4246ba35db1bfb587",
+    "input_manifest.json": "062105d4c73616d03129067b91d190cbc619985a663bea417405b3f290e2bf10",
+    "null_calibration.json": "e87c9d267407cb4b00ad75019a512970bdc710982f2e3712e7d00ae29e5005d8",
+    "provenance.json": "8c63a5334951c7bdcfc84b296c3e65556eca3e36e83dfe75a94b025b3f3c8b34",
+    "result.json": "042320de2446dee42a299875d239f29bea8907842bcc7ef94e26b19b6d624989",
     "thresholds.json": "9a7d816fb435dfa8ca266fb56ae9a85f02c2cbb75c48d6b91e2697bf007fe37b"
   },
   "source_hashes": {
     "catalog_entry": "4ac690fb87f0b790ead499ceaeef9a68d21f5248ecf4af2e8bf3463287815cc1",
     "cell_mass_module": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae",
     "evidence_schema_module": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18",
-    "helpers": "6c10e7577dc0ddaf1961d7fb2b08625dcb0f467b1e7909f9e41c13c88b9466d0",
+    "helpers": "ace8dc4b686002165b187f6a6ab1fcaad2173af8d2f053f89bdc3c0c17b30961",
     "karr_observability_step_module": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285",
-    "karr_trna_aminoacylation_module": "52b8e27ed12c2debfae601bff26b94e2debd440f4d5900c64ab08700fd3626df",
-    "l2_replay_common": "f94929ef8bc911a18671673c05e4429911188d5a5a5c1753fd3549f9b22c084a",
+    "karr_trna_aminoacylation_module": "7c53e9d0a6699a603dd21f0b07b3a8dc4b7c3a7273aff8ebe76aa5d6e31c2d51",
+    "l2_replay_common": "cfddb748485a814449f7c73e316a91b698526974bbf7c417ead41f4548d1cb73",
     "mass_ProteinActivation_fixture": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52",
     "mass_ProteinComplex_fixture": "ca12556ff283f60106213eec85e77fadd068d37d32c8319ec0a06be6257dab13",
     "mass_ProteinModification_fixture": "b89663e37c5ab6a68a8f978e670ecbedf05c5a2af4a5569b4e83d803b2c5807b",
@@ -57,5 +57,5 @@
     "tick_runner": "98f1959ed3136451b84163bbd802658e6cde5d107961c1d3112e22960a650788",
     "vivarium_init": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
   },
-  "written_at": "2026-11-28T21:34:58.945885+00:00"
+  "written_at": "2026-12-17T06:15:41.767661+00:00"
 }

@@ -1,21 +1,399 @@
 {
-  "generated_at": "2026-08-06T13:50:54.090596+00:00",
+  "generated_at": "2026-12-17T06:36:11.409316+00:00",
   "inputs": [
     {
-      "path": "data/m1_sources/karr_native/ensembles/transcription/MANIFEST.json",
-      "sha256": "e17dab0627d7dc0eb13a4506c6ccee9bd724143b243fa003a78a54c08c688027"
-    },
-    {
-      "path": "data/m1_sources/karr_native/ensembles/transcription/MANIFEST.json",
-      "sha256": "e17dab0627d7dc0eb13a4506c6ccee9bd724143b243fa003a78a54c08c688027"
-    },
-    {
       "path": "tests/vivarium/l2_2_design_a_runner.py",
-      "sha256": "5cd107f5e64b252dbe4b2bc41b493d2687450636e5b69e976d3571337422abee"
+      "sha256": "0dc2fea38bd245c97ac19a9d1b790d22d03b3d89e10f9d0c0037536920c797e4"
     },
     {
       "path": "tests/vivarium/_l2_2_design_a_runner_helpers.py",
-      "sha256": "a5046d6e3357f898573427e7d32bfac252a26f465578eafac87792c62663aeca"
+      "sha256": "5f2688b55f80443ae50473a87951b0ea7bf4f61a2c488a35768ca7f12215906e"
+    },
+    {
+      "path": "tests/vivarium/_l2_2_design_a_projections.py",
+      "sha256": "2de64997bc27fe392a4572e9908dca382c40dc6ca6b62d486da73c91d3692a45"
+    },
+    {
+      "path": "opencell/vivarium/__init__.py",
+      "sha256": "f9c93ee10e5e4aa690e2b167e0fe606bd6764e5d3ac4b7837a1e4268f237ec17"
+    },
+    {
+      "path": "opencell/analysis/cell_mass.py",
+      "sha256": "7b570580ee5ffe6bd15c86f7cd6c5519027251644aff103832643bb4af6042ae"
+    },
+    {
+      "path": "opencell/vivarium/karr_observability_step.py",
+      "sha256": "ee18cab6b317746e3556852d40b86a58ddb0ce0fdd9eb539493588c7bfcab285"
+    },
+    {
+      "path": "tests/vivarium/l2_replay_common.py",
+      "sha256": "cfddb748485a814449f7c73e316a91b698526974bbf7c417ead41f4548d1cb73"
+    },
+    {
+      "path": "scripts/l22_evidence/schema.py",
+      "sha256": "b89cc2e25cf690498967d973a0650f1eb219fa4f225fc654dabf08326029ba18"
+    },
+    {
+      "path": "opencell/vivarium/protein_state.py",
+      "sha256": "85a626e158b19a68941a40c003f313ac5ba9bd2e9108339f7d11e637bf8a5b8b"
+    },
+    {
+      "path": "opencell/vivarium/karr_protein_activation.py",
+      "sha256": "c3cee463dd8919274be9f0d1d41f15b3ef78c7668c1b550c50a813449272cb76"
+    },
+    {
+      "path": "opencell/m1/karr_metabolism.py",
+      "sha256": "837f513dd9949fa59cd7d3dcce5c9c70176e7213c57cb8f208492bce63a12a06"
+    },
+    {
+      "path": "opencell/m2/transcription.py",
+      "sha256": "d36eea6470a5843b02679e08ae847199335dcde3b62487d03abeae7e6fa5590f"
+    },
+    {
+      "path": "opencell/m3/translation.py",
+      "sha256": "e360d220e7c920f6c7e2c913187899867a042888d57804ee96d8e29b17b5c122"
+    },
+    {
+      "path": "opencell/data/__init__.py",
+      "sha256": "4a49dfb9a8940ebeca133c80910beccb60a93341730558b24bb35a0d14029f54"
+    },
+    {
+      "path": "opencell/data/substrate_mass_classes.py",
+      "sha256": "8253863216b39261275b02db88b9e4494a5cee3356f818029c5c9248e89a0e76"
+    },
+    {
+      "path": "data/karr_fixtures/parameters.json",
+      "sha256": "d93c9af3bcaf47cefb893d048fa2055008d3cb47b5a3c27f8e2b051eec13cd47"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3_vocab.json",
+      "sha256": "4f46664cba1f7c010f2cd4bcea7adf03da72aa151716cef181165b9d1a12da27"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.json",
+      "sha256": "f2b4f8cdcd27b4f56443a1e4334b6c7f96693d1cae038e787b958de062edb869"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m1.npz",
+      "sha256": "0d72b003f68f7efaf0d138f0f762fea20eba8a242964ad9880d34ffab76ec3ab"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.json",
+      "sha256": "fb795fbba29372867c05d82aa1c5d46e9e226ddac352beb6d3365aa9ffcd8b3d"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m2.npz",
+      "sha256": "25fcce837a96e85b66e180b4d3f15e16dcf8145bc76ff22db115dd055e93f9c4"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.json",
+      "sha256": "12f989039f32a92355472ee8dbca803c329605566dfbe81a95e1e8f1673634a8"
+    },
+    {
+      "path": "data/karr_fixtures/karr_native_m3.npz",
+      "sha256": "9351eefacb327a6df7bad8bdb8f367c9ad17e2333f2756de03f4c3d0a03dd32c"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Rna_flat.mat",
+      "sha256": "67b8bd3ee6965e4220de3f8ca7f9faeeb7f3f5199e7c21eee1b616c1d9a7fc1d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinMonomer_flat.mat",
+      "sha256": "4b59dbd5d2e07bb724ec9145c0f2488062866c8dab208be7de0701cbbca70e27"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinComplex_flat.mat",
+      "sha256": "ca12556ff283f60106213eec85e77fadd068d37d32c8319ec0a06be6257dab13"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinActivation_flat.mat",
+      "sha256": "ea58c5d4ca279e2b10dff12bffe89e04926f4515324f0c13fb677759a4094a52"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingI_flat.mat",
+      "sha256": "0a4ce7ad57266e4c1241f7fba34e6e9a20183855f8f396ca70e7b23d63acd535"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinProcessingII_flat.mat",
+      "sha256": "a386207b68bc7d306b8385a0a0aa34ea28bc68d2af0f1530da113f80808699af"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinModification_flat.mat",
+      "sha256": "b89663e37c5ab6a68a8f978e670ecbedf05c5a2af4a5569b4e83d803b2c5807b"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/ProteinTranslocation_flat.mat",
+      "sha256": "1c02cba3d4422d7384a3d0c369b4bb02585705b9bed37d72c9c7b87515b0b41d"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/TerminalOrganelleAssembly_flat.mat",
+      "sha256": "cdf3c89d8f32cd429d130cc650b01c53f855a520faa796e318dbead75bcbeabe"
+    },
+    {
+      "path": "opencell/m2/__init__.py",
+      "sha256": "9606912548ca654cf8f375bf251501de197e21ef8ab6a40dfcd09aa1956d16c5"
+    },
+    {
+      "path": "opencell/vivarium/karr_transcription.py",
+      "sha256": "551639c3ee9ed2e93dda8dfb9306d02ac1e3c01218313b02018c2ffa0d6d9fc8"
+    },
+    {
+      "path": "data/karr_fixtures/per_process/Transcription_flat.mat",
+      "sha256": "de4bab119d2ebf61bdefb4a4c1bedb5ddd589241638f3adfa5a0b6535c7d50b2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_000/Transcription_100ticks.mat",
+      "seed": 0,
+      "sha256": "bb1fdd0401df28b6b1d64c01f23c4880afbd5aab1ab9f49a580118ac6a8c1c4c"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_001/Transcription_100ticks.mat",
+      "seed": 1,
+      "sha256": "4b485c2e29a73a4dd7bf6830b5afe00635e6d36542ad999901b37c19265208b1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_002/Transcription_100ticks.mat",
+      "seed": 2,
+      "sha256": "1207e1b157934bb5fb48ddb134fc8d075a4a029822c468f64bd44ba1eeb8b79e"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_003/Transcription_100ticks.mat",
+      "seed": 3,
+      "sha256": "60ab73c49a834c0003fc4269dfceb7294be0b03ee5614f692ed9baf82198a20f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_004/Transcription_100ticks.mat",
+      "seed": 4,
+      "sha256": "5c87c14caf552b80bf19309b22cf7c46572612f8f70ce764bc9b67fd8e5669a2"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_005/Transcription_100ticks.mat",
+      "seed": 5,
+      "sha256": "14a5886d5e6302a026ae7966da633de723ebabbce6dbd975be6923804449636a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_006/Transcription_100ticks.mat",
+      "seed": 6,
+      "sha256": "91cc3674cac3d14837b02a39686623ebb1d0c88b1412a351e53498c1623e291d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_007/Transcription_100ticks.mat",
+      "seed": 7,
+      "sha256": "51ec06fa4e3caaa0b38aaf9c5a546b12a7a1ebddd0f61dc9e9dcb16dc77853ac"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_008/Transcription_100ticks.mat",
+      "seed": 8,
+      "sha256": "dfe19a9bf5aac4e587766f20f586cbc577489a9af5f0f11d817727f5f4d640c1"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_009/Transcription_100ticks.mat",
+      "seed": 9,
+      "sha256": "72efcb73114c945bafdd36c5cac024c54a6f43af90f0c2974c7ad97d4b9d7b51"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_010/Transcription_100ticks.mat",
+      "seed": 10,
+      "sha256": "5143d2e96e658f3819d2a5b80e7491bba12f4d0599dd155e8f50f5f25051c11b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_011/Transcription_100ticks.mat",
+      "seed": 11,
+      "sha256": "4a79d71504b03176ac00253830af743ae38ae07ec0287d8b2e9ff8630888fb71"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_012/Transcription_100ticks.mat",
+      "seed": 12,
+      "sha256": "212f8682e209cc67a20ac877f14ab64343755b7ed0381f05a70aed5f01eb0a9d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_013/Transcription_100ticks.mat",
+      "seed": 13,
+      "sha256": "80f82baad532eaf99e71fba63a1f0aedaeb753a2962fe1d8c2dd38b087b9c844"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_014/Transcription_100ticks.mat",
+      "seed": 14,
+      "sha256": "e0ebd0c837019ae9376726bee1732326d9f20b548eef0be27813e110000bc50a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_015/Transcription_100ticks.mat",
+      "seed": 15,
+      "sha256": "8b498c20a98eea1959d8e89bd6668cb3f4463e67ac9c45db3c3f0d197d940bba"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_016/Transcription_100ticks.mat",
+      "seed": 16,
+      "sha256": "74150cddfc5063559fe4999c691f1d4180d346cf724c3103bab5c30d5767e1ef"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_017/Transcription_100ticks.mat",
+      "seed": 17,
+      "sha256": "5f8ff1f2e36078c7b67e07d3b5c9148860069ade0eb510423b5956947588e0d0"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_018/Transcription_100ticks.mat",
+      "seed": 18,
+      "sha256": "269cae88cfa3f6d3ca03f0462295d8037e40103a6132d96b7383cb06a1d99f65"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_019/Transcription_100ticks.mat",
+      "seed": 19,
+      "sha256": "c3cb87edd90c1f869a8b97782deed81d3275254494a039640bfb9676a87366b9"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_020/Transcription_100ticks.mat",
+      "seed": 20,
+      "sha256": "bdc05276234dbd3a1f7580c61fb7ec611025fc20bf56b43933059fd857ff57dc"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_021/Transcription_100ticks.mat",
+      "seed": 21,
+      "sha256": "3217c9179eddc0d4e26f913e5e332a6ec68da25d098b0889a63ed31f4b2155fa"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_022/Transcription_100ticks.mat",
+      "seed": 22,
+      "sha256": "1dbfc93aef6e274edc01617c1b5812ab410bf1b726377c0249e54f452206114a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_023/Transcription_100ticks.mat",
+      "seed": 23,
+      "sha256": "5c81662ff678759fd5db715d200c54fa44250901731b4f39848bf6a3af6b0c28"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_024/Transcription_100ticks.mat",
+      "seed": 24,
+      "sha256": "981282349f9dc4ab4999a255a77d04da773044e21a95eebc3261127948ce6204"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_025/Transcription_100ticks.mat",
+      "seed": 25,
+      "sha256": "151132051ea4422d0edbbddf3c886ae18daa904723ebba4ec673646d6652f541"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_026/Transcription_100ticks.mat",
+      "seed": 26,
+      "sha256": "f11e7b506d868d1b72ba28ba9c06ce1dc34c3d020b9bafdba2fbc7a55a467346"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_027/Transcription_100ticks.mat",
+      "seed": 27,
+      "sha256": "37e69e4672cf692f3df9f0e79f11d3f7c40bf7adcdd91b2dc020ca837f941377"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_028/Transcription_100ticks.mat",
+      "seed": 28,
+      "sha256": "c6e3353a85b55e53afa5a1983f5f777ffe2bd7089a09e5bcfe3bc13ea003a421"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_029/Transcription_100ticks.mat",
+      "seed": 29,
+      "sha256": "bfaf6f70a32f8789821d46081e140886e3fef46dcbf12dd6aa46dfe460a86777"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_030/Transcription_100ticks.mat",
+      "seed": 30,
+      "sha256": "ba0429c72d7ec79556950176a08ae5cd202dbb15d14405cd328f3b7630d05e59"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_031/Transcription_100ticks.mat",
+      "seed": 31,
+      "sha256": "fe8c1d81f1b13ad9f585c5610c4dfbecda7264dcafda35a5c40627fb61ddf62b"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_032/Transcription_100ticks.mat",
+      "seed": 32,
+      "sha256": "22b8e6eb2903b014a8934fe4c89cb544b0007c742f5a2658bcfb2cbf65d812df"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_033/Transcription_100ticks.mat",
+      "seed": 33,
+      "sha256": "af7908f2281a2542ddaa9412e7a08e4b204fc46d95448b1a37eecc60ab6b588f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_034/Transcription_100ticks.mat",
+      "seed": 34,
+      "sha256": "c39067436516b49d6548569340078b34126f3afa4e1d3b72bca166a1b68e9632"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_035/Transcription_100ticks.mat",
+      "seed": 35,
+      "sha256": "30af70744b43cbbfe9d6d52eabeafc806ca51c1ec52cc9132989f76a6de30a9a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_036/Transcription_100ticks.mat",
+      "seed": 36,
+      "sha256": "03e23ecd71d8e92a4b1b96472c7d52761f5b3b246360c464b99796f2ffcc4e93"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_037/Transcription_100ticks.mat",
+      "seed": 37,
+      "sha256": "b39cb90f55f808e52c7e991bc7dd9755431bdd18e1cad83fd3e42d8093967213"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_038/Transcription_100ticks.mat",
+      "seed": 38,
+      "sha256": "b8a461ad71a4f611b1a0ff9cf55c766b338230823de3160de1639796346ad11f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_039/Transcription_100ticks.mat",
+      "seed": 39,
+      "sha256": "c7d989a711e13d590d2108795c9b1e3171ead5b44b721462b571c08c4c19d29a"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_040/Transcription_100ticks.mat",
+      "seed": 40,
+      "sha256": "5633c7639e19f555f4692784e88c64ed365fbfee1db772473c1e90c151585073"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_041/Transcription_100ticks.mat",
+      "seed": 41,
+      "sha256": "ccb8a45d67abc4f5a367455833894b5d55b8d4be7238b05409d852c6a23d17d3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_042/Transcription_100ticks.mat",
+      "seed": 42,
+      "sha256": "defce24f2f550a50ed8a65e23b7194e28c993ccd400f2005814ba663bba8fea3"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_043/Transcription_100ticks.mat",
+      "seed": 43,
+      "sha256": "75533cec267e6779d61f24023994eb891973e76d397466e50c4f342586927e56"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_044/Transcription_100ticks.mat",
+      "seed": 44,
+      "sha256": "bdb4f8ab8088f32aee694488723fda957ac8cd1baf14386a64b8f28d74e39e58"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_045/Transcription_100ticks.mat",
+      "seed": 45,
+      "sha256": "c67aec81879302ac4e7c17480e0e0a00a6e9281b561b40d009cc5f029771df94"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_046/Transcription_100ticks.mat",
+      "seed": 46,
+      "sha256": "77d96d1eb9bd5014c23a3d768d34962b7b5f42872cddac797870638e419a1a7f"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_047/Transcription_100ticks.mat",
+      "seed": 47,
+      "sha256": "771375c8274b848ff9d2b997101220cf137180ba4ef128b72e173a42006fe7d4"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_048/Transcription_100ticks.mat",
+      "seed": 48,
+      "sha256": "2e46855a93bd128ce9ecc1808ba5bf229556ddd266f0f73739be777b40a8e2eb"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/seed_049/Transcription_100ticks.mat",
+      "seed": 49,
+      "sha256": "4875ae6fed192da3eab8b9de4287ecc6198c5e35dbf5e875ee85e54f115c205d"
+    },
+    {
+      "path": "data/m1_sources/karr_native/ensembles/transcription/MANIFEST.json",
+      "sha256": "e17dab0627d7dc0eb13a4506c6ccee9bd724143b243fa003a78a54c08c688027"
     }
   ],
   "m_ticks": 100,

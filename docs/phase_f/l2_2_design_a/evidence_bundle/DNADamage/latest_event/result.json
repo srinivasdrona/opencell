@@ -133,10 +133,10 @@
     }
   },
   "dna_damage_event_verifier": {
-    "canary_verify_ref": "docs/phase_f/l2_2_design_a/evidence_bundle/DNADamage/latest_event/canary_verify.json",
+    "canary_verify_ref": "artifacts/l2_2_gates/DNADamage/latest_event/canary_verify.json",
     "canary_verify_sha256": "7762c2d74bd526b040fab5add9bf30790699495cb84ddf6524e5c4d277728fcf",
     "condition": "uvb_mechanism",
-    "full_verify_ref": "docs/phase_f/l2_2_design_a/evidence_bundle/DNADamage/latest_event/full_verify.json",
+    "full_verify_ref": "artifacts/l2_2_gates/DNADamage/latest_event/full_verify.json",
     "full_verify_sha256": "82ea0a40ce2f877f0618ecbec5fb5445c4aee769901f02e84b0b4959bda74a9f",
     "mode": "genuine_stimulus_replay",
     "overlay_hash_metadata_provenance": {
@@ -262,7 +262,7 @@
     49
   ],
   "ticks": 20,
-  "timestamp": "2026-11-28T23:50:13.446218+00:00",
+  "timestamp": "2026-12-17T06:12:13.539426+00:00",
   "verdict": "PASS",
   "warnings": []
 }

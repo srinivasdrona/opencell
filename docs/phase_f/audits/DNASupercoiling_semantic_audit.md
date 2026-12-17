@@ -1,5 +1,29 @@
 # DNASupercoiling Semantic Audit
 
+## Current-source independent acceptance — 2026-12-17 (frozen source `837a538`)
+
+Both `DNA-SUP-DEVIATIONS` and `DNA-SUP-UPDATER-CONFLICT` are resolved on frozen
+source `837a538f83b9f25d54a4152732118e8c15f88431` (repaired at `fc69d79` /
+`89af6ce`, Round-2 review fixes at `400216f` / `85e0046`, independently accepted
+at `bb8d130`, integrated at `137d2ce` / `837a538`).
+`opencell/vivarium/karr_dna_supercoiling.py`, `RequestCalculatorDNASupercoiling`,
+and `karr_composite.py` implement exact MATLAB `calcResourceRequirements_Current`
+gyrase-only `ATP`/`H2O` demand (`DNASupercoiling.m:333-352, 535-543`, removing
+topoIV demand, `replication_extra`, `reference_gyrase_count` rescaling,
+`request_safety_factor`, and `request_max_atp` cap), same-tick chassis v5/v6
+`RequestCalculatorDNASupercoiling -> karr_allocation_step ->
+KarrDNASupercoilingEvolutionStep` wiring (with `superhelical_density_ledger_path=False`,
+`chromosome_release_rng_ledger_path=False`, and `process_rng_ledger_path=False`),
+fixture-sourced `relaxedBasesPerTurn`, and `accumulate` updaters on canonical
+`protein.counts` / `complex.counts` / `boundEnzymes` (removing the shadow
+top-level `enzymes` `set` port that conflicted with `ChromosomeSegregation`).
+
+Fresh common-HEAD `837a538` Design-A gate (`N=200`, `M=100`, 242 consumed inputs,
+`inputs_verified=true`) scores `PASS` with `reasons=[]` on both portable and
+strict (`--verify-input-files`) audits (`docs/phase_f/l2_2_design_a/evidence_bundle/DNASupercoiling/latest/`).
+All text below is the historical pre-repair audit and does not reopen
+`DNA-SUP-DEVIATIONS` or `DNA-SUP-UPDATER-CONFLICT`.
+
 ## Header
 - Process name: `DNASupercoiling` (`dna_supercoiling`)
 - Audited files:

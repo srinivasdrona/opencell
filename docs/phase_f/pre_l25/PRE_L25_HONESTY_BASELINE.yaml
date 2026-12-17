@@ -1,6 +1,6 @@
 schema_version: "1.0"
 title: "Pre-L2.5 no-known-gap honesty baseline"
-audit_base_commit: "0edda225"
+audit_base_commit: "837a538f"
 canonical_process_count: 28
 policy: >-
   A lower-gate PASS is necessary but not sufficient for L2.5 eligibility.
@@ -8,23 +8,26 @@ policy: >-
   production configuration mismatch, or stale/missing semantic adjudication
   blocks the affected process.
 source_tree:
-  sha256: "6f99316ccc664a86c67bf3e6075d691f79499fdfea3199d18b9c2deed83e49af"
+  sha256: "b3e7bb27aaf6f9911b165b9f5c2140e6587fb8995a80d5a101c9f97ec9b1157d"
   file_count: 140
 authorities:
   l1b_method_completeness: "PASS 115/115"
   l1b_wiring_conformance: "PASS 28/28"
-  l2_2_distributional_fidelity: "NON_GREEN: 16 PASS / 6 FAIL (stale blocked processes) / 2 MISSING_EVIDENCE / 24 required"
+  l2_2_distributional_fidelity: "NON_GREEN: 21 PASS / 1 FAIL (stale blocked process RibosomeAssembly) / 2 MISSING_EVIDENCE / 24 required"
   l2_4_chassis_conservation: "PASS 4 seeds x 100 ticks"
   qualification: >-
     These authorities retain their existing meanings. This baseline adds the
     no-known-gap eligibility property that none of them independently proves.
-    On frozen common source HEAD 0edda225, 16 in-scope L2.2/event/windowed
-    processes (5 refreshed Cohort-1 + 11 newly integrated Tranche-2/3/4) have
-    fresh PASS packets verified under both portable and strict
-    (--verify-input-files) audits, joining the 4 accepted L2.1 GENUINE
-    processes for 20/28 eligible. The remaining 8/28 processes remain
-    explicitly blocked (data/MATLAB-license limited for full statistical/event
-    gates plus preserved open semantic findings without hash replacement).
+    On frozen common source HEAD 837a538f, 21 in-scope L2.2/event/windowed
+    processes (16 previously promoted and freshly refreshed on 837a538f +
+    5 newly promoted Tranche-3/5: Transcription, Translation, ProteinFolding,
+    DNASupercoiling, RNADecay) have fresh PASS packets verified under both
+    portable and strict (--verify-input-files) audits, joining the 4 accepted
+    L2.1 GENUINE processes for 25/28 eligible. The remaining 3/28 processes
+    (ChromosomeCondensation, TranscriptionalRegulation, RibosomeAssembly)
+    remain explicitly BLOCKED_LOWER_GATE (strictly blocked on missing
+    multi-seed / M=200 raw MATLAB traces due to expired MATLAB license -10.2,
+    plus preserved open semantic findings without hash replacement).
 
 processes:
   - name: ChromosomeCondensation
@@ -196,31 +199,42 @@ processes:
 
   - name: DNASupercoiling
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: DNA-SUP-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          The request formula differs and request-allocation-evolve ordering is
-          not represented equivalently; full statistical/event gate remains
-          data/MATLAB-license blocked.
+          Resolved on frozen source 837a538f (fc69d79/89af6ce, Round-2
+          400216f/85e0046, accepted bb8d130, integrated 137d2ce): exact MATLAB
+          calcResourceRequirements_Current gyrase-only ATP/H2O demand
+          (DNASupercoiling.m:333-352, 535-543), same-tick chassis v5/v6
+          RequestCalculatorDNASupercoiling -> karr_allocation_step ->
+          KarrDNASupercoilingEvolutionStep wiring with seed-0 ledger paths
+          disabled, and fixture-sourced relaxedBasesPerTurn. Fresh 837a538f
+          Design-A gate (N=200, M=100, 242 inputs, inputs_verified=true)
+          passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/DNASupercoiling_semantic_audit.md
-            lines: "44-58"
+            lines: "3-25"
+          - path: opencell/vivarium/karr_dna_supercoiling.py
+            lines: "1-3077"
       - id: DNA-SUP-UPDATER-CONFLICT
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          DNASupercoiling declares shared enzyme leaves with set semantics
-          while ChromosomeSegregation declares the same leaves accumulate,
-          producing an order-sensitive Vivarium schema conflict.
+          Resolved on frozen source 837a538f (fc69d79/400216f, accepted
+          bb8d130, integrated 137d2ce): removed shadow top-level enzymes set
+          port from KarrDNASupercoilingProcess.ports_schema() and switched
+          canonical protein.counts / complex.counts / boundEnzymes leaves to
+          accumulate updaters, eliminating the schema conflict with
+          ChromosomeSegregation.
         evidence:
+          - path: docs/phase_f/audits/DNASupercoiling_semantic_audit.md
+            lines: "3-25"
           - path: opencell/vivarium/karr_dna_supercoiling.py
-            lines: "1037-1049"
-          - path: opencell/vivarium/karr_chromosome_segregation.py
-            lines: "333-343"
+            lines: "1-3077"
 
   - name: FtsZPolymerization
     behavior_gate: L2.2
@@ -384,19 +398,29 @@ processes:
 
   - name: ProteinFolding
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: PFOLD-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          The recorded prosthetic-group versus ATP consumption difference is
-          unresolved and direct source completeness remains unverified; full
-          statistical/event gate remains data/MATLAB-license blocked.
+          Resolved on frozen source 837a538f (7eb3ac2/505f93b, accepted
+          ad2b9e8, integrated 10087b9): primary MATLAB ProteinFolding.m
+          prosthetic-group-only substrate semantics across all 6 active ions
+          (FE2, K, MG, MN, NA, ZN) with zero non-Karr ATP request/gating/
+          consumption, row-specific catalytic chaperone gating, strict-zero
+          grant discipline, full monomer + complex folding preserving
+          MIGRATED_WIDS compartment authority, accumulate updaters, and
+          same-tick chassis v4/v5/v6 request -> allocation -> evolution
+          ordering. Fresh 837a538f Design-A gate (N=50, M=100, 86 inputs,
+          inputs_verified=true) passes portable and strict audits with
+          registered PRIMARY_CHANNEL_DETERMINISTIC_CONVERGENCE H12 disclosure.
         evidence:
           - path: docs/phase_f/audits/ProteinFolding_semantic_audit.md
-            lines: "75-77"
+            lines: "3-27"
+          - path: opencell/vivarium/karr_protein_folding.py
+            lines: "1-760"
 
   - name: ProteinModification
     behavior_gate: L2.2
@@ -562,19 +586,29 @@ processes:
 
   - name: RNADecay
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: RDECAY-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          One implementation deviation remains open and two required semantic
-          claims are missing; full statistical/event gate remains
-          data/MATLAB-license blocked.
+          Resolved on frozen source 837a538f (b671cf7/31533b6, accepted
+          5d9e3b0, integrated 2f0dfbb): primary MATLAB RNADecay.m deterministic
+          calc_resource_requirements_current (RNase R zero-gate, decayRates
+          water demand + abortedTranscripts water term, no RNG draw), same-tick
+          chassis v5/v6 RequestCalculatorRNADecay -> karr_allocation_step ->
+          KarrRNADecayEvolutionStep wiring, removal of silent fixture
+          fallbacks, full log(2)/halfLives decayRates, sequential
+          abortedTranscripts hydrolysis, and all 8 Rna.m forms mapped onto
+          canonical Vivarium RNA stores with 0.0 Da CellMassProjection
+          conservation. Fresh 837a538f Design-A gate (N=50, M=100, 84 inputs,
+          inputs_verified=true) passes portable and strict audits.
         evidence:
           - path: docs/phase_f/audits/RNADecay_semantic_audit.md
-            lines: "62-65"
+            lines: "3-25"
+          - path: opencell/vivarium/karr_rna_decay.py
+            lines: "1-896"
 
   - name: RNAModification
     behavior_gate: L2.2
@@ -678,7 +712,9 @@ processes:
         disposition: OPEN
         summary: >-
           Two implementation deviations and one missing semantic claim remain;
-          full statistical/event gate remains data/MATLAB-license blocked.
+          full statistical/event gate remains strictly blocked on missing
+          multi-seed / M=200 raw MATLAB traces due to expired MATLAB license
+          (-10.2).
         evidence:
           - path: docs/phase_f/audits/RibosomeAssembly_semantic_audit.md
             lines: "54-57"
@@ -748,19 +784,29 @@ processes:
 
   - name: Transcription
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: TX-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Four implementation deviations remain open and two row claims are
-          wrong; full statistical/event gate remains data/MATLAB-license
-          blocked.
+          Resolved on frozen source 837a538f (d9fb6bb/1a8a48f, accepted
+          8c506e3, integrated a8b81bb, protein manifest reconciled
+          8854a44/837a538f): exact Transcription.m:609-615 NMP-composition NTP
+          + H2O requests, sequence-driven active RNAP state machine and greedy
+          polymerize() across all 335 TUs, water-clipped termination with exact
+          -usedNTPs/+PPI/-H2O/+H stoichiometry, boundEnzymes RNAP pool updates,
+          strict grant-bounded use_allocator_budget=True, two-column
+          tx_rate_fold_change, aligned Design-A runner without trace_hint, and
+          reconciled Transcription.yaml AST anchors. Fresh 837a538f Design-A
+          gate (N=50, M=100, 86 inputs, inputs_verified=true) passes portable
+          and strict audits.
         evidence:
           - path: docs/phase_f/audits/Transcription_semantic_audit.md
-            lines: "81-83"
+            lines: "3-23"
+          - path: opencell/vivarium/karr_transcription_v3.py
+            lines: "1-822"
 
   - name: TranscriptionalRegulation
     behavior_gate: L2.2
@@ -833,19 +879,32 @@ processes:
 
   - name: Translation
     behavior_gate: L2.2
-    behavior_verdict: FAIL
-    eligibility: BLOCKED_LOWER_GATE
+    behavior_verdict: PASS
+    eligibility: ELIGIBLE
     findings:
       - id: TL-DEVIATIONS
         kind: CODE_DEVIATION
-        disposition: OPEN
+        disposition: RESOLVED
         summary: >-
-          Five implementation deviations remain open and four wiring-row
-          claims are wrong; full statistical/event gate remains
-          data/MATLAB-license blocked.
+          Resolved on frozen source 837a538f (19992cd, reviewed/accepted
+          15c37da/d2088bc, integrated 9f1c7c6, rna.modified_counts wildcard
+          schema reconciled with tRNAAminoacylation at 8854a44/837a538f):
+          primary-source Translation.m:570-912 + polymerize.m atomic bound-70S
+          initiation and slot/polymer sync, sequence-driven charged-tRNA
+          depletion and free-tRNA recovery, slot-driven 30S+50S release, exact
+          GTP/H2O/GDP/PI/H + first-codon H2O writeback, {GTP, H2O}-only
+          allocator demand, explicit karr_trna_aminoacylation_evolution <
+          karr_translation_evolution flow ordering, and removal of AA-rate
+          surrogate / trace_hint / replay monkey-patch. Fresh 837a538f
+          Design-A gate (N=50, M=100, 89 inputs, inputs_verified=true) passes
+          portable and strict audits, preserving the non-blocking informational
+          SEED_ALIGNMENT_DIAGNOSTIC warning on channel=monomers (shift=+47,
+          observed_w1=0.006671, shifted_w1=0.006165).
         evidence:
           - path: docs/phase_f/audits/Translation_semantic_audit.md
-            lines: "70-73"
+            lines: "3-28"
+          - path: opencell/vivarium/karr_translation_v3.py
+            lines: "1-1259"
 
   - name: tRNAAminoacylation
     behavior_gate: L2.2
@@ -857,11 +916,12 @@ processes:
         disposition: RESOLVED
         summary: >-
           Resolved on frozen source 0edda225 (4ceca28/23102fa, reconciled
-          d37154c): primary-source tRNAAminoacylation.m producer repair and
-          bounded RNA37 pre-Translation exposure/ordering boundary preserving
-          Cohort-1 shared-mass, P10b, and PM-codec closure (downstream
-          Translation kinetics remain explicitly OPEN on Translation's own
-          row). Fresh 0edda225 Design-A gate (N=50, M=50, 86 inputs,
+          d37154c) and refreshed on 837a538f: primary-source
+          tRNAAminoacylation.m producer repair and bounded RNA37
+          pre-Translation exposure/ordering boundary preserving Cohort-1
+          shared-mass, P10b, and PM-codec closure (downstream Translation
+          kinetics now also resolved on Translation's own row at 837a538f).
+          Fresh 837a538f Design-A gate (N=50, M=50, 86 inputs,
           inputs_verified=true) passes portable and strict audits with
           registered deterministic-convergence H12 disclosure.
         evidence:
@@ -871,5 +931,5 @@ processes:
             lines: "1-502"
 
 summary:
-  eligible: 20
-  blocked: 8
+  eligible: 25
+  blocked: 3
